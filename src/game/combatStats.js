@@ -7,7 +7,7 @@ export function createCombatStats({ weapon, car }) {
   let stats, streak, baseShots, baseLanded, lastDestroyed, placed, scored;
 
   function reset() {
-    stats = { killStreak: 0, kills: 0, backKills: 0, deaths: 0, victims: {}, killers: {}, causes: {}, trapsPlaced: 0, trapsScored: 0, caught: 0 };
+    stats = { killStreak: 0, longestKill: 0, kills: 0, backKills: 0, deaths: 0, victims: {}, killers: {}, causes: {}, trapsPlaced: 0, trapsScored: 0, caught: 0 };
     streak = 0;                                      // abates seguidos sem morrer
     baseShots = weapon.shots;
     baseLanded = weapon.landed;
@@ -26,8 +26,10 @@ export function createCombatStats({ weapon, car }) {
       if (car.destroyed > lastDestroyed) { stats.deaths += car.destroyed - lastDestroyed; streak = 0; }
       lastDestroyed = car.destroyed;
     },
-    // `behind`: a vítima estava atrás do jogador (na pista) quando foi abatida.
-    kill(victim, cause, behind = false) {
+    // `behind`: a vítima estava atrás do jogador (na pista) quando foi abatida. `distance`: de quantos metros saiu a
+    // bala do abate (0 quando não foi um tiro direto).
+    kill(victim, cause, behind = false, distance = 0) {
+      stats.longestKill = Math.max(stats.longestKill, Math.round(distance));
       stats.kills++;
       stats.killStreak = Math.max(stats.killStreak, ++streak);
       if (behind) stats.backKills++;

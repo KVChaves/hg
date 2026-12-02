@@ -43,15 +43,19 @@ const HELP_TEXT = [
   { text: 'CADA CORRIDA RENDE UMA NOTA DE 0 A 1 CONFORME A SUA POSICAO: QUEM CHEGA EM 1 TIRA 1, QUEM CHEGA EM ULTIMO TIRA 0 E OS OUTROS FICAM NO MEIO, PROPORCIONAL AO NUMERO DE CORREDORES.' },
   { text: 'DESEMP. E A MEDIA DAS NOTAS DE TODAS AS SUAS CORRIDAS, NUMA ESCALA DE 0 A 100. 50 E O DESEMPENHO MEDIO.' },
   { text: 'SO GANHA POSICAO NO RANKING QUEM TEM 5 CORRIDAS OU MAIS. ANTES DISSO O JOGADOR APARECE EM CINZA COM O CONTADOR (EX: 3/5), SEM CLASSIFICACAO.' },
-  { text: 'A ORDEM E PELO DESEMP. EM EMPATE, GANHA QUEM TEM MAIS VITORIAS E DEPOIS MAIS CORRIDAS.' },
+  { text: 'A ORDEM PADRAO E PELO DESEMP. EM EMPATE, GANHA QUEM TEM MAIS VITORIAS E DEPOIS MAIS CORRIDAS.' },
+  { text: 'CLIQUE NO TITULO DE UMA COLUNA PARA ORDENAR POR ELA (EM POS MEDIA, A MENOR VEM PRIMEIRO). EMPATES SEGUEM O DESEMP.' },
   { text: 'SO CONTAM PARTIDAS ONLINE SEM BOTS E COM PELO MENOS 3 JOGADORES. PODIOS, POS MEDIA, ABATES E PARTIDAS SO INFORMAM, NAO ENTRAM NA NOTA.' },
   { text: 'QUEM SAI OU CAI NO MEIO DE UMA CORRIDA RANKEADA FICA EM ULTIMO NELA. SE VARIOS SAIREM, O PRIMEIRO A SAIR FICA ATRAS.' },
   { text: 'NO FILTRO POR SEMANA VALEM AS MESMAS REGRAS, SO COM AS CORRIDAS DE SEGUNDA A DOMINGO. OS ABATES NAO SAO GUARDADOS POR SEMANA.' },
 ];
+// `sort` é o campo da linha que ordena a tabela quando o título é clicado; `ascending`: nele, menor é melhor.
 const RANKING_COLUMNS = [
-  { label: 'JOGADOR', x: 40 }, { label: 'DESEMP.', x: 140, color: '#f0c840' }, { label: 'CORRIDAS', x: 196 }, { label: 'VITORIAS', x: 258 },
-  { label: 'PODIOS', x: 322 }, { label: 'POS MEDIA', x: 372 }, { label: 'ABATES', x: 440 }, { label: 'PARTIDAS', x: 492 },
+  { label: 'JOGADOR', x: 40 }, { label: 'DESEMP.', x: 140, sort: 'rating' }, { label: 'CORRIDAS', x: 196, sort: 'races' }, { label: 'VITORIAS', x: 258, sort: 'wins' },
+  { label: 'PODIOS', x: 322, sort: 'podiumRate' }, { label: 'POS MEDIA', x: 372, sort: 'average', ascending: true }, { label: 'ABATES', x: 440, sort: 'kills' }, { label: 'PARTIDAS', x: 492, sort: 'matches' },
 ];
+const SORT_COLOR = '#f0c840';                       // coluna que está ordenando a tabela
+const WEEKLY_MISSING = ['kills'];                   // o histórico não guarda, então o filtro por semana não tem
 // Estatísticas: seletor de jogador no topo (setas e nome), geral à esquerda, mapas e confrontos à direita.
 const STATS_PREV = { x: 46, y: 68, width: 18, height: 16 };
 const STATS_NAME = { x: 68, y: 68, width: 150, height: 16 };
@@ -110,10 +114,11 @@ function weekLabel(monday) {
   return `${format(start)} A ${format(end)}`;
 }
 
+const meters = distance => (distance ? `${distance} M` : '-');
 const formatTime = seconds => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`;
 
 export function createMainMenu({ stage, settings, net, getName = () => '', onSingleplayer, onMultiplayer, onGarage, onSettingChange, onEffectsPreview, onQuit }) {
-  let page = 'main', helpOpen = false, notesScroll = 0, pointer = { x: -1, y: -1 }, dragging = null, rebinding = null, swallowClick = false, queued = null, view = 'ranking', selectedRace = null, viewingMatch = null, historyFilter = null, historyScroll = 0, rankingWeek = null, statsPlayer = null, statsPage = 'general';
+  let page = 'main', helpOpen = false, notesScroll = 0, pointer = { x: -1, y: -1 }, dragging = null, rebinding = null, swallowClick = false, queued = null, view = 'ranking', selectedRace = null, viewingMatch = null, historyFilter = null, historyScroll = 0, rankingWeek = null, rankingSort = 'rating', statsPlayer = null, statsPage = 'general';
 
   const screen = { isOpen: true, isRebinding: () => rebinding !== null };
 
@@ -242,10 +247,26 @@ export function createMainMenu({ stage, settings, net, getName = () => '', onSin
     else if (page === 'ranking' && view === 'stats') clickStats(x, y);
     else if (page === 'ranking' && view === 'ranking' && !helpOpen) {
       if (clickRankingFilter(x, y)) return;
-      const row = (net.ranking ?? []).slice(0, RANKING_ROWS).find((_, i) => inside(historyRowBox(i), x, y));
+      const header = sortableColumns().find(column => inside(headerBox(column), x, y));
+      if (header) { rankingSort = header.sort; return; }
+      const row = (sortedRanking() ?? []).slice(0, RANKING_ROWS).find((_, i) => inside(historyRowBox(i), x, y));
       if (row) { view = 'stats'; showStats(row.name); }              // clicar num jogador abre as estatísticas dele
     }
   });
+
+  const sortableColumns = () => RANKING_COLUMNS.filter(column => column.sort && !(rankingWeek && WEEKLY_MISSING.includes(column.sort)));
+  const headerBox = ({ label, x }) => ({ x: RANKING_PANEL.x + x - 3, y: RANKING_PANEL.y + 42, width: textWidth(label) + 6, height: 13 });
+  // Coluna que vale agora: a escolhida ou, se ela não existe neste filtro, o desempenho (a escolha volta com o GERAL).
+  const sortColumn = () => sortableColumns().find(column => column.sort === rankingSort) ?? RANKING_COLUMNS[1];
+
+  // O servidor já manda pela ordem do desempenho, que desempata as outras (a ordenação é estável). Quem ainda não tem
+  // posição continua no fim, e quem não tem o número da coluna vem depois de quem tem.
+  function sortedRanking() {
+    const { sort, ascending } = sortColumn();
+    if (sort === 'rating') return net.ranking;
+    const value = row => (row[sort] == null ? -Infinity : ascending ? -row[sort] : row[sort]);
+    return net.ranking && [...net.ranking].sort((a, b) => (a.ranked === false) - (b.ranked === false) || (value(b) > value(a)) - (value(b) < value(a)));
+  }
 
   function setRankingWeek(week) {
     rankingWeek = week;
@@ -397,8 +418,16 @@ export function createMainMenu({ stage, settings, net, getName = () => '', onSin
 
   // Tabela de jogadores: `cells` devolve o texto de cada coluna (menos a do nome) de uma linha.
   function drawPlayerTable(ctx, columns, rows, cells, emptyMessage) {
-    const top = RANKING_PANEL.y + 44;
-    columns.forEach(({ label, x, color }) => ctxText(ctx, label, RANKING_PANEL.x + x, top, color ?? COLOR.muted));
+    const top = RANKING_PANEL.y + 44, sorted = sortColumn(), sortable = sortableColumns();
+    for (const column of columns) {
+      const box = headerBox(column), active = column === sorted;
+      let color = active ? SORT_COLOR : COLOR.muted;
+      if (sortable.includes(column)) {
+        markClickable(box);
+        if (!active && !helpOpen && inside(box, pointer.x, pointer.y)) color = COLOR.text;
+      }
+      ctxText(ctx, column.label, RANKING_PANEL.x + column.x, top, color);
+    }
     drawRule(ctx, RANKING_PANEL.x + 8, top + 10, RANKING_PANEL.width - 16);
     const message = net.status === 'offline' ? 'SERVIDOR NAO ENCONTRADO' : !rows ? 'CARREGANDO...' : rows.length ? '' : emptyMessage;
     if (message) ctxText(ctx, message, Math.round(VIEW.width / 2 - textWidth(message) / 2), top + 60, COLOR.text);
@@ -411,8 +440,8 @@ export function createMainMenu({ stage, settings, net, getName = () => '', onSin
       ctxText(ctx, unranked ? `${row.races}/${row.minRaces}` : `${i + 1}.`, RANKING_PANEL.x + 14, y, unranked ? COLOR.muted : MEDALS[i] ?? COLOR.selected);
       ctxText(ctx, row.name, RANKING_PANEL.x + 40, y, unranked ? COLOR.muted : COLOR.text);
       cells(row).forEach((value, column) => {
-        const { x, color } = columns[column + 1];
-        ctxText(ctx, String(value), RANKING_PANEL.x + x, y, unranked ? COLOR.muted : color ?? COLOR.text);
+        const { x } = columns[column + 1];
+        ctxText(ctx, String(value), RANKING_PANEL.x + x, y, unranked ? COLOR.muted : columns[column + 1] === sorted ? SORT_COLOR : COLOR.text);
       });
     });
   }
@@ -526,7 +555,7 @@ export function createMainMenu({ stage, settings, net, getName = () => '', onSin
 
   function drawRankingFilter(ctx) {
     const hovered = drawFilter(ctx, rankingWeek ? weekLabel(rankingWeek) : 'GERAL', Boolean(rankingWeek));
-    drawFilterHint(ctx, hovered ? 'CLIQUE PARA VER O GERAL' : rankingWeek ? 'SEMANA DE SEGUNDA A DOMINGO' : 'SETAS FILTRAM POR SEMANA');
+    drawFilterHint(ctx, hovered ? 'CLIQUE PARA VER O GERAL' : rankingWeek ? 'SEMANA DE SEGUNDA A DOMINGO' : 'SETAS FILTRAM POR SEMANA   TITULOS ORDENAM');
   }
 
   function drawHistoryFilter(ctx) {
@@ -684,14 +713,16 @@ export function createMainMenu({ stage, settings, net, getName = () => '', onSin
       : i === 0 ? ['-', ''] : null));
     drawStatLines(ctx, [
       { header: 'VITIMAS FAVORITAS' }, ...people(combat.victims), null,
-      { header: 'CARRASCOS' }, ...people(combat.killers), null,
+      { header: 'CARRASCOS' }, ...people(combat.killers),
       { header: 'FORMA DO ABATE' },
     ], STATS_RIGHT, STATS_RIGHT_VALUE + 60);
     const causes = KILL_CAUSE_LABELS.map(([id, label]) => `${label} ${combat.causes?.[id] ?? 0}`);
-    ctxText(ctx, causes.slice(0, 3).join('   '), STATS_RIGHT, STATS_TOP + 11 * STATS_LINE, COLOR.text);
-    ctxText(ctx, causes.slice(3).join('   '), STATS_RIGHT, STATS_TOP + 12 * STATS_LINE, COLOR.text);
+    ctxText(ctx, causes.slice(0, 3).join('   '), STATS_RIGHT, STATS_TOP + 10 * STATS_LINE, COLOR.text);
+    ctxText(ctx, causes.slice(3).join('   '), STATS_RIGHT, STATS_TOP + 11 * STATS_LINE, COLOR.text);
 
-    const streakY = STATS_TOP + 13 * STATS_LINE;
+    const streakY = STATS_TOP + 12 * STATS_LINE, longestY = streakY + STATS_LINE;
+    ctxText(ctx, 'ABATE MAIS LONGO', STATS_RIGHT, longestY, COLOR.muted);
+    ctxText(ctx, meters(combat.longestKill), STATS_RIGHT_VALUE + 100, longestY, rankColor('longestKill') ?? COLOR.text);
     ctxText(ctx, 'MAIOR SEQ. NA CORRIDA', STATS_RIGHT, streakY, COLOR.muted);
     ctxText(ctx, String(combat.killStreak ?? 0), STATS_RIGHT_VALUE + 100, streakY, rankColor('killStreak') ?? COLOR.text);
 
@@ -704,7 +735,7 @@ export function createMainMenu({ stage, settings, net, getName = () => '', onSin
     else if (view === 'stats') drawStats(ctx);
     else {
       panelBox(ctx, RANKING_PANEL);
-      drawPlayerTable(ctx, RANKING_COLUMNS, net.ranking, row => [row.rating.toFixed(1), row.races, row.wins, `${row.podiumRate}%`, row.average.toFixed(1), row.kills ?? '-', row.matches], 'NENHUMA CORRIDA RANKEADA AINDA');
+      drawPlayerTable(ctx, RANKING_COLUMNS, sortedRanking(), row => [row.rating.toFixed(1), row.races, row.wins, `${row.podiumRate}%`, row.average.toFixed(1), row.kills ?? '-', row.matches], 'NENHUMA CORRIDA RANKEADA AINDA');
       drawRankingFilter(ctx);
     }
     drawHeading(ctx, view === 'history' ? (viewingMatch ? 'PARTIDA' : selectedRace ? 'CORRIDA' : 'HISTORICO') : RANKING_TITLES[view], RANKING_PANEL.x + 22, RANKING_PANEL.y + 12, { align: 'left' });

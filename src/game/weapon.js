@@ -7,6 +7,8 @@ import { groundHit } from '../world/track.js';
 const DEFAULT_TRACER = 0xffe9a0;
 const HIT_PART_TIME = 0.7;
 const ROUND_PICKUP_AT = 0.5, OUT_OF_AMMO_NOTICE = 1, TRACER_LENGTH = 120, DRY_FIRE_INTERVAL = 0.35;
+// Por quanto tempo (ms) um acerto direto ainda explica um abate: online, quem confirma é o navegador da vítima.
+const BULLET_KILL_WINDOW = 2000;
 // Recuo (type.kick): a cada tiro a mira salta, e só RECOIL_RETURN do salto volta sozinho. Essa parte fica em
 // `weapon.kick`, somada à direção da cabeça (cabin.js). O resto vai para o próprio olhar (`onRecoil`), e o piloto
 // corrige com o mouse. O tiro sai da câmera, então vai para onde a mira foi empurrada.
@@ -26,6 +28,7 @@ export function createWeapon({ scene, camera, targets, extraTargets = () => [], 
   tracer.visible = false;
   scene.add(tracer);
   let tracerTime = 0, bloom = 0, bloomHold = 0;
+  const bulletHits = new WeakMap();                  // alvo → último acerto direto: distância (m) e quando foi
 
   const weapon = {
     type: WEAPON_TYPES[DEFAULT_WEAPON], ammo: 0, capacity: 0, reserve: 0, outOfAmmo: 0, cooldown: 0,
@@ -125,6 +128,7 @@ export function createWeapon({ scene, camera, targets, extraTargets = () => [], 
         if (onObstacleHit(target, damageAtDistance(type, hits[0].distance))) weapon.hitMarker = 0.4;
       } else {
         landed = true;
+        bulletHits.set(target, { distance: hits[0].distance, at: performance.now() });
         onHit(target);
         const part = partHit(hits[0].object, target.group.worldToLocal(hits[0].point.clone()));
         if (part.label) { weapon.hitPart = part.label; weapon.hitPartTime = HIT_PART_TIME; }
@@ -150,6 +154,14 @@ export function createWeapon({ scene, camera, targets, extraTargets = () => [], 
     if (landed) weapon.landed++;
     showTracer(origin, direction, end);
     addKick(type.kick);
+  };
+
+  // De quantos metros saiu a bala que abateu `victim`; 0 se nenhum acerto direto recente explica o abate (mina,
+  // explosão), mesmo que ele chegue como 'shot' do navegador da vítima.
+  weapon.killDistance = victim => {
+    const hit = bulletHits.get(victim);
+    bulletHits.delete(victim);
+    return hit && performance.now() - hit.at <= BULLET_KILL_WINDOW ? hit.distance : 0;
   };
 
   // O recuo vale para o próximo tiro: este já saiu.

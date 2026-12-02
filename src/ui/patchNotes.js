@@ -4,6 +4,19 @@
 
 export const PATCH_NOTES = [
   {
+    title: 'GARAGEM: ORÇAMENTO',
+    items: [
+      'O orçamento subiu de R$ 1250 para R$ 1350. Os preços não mudaram.',
+    ],
+  },
+  {
+    title: 'RANKING: ORDENAÇÃO E ABATE MAIS LONGO',
+    items: [
+      'Clique no título de uma coluna do ranking para ordenar por ela: desempenho, corridas, vitórias, pódios, posição média, abates ou partidas.',
+      'Nova estatística de abate mais longo, em metros, em ESTATÍSTICAS > COMBATE. Só vale abate a tiro direto, e conta a partir das próximas corridas rankeadas.',
+    ],
+  },
+  {
     title: 'ARSENAL NOVO',
     items: [
       'As armas foram trocadas por 11 novas: CZ75-AUTO, DESERT EAGLE, R8 REVOLVER, NOVA, MAG-7, M249, P90, AK-47, M4A4, AUG e AWP.',

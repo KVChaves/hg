@@ -143,7 +143,7 @@ function creditKill(victim, cause) {
   weapon.kills++;
   matchKills++;
   addRaceKill(race.field[0], victim);
-  combatStats.kill(victim, cause, Boolean(victim) && wrapDistance(victim.dist - race.field[0].dist) < 0);
+  combatStats.kill(victim, cause, Boolean(victim) && wrapDistance(victim.dist - race.field[0].dist) < 0, cause === 'shot' ? weapon.killDistance(victim) : 0);
   audio.playKill();
   const streak = feats.kill(victim, cause);
   rewardKillFor(race.field.find(racer => racer.isPlayer), victim, streak);

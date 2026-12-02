@@ -34,8 +34,10 @@ RANKING_LIMIT = 50
 COMBAT_COUNTS = ("kills", "backKills", "deaths", "shots", "hits", "trapsPlaced", "trapsScored", "caught")   # contadores da mensagem `combat`
 # Campos da página COMBATE no ranking; "kills" do combate vira "combatKills" (o "kills" antigo vem do fim da partida).
 COMBAT_FIELDS = {"combatRaces": 0, "combatKills": 0, "backKills": 0, "deaths": 0, "shots": 0, "hits": 0, "trapsPlaced": 0, "trapsScored": 0, "caught": 0,
-                 "killStreak": 0, "victims": dict, "killers": dict, "causes": dict, "weapons": dict, "leadRaces": 0, "leadTime": 0.0, "leadLost": 0, "leadRaceTime": 0.0}
+                 "killStreak": 0, "longestKill": 0, "victims": dict, "killers": dict, "causes": dict, "weapons": dict, "leadRaces": 0, "leadTime": 0.0, "leadLost": 0, "leadRaceTime": 0.0}
 KILL_CAUSES = ("shot", "ram", "fire", "splash", "other")
+COMBAT_RECORDS = ("killStreak", "longestKill")     # recordes de uma corrida: guardam o maior valor, não somam
+MAX_KILL_DISTANCE = 500                            # metros; folga sobre o maior alcance de arma
 MAX_COMBAT_COUNT = 5000                            # teto de qualquer contador numa corrida
 MIN_MAP_RACES = 2                                  # corridas num mapa para ele valer como melhor/pior; se nenhum tiver, vale qualquer um
 RIVALS_SHOWN = 6
@@ -108,6 +110,8 @@ def merged(players):
                 table = result[key].setdefault(field, {})
                 for name, count in value.items():
                     table[name] = table.get(name, 0) + count
+            elif field in COMBAT_RECORDS:
+                result[key][field] = max(result[key].get(field, 0), value)
             else:
                 result[key][field] = result[key].get(field, 0) + value
     return result
@@ -173,7 +177,8 @@ class Ranking:
         entry["combatRaces"] += 1
         for field in COMBAT_COUNTS:
             entry["combatKills" if field == "kills" else field] += stats[field]
-        entry["killStreak"] = max(entry["killStreak"], stats["killStreak"])   # recorde de uma corrida, não soma
+        for field in COMBAT_RECORDS:
+            entry[field] = max(entry[field], stats[field])
         for field in ("victims", "killers", "causes"):
             for key, count in stats[field].items():
                 entry[field][key] = entry[field].get(key, 0) + count
@@ -595,7 +600,7 @@ class Lobby:
     BEST_DIRECTION = {"rating": 1, "races": 1, "wins": 1, "podiumRate": 1, "average": -1, "kills": 1, "killsPerRace": 1,
                       "winStreak": 1, "podiumStreak": 1, "gap": -1}
     BEST_COMBAT_DIRECTION = {"kills": 1, "killStreak": 1, "backKills": 1, "deaths": -1, "killDeath": 1, "accuracy": 1, "trapsPlaced": 1,
-                             "trapsScored": 1, "caught": -1, "leadShare": 1, "leadAverage": 1, "leadLost": -1}
+                             "trapsScored": 1, "caught": -1, "leadShare": 1, "leadAverage": 1, "leadLost": -1, "longestKill": 1}
 
     @staticmethod
     def comparable(stats):
@@ -698,7 +703,7 @@ class Lobby:
         lead_races = get("leadRaces")
         favorite = max(entry.get("weapons", {}).items(), key=lambda item: item[1], default=None)
         return {
-            "races": get("combatRaces"), "killStreak": get("killStreak"), "kills": get("combatKills"), "backKills": get("backKills"), "deaths": get("deaths"),
+            "races": get("combatRaces"), "killStreak": get("killStreak"), "longestKill": get("longestKill") or None, "kills": get("combatKills"), "backKills": get("backKills"), "deaths": get("deaths"),
             "shots": get("shots"), "hits": get("hits"), "trapsPlaced": get("trapsPlaced"), "trapsScored": get("trapsScored"), "caught": get("caught"),
             "victims": top(entry.get("victims", {})), "killers": top(entry.get("killers", {})),
             "causes": {cause: entry.get("causes", {}).get(cause, 0) for cause in KILL_CAUSES},
@@ -732,10 +737,13 @@ class Lobby:
         streak = stats.get("killStreak", 0)   # versões antigas não mandam
         if not isinstance(streak, int) or isinstance(streak, bool) or not 0 <= streak <= counts["kills"]:
             return None
+        distance = stats.get("longestKill", 0)   # versões antigas não mandam
+        if not is_number(distance) or not 0 <= distance <= MAX_KILL_DISTANCE or (distance and not counts["kills"]):
+            return None
         weapon = stats.get("weapon")          # versões antigas não mandam
         if weapon is not None and not (isinstance(weapon, str) and re.fullmatch(r"[a-z]{1,16}", weapon)):
             return None
-        return {**counts, **tables, "killStreak": streak, "weapon": weapon}
+        return {**counts, **tables, "killStreak": streak, "longestKill": round(distance), "weapon": weapon}
 
     def on_combat(self, client, message):
         """Cada humano manda as próprias estatísticas de combate no fim de uma corrida rankeada; vale uma vez por corrida."""
