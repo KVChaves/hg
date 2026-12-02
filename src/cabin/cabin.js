@@ -163,7 +163,7 @@ export function createCabin({ camera, car, loadout }) {
 
     dashboard.update({ gear, nitroLevel: car.nitro, nitroOpen: car.nitroActive, nitroBlueLevel: car.blueNitro / BLUE_NITRO.time, reserveAmmo: weapon.reserve, magazineAmmo: weapon.ammo, trapSlot: traps.current, trapReady: traps.isReady(), dt });
     updateWindshield(car.effects, dt);
-    updateCracks(Math.round(car.capsizes * car.parts.crack));   // vidro blindado racha menos
+    updateCracks(car.capsizes);
     swingCharm(dt, frameTime);
     handoff.update(dt);
     updateScoreboard(race, weapon.kills, rivals);

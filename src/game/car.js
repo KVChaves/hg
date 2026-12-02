@@ -1,7 +1,7 @@
 import { ACCEL, BLUE_NITRO, MAX_SPEED, NITRO_ACCEL, NITRO_DRAIN, NITRO_MAX_SPEED, SLIPSTREAM_KMH, TRACK_WIDTH, WHEELBASE } from '../config.js';
 import { createRig } from './carRoll.js';
 import { NEUTRAL_STATS } from './carUpgrades.js';
-import { createEffects, tickEffects } from './effects.js';
+import { createEffects, STEERING_EFFECTS, tickEffects } from './effects.js';
 import { absorbShield } from './shield.js';
 import { surface } from './surface.js';
 
@@ -9,7 +9,7 @@ const OFFROAD_LIMIT = TRACK_WIDTH / 2 + 1.4;
 const OFFROAD_MIN_SPEED = 80 / 3.6;                  // m/s
 const WRECK_BRAKING = 2.2, DRIFT_MIN_SPEED = 8, SPIN_DECAY = 3.5;
 const PUNCTURE_SPEED_FACTOR = 0.875, PUNCTURE_PULL = 0.16, OIL_WOBBLE = 0.5, OIL_GRIP = 0.6;
-const ENCLOSED_GRIP = 1.5, ENCLOSED_SIDE_GRIP = 13, ENCLOSED_CURVE_ASSIST = 0.8;   // em túnel e tubo o carro cola na pista e acompanha a curva
+const ENCLOSED_GRIP = 1.5, ENCLOSED_SIDE_GRIP = 13;   // em túnel e tubo o carro cola na pista (sem girar sozinho)
 const GRIP_ACCEL = 18, GRIP_MIN_SPEED = 8;           // aceleração lateral máxima sem derrapar: curva fechada em alta não dá
 const DRIFT_YAW_RATE = 2.3, DRIFT_FOLLOW = 0.55;     // no drift o bico gira mais rápido e a trajetória acompanha só parte do giro
 // Placa de turbo (salar): joga o carro a BOOST_SPEED e deixa passar da velocidade máxima por BOOST_TIME segundos.
@@ -24,15 +24,16 @@ export function createCar() {
     steer: 0, speed: 0, nitro: 0, nitroToFill: 1, health: 1, roll: 0, bob: 0,
     trackIndex: -1, offTrack: 0, lateral: 0, nitroActive: false, nitroLocked: false, blueNitro: 0,
     visualSteer: 0, effects: createEffects(), wrecked: 0, flip: null, invulnerable: 0, destroyed: 0, slipping: false,
-    capsizes: 0, uprightFor: Infinity, rig: createRig(), overturned: false, spin: 0, drifting: false, slipstream: 0, armor: 1, wx: 0, wy: 0, wz: 0, twist: 0, twistHeading: 0, twistYaw: 0, twistPitch: 0, enclosed: false, roadTurn: 0, nitroCapacity: 1, parts: { ...NEUTRAL_STATS },   // efeitos das peças de desempenho (carUpgrades.js)
+    capsizes: 0, uprightFor: Infinity, rig: createRig(), overturned: false, spin: 0, drifting: false, slipstream: 0, armor: 1, wx: 0, wy: 0, wz: 0, twist: 0, twistHeading: 0, twistYaw: 0, twistPitch: 0, enclosed: false, roadTurn: 0, nitroCapacity: 1, parts: { ...NEUTRAL_STATS },   // efeitos das peças (carUpgrades.js)
+    nitroBoost: 1, driftBoost: 0, guard: null, shakeScale: 1,      // poderes das peças (partPowers.js): aceleração extra do nitro, impulso de drift e o filtro do dano recebido
     vy: 0, airborne: false, sunk: 0, jump: null, tube: false, impact: 0, icy: false, boost: 0, boostPad: null, boostKick: false, gust: 0, destroyedBy: null,   // voo nas rampas e queda no rio (flight.js)
   };
 }
 
 // Volta o carro ao estado de largada. O objeto de efeitos é o mesmo: outros módulos guardam a referência.
 export function resetCar(car) {
-  const { effects } = car;
-  Object.assign(car, createCar(), { effects });
+  const { effects, guard, shakeScale } = car;
+  Object.assign(car, createCar(), { effects, guard, shakeScale });
   for (const name in effects) effects[name] = 0;
 }
 
@@ -60,10 +61,14 @@ export function crashDamage(car, amount) {
 }
 
 // `amount` de 0 a 1, em relação à vida padrão; `armor` é a melhoria comprada. Logo depois de voltar à pista o carro não sofre dano.
-// `pierce`: fração do dano que passa direto pelo escudo (weaponParts.bulletHit).
+// `pierce`: fração do dano que passa direto pelo escudo (weaponParts.bulletHit). `car.guard` são os poderes das peças
+// (partPowers.js): mudam o dano que chega e seguram a vida no Último Suspiro. Com o Pacto de Sangue o escudo não protege.
 export function damagePlayer(car, amount, pierce = 0) {
-  if (car.invulnerable > 0) return;
-  car.health = Math.max(0, car.health - absorbShield(car, amount, pierce) / car.armor);
+  if (car.invulnerable > 0 || amount <= 0) return;   // raspão sem dano não gasta a carapaça nem zera a regeneração
+  if (car.guard) amount = car.guard.incoming(amount);
+  if (amount <= 0) return;
+  const after = car.health - (car.parts.pact ? amount : absorbShield(car, amount, pierce)) / car.armor;
+  car.health = Math.max(0, car.guard ? car.guard.settle(car.health, after) : after);
 }
 
 const AIR_DRAG = 0.02, WATER_DRAG = 3;             // por segundo
@@ -84,6 +89,7 @@ function coastWithoutGrip(car, dt, forward) {
 // `nitroHandReady`: a mão do piloto está no registro; sem isso o nitro não abre.
 export function updateCar(car, dt, keys, canAccelerate, nitroHandReady) {
   tickEffects(car.effects, dt);
+  if (car.parts.steer < 1) for (const name of STEERING_EFFECTS) car.effects[name] = Math.max(0, car.effects[name] - dt * (1 / car.parts.steer - 1));
   const { puncture, oil } = car.effects;
 
   const fx = -Math.sin(car.yaw), fz = -Math.cos(car.yaw);
@@ -97,7 +103,8 @@ export function updateCar(car, dt, keys, canAccelerate, nitroHandReady) {
   const handbrake = keys.handbrake;
   const left = keys.left, right = keys.right;
   if (!keys.nitro) car.nitroLocked = false;   // esvaziou segurando o botão: só volta a abrir depois de soltar
-  const useNitro = Boolean(canAccelerate && keys.nitro && car.nitro > 0 && !car.nitroLocked && nitroHandReady && car.effects.emp <= 0);
+  const burnsLife = car.parts.burnNitro > 0;          // combustão viva: com o tanque vazio o nitro segue (e queima vida em partPowers.js)
+  const useNitro = Boolean(canAccelerate && keys.nitro && (car.nitro > 0 || burnsLife) && !car.nitroLocked && nitroHandReady && car.effects.emp <= 0);
   car.nitroActive = useNitro;
 
   const steerTarget = ((right ? 1 : 0) - (left ? 1 : 0));
@@ -109,13 +116,22 @@ export function updateCar(car, dt, keys, canAccelerate, nitroHandReady) {
 
   const { parts } = car;
   const punctureFactor = puncture > 0 ? PUNCTURE_SPEED_FACTOR : 1;
-  const wet = 1 - (1 - surface.wet * surface.rain) / parts.slick;   // pneu e suspensão que seguram no piso escorregadio perdem menos com a chuva
+  const wet = surface.wet * surface.rain;
   const blue = useNitro && car.blueNitro > 0;
-  let top = (useNitro ? NITRO_MAX_SPEED * parts.nitroTop * (blue ? BLUE_NITRO.top : 1) : (MAX_SPEED + car.slipstream * SLIPSTREAM_KMH / 3.6) * surface.top) * punctureFactor;
+  // Impulso de drift (pneu): por alguns segundos depois do drift o carro acelera como no nitro, sem gastar o tanque.
+  const launching = car.driftBoost > 0 && !useNitro;
+  if (car.driftBoost > 0) car.driftBoost = Math.max(0, car.driftBoost - dt);
+  let top = (useNitro || launching ? NITRO_MAX_SPEED * (blue ? BLUE_NITRO.top : 1) : (MAX_SPEED + car.slipstream * SLIPSTREAM_KMH / 3.6) * surface.top) * punctureFactor;
   if (car.boost > 0) { car.boost = Math.max(0, car.boost - dt); top = Math.max(top, BOOST_SPEED); }
   let accel = 0;
-  if (throttle || useNitro) accel += forward < 0 ? 30 : ACCEL * surface.accel * Math.max(0, Math.min(1, (top - forward) / 8));
-  if (useNitro) { accel += NITRO_ACCEL * parts.nitroAccel * (blue ? BLUE_NITRO.accel : 1) * Math.max(0, Math.min(1, (top - forward) / 8)); if (blue) car.blueNitro = Math.max(0, car.blueNitro - dt); else car.nitro = Math.max(0, car.nitro - dt * NITRO_DRAIN * parts.nitroDrain / car.nitroCapacity); if (car.nitro <= 0) car.nitroLocked = true; }
+  if (throttle || useNitro || launching) accel += forward < 0 ? 30 : ACCEL * surface.accel * Math.max(0, Math.min(1, (top - forward) / 8));
+  if (launching) accel += NITRO_ACCEL * Math.max(0, Math.min(1, (top - forward) / 8));
+  if (useNitro) {
+    accel += NITRO_ACCEL * parts.nitroAccel * car.nitroBoost * (blue ? BLUE_NITRO.accel : 1) * Math.max(0, Math.min(1, (top - forward) / 8));
+    if (blue) car.blueNitro = Math.max(0, car.blueNitro - dt);
+    else car.nitro = Math.max(0, car.nitro - dt * NITRO_DRAIN * parts.nitroDrain / car.nitroCapacity);
+    if (car.nitro <= 0 && !burnsLife) car.nitroLocked = true;
+  }
   if (brake) accel += forward > 1 ? -32 : -9 * (1 - Math.min(-forward / 14, 1));
   forward += accel * dt;
 
@@ -124,11 +140,11 @@ export function updateCar(car, dt, keys, canAccelerate, nitroHandReady) {
   if (handbrake) forward -= Math.sign(forward) * Math.min(Math.abs(forward), 10 * dt * parts.driftKeep);
   if (surface.drag) forward -= forward * surface.drag * dt;
   if (car.offTrack > OFFROAD_LIMIT) {                  // o acostamento freia, mas nunca abaixo de OFFROAD_MIN_SPEED
-    forward = Math.max(Math.min(forward, OFFROAD_MIN_SPEED), forward - forward * 1.4 * parts.offroad * surface.offroad * dt);
+    forward = Math.max(Math.min(forward, OFFROAD_MIN_SPEED), forward - forward * 1.4 * surface.offroad * dt);
   }
   if (car.wrecked > 0) forward *= Math.exp(-WRECK_BRAKING * dt);
 
-  side *= Math.exp(-(oil > 0 ? OIL_GRIP * parts.slick : handbrake ? 1.2 : car.icy ? ICE_SIDE_GRIP * parts.slick : car.enclosed ? ENCLOSED_SIDE_GRIP : 7 * parts.grip * (useNitro ? parts.nitroGrip : 1) * surface.side * wet) * dt);
+  side *= Math.exp(-(oil > 0 ? OIL_GRIP : handbrake ? 1.2 : car.icy ? ICE_SIDE_GRIP : car.enclosed ? ENCLOSED_SIDE_GRIP : 7 * surface.side * wet) * dt);
 
   // Pneu furado puxa para um lado; óleo faz o volante escapar sozinho.
   const disturbance = (puncture > 0 ? PUNCTURE_PULL : 0) + (oil > 0 ? Math.sin(car.bob * 3) * OIL_WOBBLE : 0);
@@ -137,12 +153,10 @@ export function updateCar(car, dt, keys, canAccelerate, nitroHandReady) {
   const angle = car.visualSteer * 0.62 / (1 + Math.abs(forward) / 22);
   const drifting = handbrake && Math.abs(forward) > DRIFT_MIN_SPEED;
   car.drifting = drifting;
-  if (drifting && !useNitro && parts.driftCharge > 0) car.nitro = Math.min(1, car.nitro + dt * parts.driftCharge);   // escapamento coletor
-  if (!useNitro && parts.draftCharge > 0 && car.slipstream > 0) car.nitro = Math.min(1, car.nitro + dt * parts.draftCharge * car.slipstream);   // escapamento aspirador: o vácuo carrega o nitro
-  const yawLimit = drifting ? DRIFT_YAW_RATE : GRIP_ACCEL * parts.grip * surface.grip * wet * (car.enclosed ? ENCLOSED_GRIP : 1) / Math.max(Math.abs(forward), GRIP_MIN_SPEED);
+  if (!useNitro && parts.draftCharge > 0 && car.slipstream > 0) car.nitro = Math.min(1, car.nitro + dt * parts.draftCharge * car.slipstream);   // suspensão esteira: o vácuo carrega o nitro
+  const yawLimit = drifting ? DRIFT_YAW_RATE : GRIP_ACCEL * surface.grip * wet * (car.enclosed ? ENCLOSED_GRIP : 1) / Math.max(Math.abs(forward), GRIP_MIN_SPEED);
   const yawRate = Math.max(-yawLimit, Math.min(yawLimit, forward * Math.tan(angle) / WHEELBASE));
   car.yaw -= yawRate * dt;
-  if (car.enclosed) car.yaw -= car.roadTurn * forward * ENCLOSED_CURVE_ASSIST * dt;
   car.yaw += car.spin * dt;
   car.spin *= Math.exp(-SPIN_DECAY * dt);
   if (oil > 0) car.yaw += Math.sin(oil * OIL_SWING_RATE) * OIL_SPIN * Math.min(1, Math.abs(forward) / OIL_SPIN_FULL_SPEED) * dt;

@@ -39,8 +39,14 @@ const BRASS = [0x6a4a18, 0xb08030, 0xe0b850];
 const SHELL = [0x6a1410, 0xa82418, 0xd04a30];
 const GRENADE = [0x3a4224, 0x5c6a38, 0x8a9a58];
 const BOLT = { shaft: 0x8a6a40, tip: 0xb8b8c0, fletch: 0xc02818 };
-const TIP = { stock: 0xb08030, pierce: 0x18181c, hollow: 0xc0602a, impact: 0x2a78d8 };
-const TAG = { pierce: [0x101012, 0xd8d8dc], hollow: [0x8a3a14, 0xe08a4a], impact: [0x14408a, 0x5aa8ff], tar: [0x101010, 0xff7a20] };
+const TIP = { stock: 0xb08030, pierce: 0x18181c, hollow: 0xc0602a, impact: 0x2a78d8, buck: 0x6a6e76, ember: 0xff6a18, leech: 0x8a0c10, corrosive: 0x58c030, marker: 0xf0c020, heavyLoad: 0x2a2a30, smoke: 0xb8b8b0, through: 0xd8dce4, tungsten: 0x3a4a5a };
+// Etiqueta da munição (cor escura e clara). As primeiras são de peças que saíram do jogo e ficam guardadas.
+const TAG = {
+  pierce: [0x101012, 0xd8d8dc], hollow: [0x8a3a14, 0xe08a4a], impact: [0x14408a, 0x5aa8ff], tar: [0x101010, 0xff7a20],
+  buck: [0x3a3e46, 0x9aa0aa], ember: [0x8a2008, 0xff8a20], leech: [0x4a0408, 0xd02424], corrosive: [0x205a10, 0x78e040], marker: [0x8a6a08, 0xf0c020],
+  heavyLoad: [0x101012, 0xb08030], smoke: [0x5a5a56, 0xd8d8d0], through: [0x6a6e76, 0xf0f4fa], tungsten: [0x1a2430, 0x7a9ab8],
+  single: [0x6a1410, 0xd04a30], finalDrum: [0x6a4a18, 0xffe080], selector: [0x18181c, 0xff4030], firstShot: [0x8a6a20, 0xfff0c0], mixed: [0x101012, 0xffe080],
+};
 const LEATHER = [0x2a1a10, 0x4a2e1a];
 const RUBBER = [0x141416, 0x28282c, 0x3e3e46];
 const PULL_TAB = [0x8a2a08, 0xe0601c];
@@ -131,8 +137,8 @@ function heavyBarrel(art, m, plate) {
 }
 
 // Cano curto: apaga a ponta em todas as camadas (mira, acessório do cano...) e a boca anda para trás.
-function shortBarrel(art, m) {
-  const [mx, my] = art.muzzle, cut = Math.round(Math.min(SHORT_MAX, (art.pivot[0] - mx) * SHORT_SHARE));
+function shortBarrel(art, m, share = SHORT_SHARE) {
+  const [mx, my] = art.muzzle, cut = Math.round(Math.min(SHORT_MAX, (art.pivot[0] - mx) * share));
   const barrel = layerAt(art, mx + 2, my), [barrelCanvas] = canvasesOf(barrel ?? {});
   // A altura que some é a maior do trecho cortado (a ponta pode ser mais fina que a proteção do cano logo atrás).
   let top = my - 3, bottom = my + 3;
@@ -335,6 +341,192 @@ function ammoTag(art, [x, y], ammo) {
   });
 }
 
+
+// --- peças atuais (desenhos novos montados sobre os de cima) --------------------------------------------------------
+
+// Faixa vertical na altura do cano, a `offset` pixels da boca.
+function barrelBand(art, m, offset, width, color, extra = 1) {
+  const [mx, my] = art.muzzle, layer = layerAt(art, mx + 2, my);
+  paintOn(layer, (ctx, canvas) => {
+    const { top, bottom } = barrelSpan(canvas, art.muzzle);
+    fill(ctx, color, mx + offset, top - extra, width, bottom - top + 1 + extra * 2);
+  });
+}
+
+// Ponta serrada: a boca fica com o corte em dente.
+function jaggedEnd(art, m) {
+  const [mx, my] = art.muzzle, layer = layerAt(art, mx + 2, my);
+  paintOn(layer, (ctx, canvas) => {
+    const { top, bottom } = barrelSpan(canvas, [mx, my]);
+    for (let y = top - 1; y <= bottom + 1; y++) fill(ctx, y % 2 ? m.metal[4] : m.metal[0], mx + (y % 2), y, 1, 1);
+  });
+}
+
+// Dentes de ataque em cima e embaixo do compensador.
+function muzzleTeeth(art, m) {
+  const [mx, my] = art.muzzle, layer = layerAt(art, mx + 2, my);
+  paintOn(layer, (ctx, canvas) => {
+    const { top, bottom } = barrelSpan(canvas, [mx + 4, my]);
+    for (const x of [mx + 1, mx + 4, mx + 7]) { fill(ctx, m.metal[4], x, top - 3, 1, 2); fill(ctx, m.metal[4], x, bottom + 2, 1, 2); }
+  });
+}
+
+// Supressor: lata grossa na ponta do cano, com anéis.
+function suppressorCan(art, m) {
+  const [mx, my] = art.muzzle, layer = layerAt(art, mx + 2, my), length = 14;
+  paintOn(layer, (ctx, canvas) => {
+    const { top, bottom } = barrelSpan(canvas, art.muzzle);
+    fill(ctx, 0x1a1a1e, mx, top - 2, length, bottom - top + 5);
+    fill(ctx, 0x3a3a40, mx, top - 2, length, 1);
+    for (const x of [mx + 3, mx + 7, mx + 11]) fill(ctx, 0x2a2a30, x, top - 1, 1, bottom - top + 3);
+  });
+  art.flashSize = (art.flashSize ?? 1) * 0.6;
+}
+
+// Fita de ventilação em cima do cano (o cano de caça das pesadas).
+function ventRib(art, m, length = 18) {
+  const [mx, my] = art.muzzle, layer = layerAt(art, mx + 2, my);
+  paintOn(layer, (ctx, canvas) => {
+    const { top } = barrelSpan(canvas, art.muzzle);
+    fill(ctx, m.metal[3], mx + 1, top - 3, length, 1);
+    for (let x = mx + 1; x < mx + length; x += 3) fill(ctx, m.metal[1], x, top - 2, 1, 2);
+  });
+}
+
+// Trilho com dentes ao longo do guarda-mão (patrulha).
+function railTeeth(art, m, length = 26) {
+  const [mx, my] = art.muzzle, layer = layerAt(art, mx + 10, my);
+  paintOn(layer, (ctx, canvas) => {
+    const { top } = barrelSpan(canvas, [mx + 8, my]);
+    for (let x = mx + 8; x < mx + 8 + length; x += 2) fill(ctx, x % 4 ? m.metal[0] : m.metal[3], x, top - 2, 1, 2);
+  });
+}
+
+// Cano vazado (leve): furos escuros ao longo do cano.
+function skeletonBarrel(art, m, length = 22) {
+  const [mx, my] = art.muzzle, layer = layerAt(art, mx + 2, my);
+  paintOn(layer, (ctx, canvas) => {
+    const { top, bottom } = barrelSpan(canvas, art.muzzle), mid = Math.round((top + bottom) / 2);
+    for (let x = mx + 3; x < mx + length; x += 4) fill(ctx, 0x000000, x, mid, 2, 1);
+  });
+}
+
+// Cano estabilizado: capa com furos redondos.
+function ventedShroud(art, m) {
+  heavyBarrel(art, m);
+  const [mx, my] = art.muzzle, layer = layerAt(art, mx + 4, my);
+  paintOn(layer, (ctx, canvas) => {
+    const { top, bottom } = barrelSpan(canvas, art.muzzle), mid = Math.round((top + bottom) / 2);
+    for (let x = mx + 6; x < mx + 26; x += 5) fill(ctx, 0x000000, x, mid - 1, 2, 2);
+  });
+}
+
+// Bipé: duas pernas dobradas embaixo do cano; o blindado ganha uma placa entre elas.
+function bipodLegs(art, m, armored) {
+  const [mx, my] = art.muzzle, x0 = mx + 16, layer = layerAt(art, mx + 2, my);
+  paintOn(layer, (ctx, canvas) => {
+    const { bottom } = barrelSpan(canvas, art.muzzle);
+    fill(ctx, m.metal[0], x0 - 1, bottom + 1, 4, 2);
+    for (let k = 0; k < 8; k++) { fill(ctx, m.metal[2], x0 - k, bottom + 2 + k, 1, 1); fill(ctx, m.metal[2], x0 + 2 + k, bottom + 2 + k, 1, 1); }
+    if (armored) { fill(ctx, m.metal[1], x0 - 6, bottom + 3, 14, 3); fill(ctx, m.metal[4], x0 - 6, bottom + 3, 14, 1); }
+  });
+}
+
+// Empunhadura pintada em volta da mão: `pattern(x, y)` devolve a cor de cada pixel do cabo.
+function gripTexture(art, pattern, lowerOnly = false) {
+  const [hx, hy] = art.hand;
+  paintOn(layerAt(art, hx, hy), ctx => {
+    ctx.save();
+    ctx.globalCompositeOperation = 'source-atop';
+    for (let y = lowerOnly ? hy : hy - GRIP_REACH; y <= hy + GRIP_REACH; y++) {
+      for (let x = hx - GRIP_REACH; x <= hx + GRIP_REACH; x++) if (lowerOnly || Math.hypot(x - hx, y - hy) <= GRIP_REACH) fill(ctx, pattern(x, y), x, y);
+    }
+    ctx.restore();
+  });
+}
+
+// Guarda de mão em arco (alça de combate).
+function knuckleGuard(art, m) {
+  const [hx, hy] = art.hand;
+  paintOn(layerAt(art, hx, hy), ctx => {
+    for (let a = 0; a <= 12; a++) {
+      const angle = Math.PI * (0.15 + a / 12 * 0.9);
+      fill(ctx, a % 3 ? m.metal[3] : m.metal[1], hx - 2 + Math.cos(angle) * 9, hy + 2 + Math.sin(angle) * 9, 2, 2);
+    }
+  });
+}
+
+// Tubo extra embaixo do cano (tubo estendido das escopetas).
+function underTube(art, m) {
+  const [mx, my] = art.muzzle, layer = layerAt(art, mx + 2, my);
+  paintOn(layer, (ctx, canvas) => {
+    const { bottom } = barrelSpan(canvas, art.muzzle);
+    fill(ctx, m.metal[1], mx + 3, bottom + 1, 24, 3);
+    fill(ctx, m.metal[3], mx + 3, bottom + 1, 24, 1);
+    fill(ctx, m.metal[0], mx + 3, bottom + 1, 1, 3);
+  });
+}
+
+// Cano de duelo: ponta polida e um anel dourado.
+function duelBarrel(art, m) {
+  barrelBand(art, m, 0, 6, m.metal[4], 0);
+  barrelBand(art, m, 6, 2, 0xd8b040, 1);
+}
+
+const BARREL_LOOKS = {
+  sawed: (art, m) => { shortBarrel(art, m, 0.36); jaggedEnd(art, m); },
+  reduced: (art, m) => { shortBarrel(art, m, 0.22); barrelBand(art, m, 2, 2, PULL_TAB[1]); },
+  conic: (art, m) => choke(art, m, 1),
+  assault: (art, m) => { compensator(art, m); muzzleTeeth(art, m); },
+  stabilized: (art, m) => ventedShroud(art, m),
+  suppressor: (art, m) => suppressorCan(art, m),
+  handSawed: (art, m) => { shortBarrel(art, m, 0.25); jaggedEnd(art, m); },
+  duel: (art, m) => duelBarrel(art, m),
+  hunt: (art, m) => ventRib(art, m),
+  longRifle: (art, m) => { heavyBarrel(art, m); barrelBand(art, m, 1, 2, m.metal[4]); },
+  patrol: (art, m) => railTeeth(art, m),
+  lightBarrel: (art, m) => skeletonBarrel(art, m),
+  long: (art, m) => { heavyBarrel(art, m); ventRib(art, m, 24); },
+  muzzleBrake: (art, m) => { compensator(art, m); barrelBand(art, m, 9, 2, m.metal[0], 2); },
+  compact: (art, m) => { shortBarrel(art, m, 0.2); barrelBand(art, m, 1, 2, m.metal[4]); },
+};
+
+const GRIP_LOOKS = {
+  shoulder: (art, m, spot) => (spot.pad ? buttPad(art, spot.pad) : gripTexture(art, (x, y) => (y % 3 === 0 ? RUBBER[0] : RUBBER[2]), true)),
+  pump: art => gripTexture(art, (x, y) => ((x + y) % 3 === 0 ? 0x5a1010 : 0x2a0808)),
+  brawl: (art, m) => knuckleGuard(art, m),
+  heated: art => gripTexture(art, (x, y) => (y % 3 === 0 ? 0xd06010 : RUBBER[0])),
+  cushioned: art => firmGrip(art),
+  bloodTrigger: art => gripTexture(art, (x, y) => ((x * 2 - y) % 5 === 0 ? 0x2a0406 : 0x6a0a0e)),
+  quickDraw: art => { lightGrip(art); gripTexture(art, (x, y) => ((x + y) % 4 === 0 ? LEATHER[1] : LEATHER[0]), true); },
+  defensive: art => gripTexture(art, (x, y) => ((x + y) % 3 === 0 ? 0x1c4060 : 0x14304a), true),
+  focus: (art, m) => gripTexture(art, (x, y) => ((x + y) % 2 ? m.metal[1] : m.metal[0])),
+  telescopic: (art, m, spot) => (spot.pad ? buttPad(art, spot.pad) : gripTexture(art, (x, y) => (y % 2 ? m.metal[2] : m.metal[0]), true)),
+  bipod: (art, m) => bipodLegs(art, m, false),
+  armoredBipod: (art, m) => bipodLegs(art, m, true),
+  lightTrigger: art => { lightGrip(art); gripTexture(art, () => 0x8a6a20, true); },
+};
+
+// Carregador: `belt` usa a tira de munição quando a arma tem lugar para ela; senão a etiqueta.
+const beltOr = (art, spot, ammo, tag) => (spot.belt ? beltOfRounds(art, spot.belt, ammo) : spot.tag && ammoTag(art, spot.tag, tag));
+const MAGAZINE_LOOKS = {
+  tube: (art, m) => underTube(art, m),
+  single: (art, m, spot) => spot.tag && ammoTag(art, [spot.tag[0] + 6, spot.tag[1]], 'single'),
+  bandolier: (art, m, spot, ammo) => beltOr(art, spot, ammo, 'single'),
+  double: (art, m, spot) => { spot.extend?.(art, m); quickMagazine(art, spot.quick); },
+  armoredBox: (art, m, spot) => { spot.extend?.(art, m); quickMagazine(art, spot.quick); },
+  finalDrum: (art, m, spot) => spot.tag && ammoTag(art, [spot.tag[0] + 6, spot.tag[1]], 'finalDrum'),
+  speedloader: (art, m, spot) => quickMagazine(art, spot.quick),
+  cartridge: (art, m, spot, ammo) => beltOr(art, spot, ammo, 'finalDrum'),
+  selector: (art, m, spot) => spot.tag && ammoTag(art, [spot.tag[0] + 6, spot.tag[1]], 'selector'),
+  tape: (art, m, spot) => quickMagazine(art, spot.quick),
+  mixed: (art, m, spot, ammo) => beltOr(art, spot, ammo === 'stock' ? 'mixed' : ammo, 'mixed'),
+  firstShot: (art, m, spot) => spot.tag && ammoTag(art, [spot.tag[0] + 6, spot.tag[1]], 'firstShot'),
+  doubleBelt: (art, m, spot, ammo) => beltOr(art, spot, ammo, 'firstShot'),
+  quickRound: (art, m, spot) => quickMagazine(art, spot.quick),
+};
+TIP.mixed = 0xffe080;
+
 // `parts` como em weaponParts.sanitizeWeaponParts; o que estiver no original não desenha nada.
 export function applyCombatParts(art, id, parts, m) {
   if (!parts) return art;
@@ -352,5 +544,9 @@ export function applyCombatParts(art, id, parts, m) {
   if (parts.grip === 'firm') firmGrip(art);
   if (parts.grip === 'light') lightGrip(art);
   if (parts.grip === 'steady') (spot.pad ? buttPad(art, spot.pad) : steadyGrip(art));
+  // Peças atuais: carregador e munição primeiro, depois o cano (que pode cortar a ponta) e a empunhadura por cima.
+  MAGAZINE_LOOKS[parts.magazine]?.(art, m, spot, parts.ammo);
+  BARREL_LOOKS[parts.barrel]?.(art, m, spot);
+  GRIP_LOOKS[parts.grip]?.(art, m, spot);
   return art;
 }

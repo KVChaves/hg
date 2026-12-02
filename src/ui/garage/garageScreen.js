@@ -3,7 +3,7 @@ import { PARTS } from '../../cabin/parts/index.js';
 import { PART_KEYS, partsCost } from '../../game/carUpgrades.js';
 import { equipForcedWeapon, releaseForcedWeapon, saveEquipment, savedParts, savedTrunk } from '../../game/equipment.js';
 import { loadSavedCars, SAVED_CAR_SLOTS, storeSavedCars } from '../../game/savedCars.js';
-import { BUDGET, fitsBudget, loadoutCost, maxUpgradeLevel, trunkUnits } from '../../game/shop.js';
+import { BUDGET, fitsBudget, loadoutCost, maxUpgradeLevel, pactBlocked, trunkUnits } from '../../game/shop.js';
 import { TRAP_TYPES } from '../../game/trapTypes.js';
 import { WEAPON_TYPES } from '../../game/weaponTypes.js';
 import { savedWeaponParts, weaponPartsCost } from '../../game/weaponParts.js';
@@ -70,7 +70,7 @@ export function createGarageScreen({ stage, cabin, customs, equipment, getName, 
   const carScene = createGarageScene(resolveCarSpec(carSelection));
 
   // O painel do carro tem duas abas: aparência (grátis) e desempenho (peças com preço e efeito).
-  const performanceKeys = ['bumper', 'bumperTrim', 'tire', 'glass', 'height', 'exhaust'];
+  const performanceKeys = ['bumper', 'bumperTrim', 'tire', 'glass', 'height', 'exhaust', 'core'];
   const lookKeys = Object.keys(CAR_SLOTS).filter(key => !performanceKeys.includes(key));
   const tabOf = key => (performanceKeys.includes(key) ? 'performance' : 'look');
 
@@ -197,6 +197,7 @@ export function createGarageScreen({ stage, cabin, customs, equipment, getName, 
   const withChoice = (slot, id) => ({ ...equipment, weaponId: id });
 
   function purchase(next) {
+    if (pactBlocked(next)) { showNotice('PACTO: SEM DEFESA'); return false; }
     if (!fitsBudget(next)) { noFunds = NO_FUNDS_TIME; return false; }
     if (loadoutCost(next) > loadoutCost(equipment)) onPurchase();      // só gastar faz barulho de compra; devolver não
     Object.assign(equipment, next);
@@ -360,14 +361,14 @@ export function createGarageScreen({ stage, cabin, customs, equipment, getName, 
     ctx.fillStyle = COLOR.edge;
     ctx.fillRect(RIGHT.x + 6, top - 3, RIGHT.width - 12, 1);
     PART_KEYS.forEach((key, i) => {
-      const option = CAR_SLOTS[key].options[equipment.parts[key]], y = top + 2 + i * 13;
+      const option = CAR_SLOTS[key].options[equipment.parts[key]], y = top + 2 + i * 12;
       ctxText(ctx, CAR_SLOTS[key].short, RIGHT.x + 8, y, COLOR.muted);
       ctxText(ctx, option.name.toUpperCase().slice(0, 8), RIGHT.x + 58, y, option.price > 0 ? COLOR.selected : COLOR.text);
       const price = option.price > 0 ? `R$${option.price}` : '-';
       ctxText(ctx, price, RIGHT.x + RIGHT.width - 8 - textWidth(price), y, COLOR.text);
     });
     const total = partsCost(equipment.parts), label = `TOTAL R$ ${total}`;
-    ctxText(ctx, label, RIGHT.x + RIGHT.width - 8 - textWidth(label), top + 2 + PART_KEYS.length * 13 + 3, COLOR.selected);
+    ctxText(ctx, label, RIGHT.x + RIGHT.width - 8 - textWidth(label), top + 2 + PART_KEYS.length * 12 + 3, COLOR.selected);
   }
 
   function drawFunds(ctx) {

@@ -26,7 +26,10 @@ import { rigElevation } from './game/carRoll.js';
 import { createMatch } from './game/championship.js';
 import { createHarpoon, createPullReceiver } from './game/harpoon.js';
 import { loadPlayerName, savePlayerName } from './game/playerProfile.js';
-import { partStats } from './game/carUpgrades.js';
+import { armoredHood, armoredTires, partStats } from './game/carUpgrades.js';
+import { PART_DAMAGE } from './game/carParts.js';
+import { createPartPowers } from './game/partPowers.js';
+import { POWER_VALUES } from './game/weaponParts.js';
 import { loadEquipment } from './game/equipment.js';
 import { upgradeFactor } from './game/shop.js';
 import { createRoadsideHelp } from './game/roadsideHelp.js';
@@ -133,6 +136,7 @@ function announceDestruction(victim, killer) {
   if (victim.isPlayer) {
     car.destroyedBy = killer?.name ?? null;
     combatStats.killedBy(killer);
+    partPowers.onDestroyedBy(killer);                // núcleo Rancor
   }
   killFeed.add(victim, killer);
 }
@@ -146,6 +150,8 @@ function creditKill(victim, cause) {
   combatStats.kill(victim, cause, Boolean(victim) && wrapDistance(victim.dist - race.field[0].dist) < 0, cause === 'shot' ? weapon.killDistance(victim) : 0);
   audio.playKill();
   const streak = feats.kill(victim, cause);
+  partPowers.onKill();                               // núcleos Predador e Sede de Sangue
+  weapon.onKill();                                   // gatilho de bomba e gatilho de sangue
   rewardKillFor(race.field.find(racer => racer.isPlayer), victim, streak);
   if (victim) featFeed.setCount(victim, 'Abate', weapon.kills);
 }
@@ -194,7 +200,6 @@ const driftTracker = createDriftTracker(car, duration => feats.drift(duration));
 const race = createRace(car, opponents, {
   onCrash: playAt, onDestroyed: onRacerDestroyed,
   onContact: (a, b) => mines.transfer(a, b),                // a mina grudada passa para o carro que bateu
-  onBlast: (x, y, z) => { combat.explodeAt(x, y, z); playAt('dynamite', x, z, 1); },   // para-choque explosivo
 });
 const feats = createFeats({ featFeed, race, car, driftTracker });
 const net = createRoomClient();
@@ -216,7 +221,15 @@ const burning = createBurning({
 });
 const weapon = createWeapon({ onRecoil: pushLook, scene: world, camera, targets: opponents, shooter: race.field[0], canReload: () => race.started, onFired: (id, from, end) => online.sendShot(id, from, end), onHit: target => { featFeed.addCount(target, 'Acerto'); feats.hit(); }, onKill: creditKill, extraTargets: () => obstacles.active, onObstacleHit: (ob, damage) => obstacles.shoot(ob, damage), onSplash: point => { combat.explodeAt(point.x, point.y, point.z); playAt('dynamite', point.x, point.z); },
   onIgnite: (target, seconds) => burning.ignite(target, race.field[0], seconds),
-  onGroundFire: ground => traps.burnGround(ground.dist, ground.lane, null, race.field[0]) });   // só recarrega depois do GO
+  onGroundFire: ground => traps.burnGround(ground.dist, ground.lane, null, race.field[0]),   // só recarrega depois do GO
+  // Peças do carro e da arma que mudam o tiro (game/partPowers.js e weaponParts `powers`).
+  damageScale: target => partPowers.bulletFactor(target),
+  // Pneu de aço e grade reforçada de outro jogador tiram o dano extra da parte.
+  partFactor: (part, target) => ((part === PART_DAMAGE.tire && armoredTires(target.tireKind)) || (part === PART_DAMAGE.hood && armoredHood(target.bumperKind)) ? 1 : part.multiplier),
+  isStill: () => Math.abs(car.speed) < POWER_VALUES.still,
+  onLeech: hp => partPowers.heal(hp),
+  onMark: (target, seconds) => partPowers.markForRams(target, seconds),
+  onVeil: seconds => partPowers.veil(seconds) });
 const combatStats = createCombatStats({ weapon, car });
 const harpoon = createHarpoon({ owner: race.field[0], car, race, holdToExtend: false, playerAim: true, aimYaw: () => car.yaw + look.yaw, visual: createHarpoonVisual(world), onSound: playAt, onRemotePull: (target, shooter) => online.sendPull(target, shooter), onTetherEnd: target => online.sendPullEnd(target, race.field[0]), onTrip: onRopeTrip, onKill: onRacerDestroyed, onHooked: target => {
   featFeed.announce('ARPOADO', { color: '#8ad0ff' });
@@ -254,13 +267,23 @@ function powerStatus() {
   }
   if (weather.level > 0.3) lines.push({ text: weather.plan.type.warning, color: '#9ad0f0' });
   if (car.boost > 0) lines.push({ text: 'TURBO!', color: '#30f0ff' });
-  if (car.blueNitro > 0) lines.push({ text: `NITRO AZUL ${car.blueNitro.toFixed(1)}S`, color: '#4aa0ff' });
+  lines.push(...partPowers.status());
+  if (weapon.type.powers.selector) lines.push({ text: weapon.burstMode ? 'SELETOR: RAJADA DE 3 (B)' : 'SELETOR: AUTOMATICO (B)', color: '#c8d0d8' });
   return lines;
 }
 const traps = createTraps({ scene: world, car, race, harpoon, burning, mines, nets, emp, deployBarrier: (dist, lane, racer) => {
   const ob = obstacles.deployBarrier(dist, lane, racer);
   if (racer.isPlayer) combatStats.trapPlaced(ob.id);
-}, onCaught: onTrapCaught, onSound: playAt, onExtinguisher: racer => { foam.spray(racer); online.sendExtinguisher(racer); }, onPlaced: (type, dist, lane, owner, id) => { if (owner?.isPlayer && type.id !== 'fire') combatStats.trapPlaced(id); online.sendTrap(type, dist, lane, owner, id); }, onDetonated: id => online.sendTrapBoom(id), onDestroyed: onRacerDestroyed });
+}, onCaught: onTrapCaught, onSound: playAt, onExtinguisher: racer => { foam.spray(racer); online.sendExtinguisher(racer); }, onPlaced: (type, dist, lane, owner, id) => { if (owner?.isPlayer && !type.burns) combatStats.trapPlaced(id); online.sendTrap(type, dist, lane, owner, id); }, onDetonated: id => online.sendTrapBoom(id), onDestroyed: onRacerDestroyed });
+// Poderes das peças do carro do jogador: o carro consulta por `car.guard` o dano que chega.
+const partPowers = createPartPowers({
+  car, race, traps, getWeapon: () => weapon,
+  onDestroyed: onRacerDestroyed,
+  onSelfDestroyed: () => { announceDestruction(race.field[0], null); feats.playerDestroyed(null); },   // combustão viva
+  onBlast: (x, y, z, strength = 1) => { combat.explodeAt(x, y, z); playAt('dynamite', x, z, strength); },
+  sendNitroDrain: (target, amount) => online.sendNitroDrain(target, amount),
+});
+car.guard = partPowers;
 const obstacles = createObstacles({
   scene: world, race, car, onSound: playAt,
   isAuthority: () => !online.active || net.isAdmin,
@@ -330,7 +353,7 @@ const hands = createHands({
   cabin,
   isAiming: () => Boolean(keys.aim),
   wantsFire: () => Boolean(keys.fire) && !traps.aiming && !outOfAction() && !shotBlocked(),
-  wantsNitro: () => Boolean(keys.nitro) && car.nitro > 0 && !car.nitroLocked && race.started && !car.airborne && car.sunk <= 0 && !inMenus() && !outOfAction(),   // no ar o registro não abre
+  wantsNitro: () => Boolean(keys.nitro) && (car.nitro > 0 || car.parts.burnNitro > 0) && !car.nitroLocked && race.started && !car.airborne && car.sunk <= 0 && !inMenus() && !outOfAction(),   // no ar o registro não abre
 });
 const scope = createScope({
   camera, weapon, hands, car,
@@ -346,7 +369,8 @@ function applyEquipment({ weaponId, trunk, upgrades, parts, weaponParts }) {
   traps.setLoadout(Object.entries(trunk).flatMap(([id, count]) => (count > 0 ? [{ id, count }] : [])));
   car.armor = upgradeFactor('life', upgrades.life) * CAR_TOUGHNESS;
   car.parts = partStats(parts);
-  car.nitroCapacity = upgradeFactor('nitro', upgrades.nitro);
+  car.shakeScale = car.parts.shakeTaken * (weapon.type.powers.steady ?? 1);   // contrapeso e punho amortecido
+  car.nitroCapacity = upgradeFactor('nitro', upgrades.nitro) * car.parts.nitroTank;
 }
 
 const stage = document.getElementById('stage');
@@ -516,7 +540,9 @@ stage.addEventListener('click', event => {
   else if (isLocked() || !chat.clickIcon(x, y)) return;
   event.stopImmediatePropagation();
 }, true);
-const drawHud = createHud(hudCanvas, { settings, chat, matchTable, isTableHeld: () => Boolean(keys.scoreboard) && !(garage.isTyping() || multiplayer.isTyping() || chat.isOpen()), killFeed, pause, scope, featFeed, mainMenu, multiplayer, podium, matchSetup, results, voteScreen, draftScreen, matchLabel: () => `CORRIDA ${match ? match.currentRace : 1} DE ${match ? match.raceCount : 1}`, biomeName: () => biome.name, biomeChallenge: () => biome.challenge ?? [], race, weapon, hands, garage, workshop, windowView, spectator, spectatorExit: () => (online.active ? 'ESPACO IR PARA A GARAGEM' : 'ESPACO VER RESULTADOS'), isLocked, combat, car, roadsideHelp, traps, powerStatus, opponents, activeCamera: () => (spectator.active ? spectator.camera : camera), isBehindCabin: (x, y, z) => !spectator.active && cabin.isBehindCabin(x, y, z), isInSmoke: (x, z) => darkness.level > 0.5 || sandstorm.level > 0.6 || car.effects.smoke > 0 || traps.smokeBlocks(car.x, car.z, x, z) });
+const drawHud = createHud(hudCanvas, { settings, chat, matchTable, isTableHeld: () => Boolean(keys.scoreboard) && !(garage.isTyping() || multiplayer.isTyping() || chat.isOpen()), killFeed, pause, scope, featFeed, mainMenu, multiplayer, podium, matchSetup, results, voteScreen, draftScreen, matchLabel: () => `CORRIDA ${match ? match.currentRace : 1} DE ${match ? match.raceCount : 1}`, biomeName: () => biome.name, biomeChallenge: () => biome.challenge ?? [], race, weapon, hands, garage, workshop, windowView, spectator, spectatorExit: () => (online.active ? 'ESPACO IR PARA A GARAGEM' : 'ESPACO VER RESULTADOS'), isLocked, combat, car, roadsideHelp, traps, powerStatus, opponents, activeCamera: () => (spectator.active ? spectator.camera : camera), isBehindCabin: (x, y, z) => !spectator.active && cabin.isBehindCabin(x, y, z), isInSmoke: (x, z) => darkness.level > 0.5 || sandstorm.level > 0.6 || car.effects.smoke > 0 || traps.smokeBlocks(car.x, car.z, x, z),
+  // Visor de caçador: as marcas aparecem com a visão prejudicada (tinta, fumaça, escuridão, tempestade, chuva ou neblina, noite).
+  showHunterMarks: () => partPowers.huntsInDark() && (car.effects.paint > 0 || car.effects.smoke > 0 || darkness.level > 0.3 || sandstorm.level > 0.3 || weather.level > 0.3 || Boolean(biome?.night)) });
 const inMenus = () => pause.isOpen || mainMenu.isOpen || multiplayer.isOpen || podium.isOpen || matchSetup.isOpen || results.isOpen || voteScreen.isOpen || draftScreen.isOpen || garage.isOpen || workshop.isOpen;
 
 // ESC (o navegador solta o mouse) ou perder o foco no meio da corrida abre a pausa; ESC de novo continua.
@@ -547,6 +573,11 @@ setupInput(stage, {
     hands.requestTrap();
   },
   onCycleTrap: traps.cycle,
+  onFireMode: () => {                                // seletor do fuzil (tecla B)
+    if (chat.isOpen() || inMenus()) return;
+    const burst = weapon.toggleFireMode();
+    if (burst !== null) featFeed.announce(burst ? 'RAJADA DE 3' : 'AUTOMATICO', { color: '#c8d0d8' });
+  },
   canLockPointer: () => !inMenus() && !garageReopening,
   sensitivity: () => settings.sensitivity * scope.sensitivity(),
   isTyping: () => garage.isTyping() || multiplayer.isTyping() || chat.isOpen(),
@@ -661,6 +692,7 @@ online = createOnlineMatch({ onRopeTripped: announceRopeTrip,
   setMatch: created => {
     match = created;
     matchKills = 0;
+    partPowers.resetMatch();
   },
   getMatchKills: () => matchKills,
   combatStats,
@@ -718,6 +750,7 @@ function startMatch({ cars, races, biome: biomeId = 'random' }) {
   const botNames = drawBotNames(opponents.length, new Set([playerName]));   // nomes sorteados a cada partida, únicos na tabela
   opponents.forEach((op, i) => { op.name = botNames[i]; });
   match = createMatch({ racerNames: race.field.map(racer => racer.name), raceCount: races });
+  partPowers.resetMatch();
   if (!matchBiome && previewedBiome) {               // o aviso da garagem vale para a primeira corrida
     match.biomesPlayed.push(previewedBiome.id);
     match.upcomingBiome = previewedBiome.id;
@@ -776,6 +809,7 @@ function beginRace(chosenBiome, seed, grid) {
   race.reset(grid);
   combatStats.reset();
   applyEquipment(equipment);
+  partPowers.reset();
   combat.reset();
   roadsideHelp.reset();
   obstacles.reset();
@@ -889,6 +923,7 @@ function step(frameTime) {
   pulls.update(dt);
   foam.update(dt);
   combat.update(dt);
+  partPowers.update(dt);
   roadsideHelp.update(dt);
   roadsideNpcs.update(dt, car.x, car.z);
   damageEffects.update(dt, readRacerConditions());

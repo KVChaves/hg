@@ -51,6 +51,15 @@ const EXHAUST_THUMB = {
   drift: { xs: [20], size: 3, flame: [0x30e070, 5] },
   turbo: { xs: [13, 27], size: 3, flame: [0x3a6aff, 7] },
   explosive: { xs: [13, 27], size: 2, flame: [0xff2810, 8] },
+  reaction: { xs: [12, 28], size: 2, flame: [0xc040ff, 5], mark: 0x8a30c0 },
+  living: { xs: [14, 26], size: 2, flame: [0xd01010, 6], mark: 0xff3030 },
+  afterburn: { xs: [20], size: 4, flame: [0xff8a20, 9], mark: 0x7a7a80 },
+  backfire: { xs: [14, 26], size: 3, flame: [0xffd040, 3], mark: 0xfff0b0 },
+  injection: { xs: [7, 33], size: 1, flame: [0x20c8e0, 6] },
+  emergency: { xs: [27], size: 2, flame: [0xffa000, 5], mark: 0xf0c020 },
+  converter: { xs: [17, 23], size: 2, flame: [0x30e060, 5], mark: 0x30e060 },
+  armored: { xs: [14, 26], size: 2, flame: [0x5070ff, 5], mark: 0x8a9098 },
+  combat: { xs: [9, 13, 27, 31], size: 1, flame: [0xff4020, 6], mark: 0xb02020 },
 };
 function exhaustThumb(option) {
   const r = new Raster(W, H);
@@ -66,6 +75,8 @@ function exhaustThumb(option) {
     r.rect(x - size, 17, size * 2, 3, 0x2a2a2e);     // cano
     r.rect(x - Math.ceil(size / 2), 20, Math.max(1, size), flame[1], flame[0]);   // chama
   }
+  const { mark } = EXHAUST_THUMB[option.value] ?? {};
+  if (mark) r.rect(16, 15, 8, 2, mark);              // detalhe do escapamento (escudo, faixa, catalisador)
   return r.commit();
 }
 
@@ -116,8 +127,77 @@ function bumperThumb(id) {
     r.rect(4, 18, 2, 1, 0xc02424);
     r.rect(34, 18, 2, 1, 0xc02424);
   }
+  BUMPER_THUMBS[id]?.(r, { dark, gold, steel });
   return r.commit();
 }
+
+// Peças atuais (as de cima são de peças que saíram do jogo e ficam guardadas).
+const BUMPER_THUMBS = {
+  hoodGuard(r, { dark, steel, gold }) {
+    r.rect(8, 18, 24, 4, dark);
+    for (const x of [9, 14, 19, 24, 29]) r.rect(x, 8, 2, 12, steel);
+    r.rect(8, 8, 24, 2, gold);
+    r.rect(8, 13, 24, 1, gold);
+  },
+  leech(r, { dark, steel }) {
+    r.rect(8, 16, 24, 4, dark);
+    for (let x = 9; x < 32; x += 3) r.poly([[x, 20], [x + 2, 20], [x + 1, 24]], steel);   // presas
+    r.rect(6, 12, 3, 6, 0x8a0c10);
+    r.rect(31, 12, 3, 6, 0x8a0c10);
+  },
+  saw(r, { dark, steel }) {
+    r.rect(8, 16, 24, 3, dark);
+    for (const x of [5, 35]) { r.disc(x, 18, 4, steel); r.disc(x, 18, 1, 0x3a3a40); }
+  },
+  shove(r, { dark, gold }) {
+    r.poly([[3, 22], [37, 22], [35, 15], [5, 15]], dark);
+    for (const x of [10, 17, 23, 30]) r.rect(x, 16, 1, 6, gold);
+    r.rect(3, 22, 34, 2, 0x141418);
+  },
+  thorns(r, { dark, steel }) {
+    r.rect(8, 15, 24, 6, dark);
+    for (let x = 9; x < 32; x += 4) r.poly([[x, 15], [x + 2, 15], [x + 1, 10]], steel);
+    for (let x = 11; x < 32; x += 4) r.poly([[x, 21], [x + 2, 21], [x + 1, 25]], steel);
+  },
+  static(r, { dark }) {
+    r.rect(8, 17, 24, 3, dark);
+    for (const x of [12, 28]) {
+      for (let y = 9; y < 17; y += 2) r.rect(x - 2, y, 5, 1, 0xc07a3a);
+      r.rect(x, 3, 1, 6, 0xa8a8b0);
+      r.disc(x, 3, 2, 0x60c8ff);
+    }
+  },
+  shockPlate(r, { dark, gold }) {
+    r.poly([[5, 23], [35, 23], [33, 14], [7, 14]], dark);
+    r.rect(7, 18, 26, 1, gold);
+    for (const x of [10, 16, 24, 30]) r.put(x, 21, 0xa8a8b0);
+  },
+  flankPlate(r, { dark, gold }) {
+    r.rect(9, 16, 22, 3, dark);
+    for (const x of [3, 34]) { r.rect(x, 8, 3, 12, dark); r.rect(x, 10, 3, 1, gold); }
+  },
+  ballisticPlate(r, { dark, steel, gold }) {
+    r.rect(7, 9, 26, 13, dark);
+    r.rect(9, 17, 22, 4, steel);
+    r.rect(10, 12, 20, 1, 0x000000);                 // fresta
+    r.rect(7, 9, 26, 1, gold);
+  },
+  reactive(r, { dark }) {
+    r.rect(8, 19, 24, 3, dark);
+    for (const x of [11, 20, 29]) { r.rect(x - 3, 15, 6, 4, 0x2a6ad8); r.rect(x - 1, 14, 2, 1, 0xd8b840); }
+  },
+  marker(r, { dark, gold }) {
+    r.rect(8, 16, 24, 4, dark);
+    r.rect(17, 15, 6, 6, gold);
+    r.disc(20, 18, 2, 0xc02424);
+    for (const x of [10, 30]) r.rect(x - 1, 14, 3, 3, gold);
+  },
+  thief(r, { dark, steel }) {
+    r.rect(8, 17, 24, 3, dark);
+    r.rect(14, 13, 12, 4, 0x2a6ad8);
+    for (const x of [11, 29]) r.rect(x, 18, 1, 7, steel);
+  },
+};
 
 // Vidro de frente, no tom da película, com o detalhe da variante.
 function glassThumb({ id, value }) {
@@ -132,6 +212,13 @@ function glassThumb({ id, value }) {
     r.rect(9, 22, 22, 2, 0xa8a8b0);
   }
   if (id === 'black') { r.poly([[6, 24], [11, 5], [14, 5], [10, 24]], 0x0c0c10); r.poly([[34, 24], [29, 5], [26, 5], [30, 24]], 0x0c0c10); }
+  if (id === 'hunter') { r.rect(13, 7, 14, 2, 0xc82020); r.rect(24, 3, 4, 2, 0x1a1a1e); r.put(23, 3, 0xff3030); }
+  if (id === 'butcher') { r.line(9, 22, 13, 7, 0x6a0a0e, 2); r.line(31, 22, 27, 7, 0x6a0a0e, 2); r.rect(5, 12, 2, 3, 0xa8a8b0); r.rect(33, 12, 2, 3, 0xa8a8b0); }
+  if (id === 'chase') { r.disc(20, 13, 4, 0xd8b840); r.disc(20, 13, 3, pane); r.rect(20, 9, 1, 9, 0xd8b840); r.rect(16, 13, 9, 1, 0xd8b840); }
+  if (id === 'rearGuard') { r.rect(1, 12, 4, 6, 0x1a1a1e); r.rect(2, 13, 2, 4, 0xb8d0e0); r.rect(35, 12, 4, 6, 0x1a1a1e); r.rect(36, 13, 2, 4, 0xb8d0e0); }
+  if (id === 'laminated') { for (const k of [0, 3]) { r.line(9 + k, 22 - k, 13 + k / 2, 7 + k, 0x9ac8d8); r.line(31 - k, 22 - k, 27 - k / 2, 7 + k, 0x9ac8d8); r.rect(13, 7 + k, 14, 1, 0x9ac8d8); } }
+  if (id === 'impactGlass') { for (const x of [10, 15, 20]) { r.line(x, 22, x + 10, 7, 0xa8a8b0); r.line(x + 10, 22, x, 7, 0xa8a8b0); } }
+  if (id === 'podium') { r.rect(12, 4, 16, 2, 0xd8b040); for (const x of [13, 17, 20, 23, 26]) r.rect(x, x === 20 ? 0 : 2, 1, x === 20 ? 4 : 2, 0xd8b040); }
   return r.commit();
 }
 
@@ -149,8 +236,22 @@ function heightThumb(option) {
     r.rect(15, 6 + offset, 12, 2, 0x1a1a1e);         // barra de faróis
     for (const x of [17, 20, 23, 26]) r.rect(x, 5 + offset, 1, 1, 0xfff2b0);
   }
+  HEIGHT_THUMBS[option.id]?.(r, offset);
   return r.commit();
 }
+
+// Peças atuais (as de cima são de peças que saíram do jogo e ficam guardadas).
+const HEIGHT_THUMBS = {
+  active(r, y) { for (const x of [10, 30]) { r.rect(x - 5, 17 + y, 10, 1, 0x9aa0aa); r.disc(x, 17 + y, 1, 0x30e060); } },
+  underplate(r, y) { r.rect(4, 21 + y, 32, 4, 0x6a6e76); for (let x = 7; x < 35; x += 5) r.put(x, 23 + y, 0x1a1a1e); },
+  pendulum(r, y) { r.rect(33, 21 + y, 1, 3, 0x9aa0aa); r.disc(33, 25 + y, 2, 0xd8b840); for (const x of [14, 19, 24]) r.line(x, 22 + y, x + 2, 19 + y, 0x1a1a1e); },
+  counterweight(r, y) { for (const x of [13, 22]) { r.rect(x, 19 + y, 7, 3, 0x5a5e66); r.rect(x + 1, 20 + y, 2, 1, 0xf0c020); r.rect(x + 4, 20 + y, 2, 1, 0xf0c020); } },
+  hydraulic(r, y) { for (const x of [10, 30]) { r.rect(x - 1, 14 + y, 2, 7, 0x9aa0aa); r.rect(x - 1, 12 + y, 2, 2, 0xd8dce2); } },
+  damper(r, y) { for (const x of [10, 30]) for (let k = 0; k < 4; k++) r.rect(x - 2, 13 + k * 2 + y, 5, 1, 0xc82020); },
+  heavy(r, y) { r.rect(4, 20 + y, 32, 3, 0x4a4e56); for (let x = 6; x < 36; x += 5) r.put(x, 21 + y, 0x9aa0aa); },
+  light(r, y) { r.rect(12, 20 + y, 16, 2, 0x26262c); for (let x = 13; x < 28; x += 4) r.put(x, 20 + y, 0x0a0a0c); r.rect(12, 19 + y, 16, 1, 0xd8b840); },
+  wake(r, y) { for (const x of [33, 35, 37]) r.rect(x, 18 + y, 1, 4, 0x26262c); for (const x of [20, 23, 26]) r.rect(x, 6 + y, 1, 2, 0xd8b840); },
+};
 
 function tireThumb({ id, value: { width, radius } }) {
   const r = new Raster(W, H);
@@ -169,6 +270,17 @@ function tireThumb({ id, value: { width, radius } }) {
   r.disc(20, 14, id === 'wide' ? 6 : 7, 0x8a8a90);
   r.disc(20, 14, 3, 0x3a3a40);
   if (id === 'slim') for (let i = 0; i < 10; i++) { const a = (i / 10) * Math.PI * 2; r.rect(Math.round(20 + Math.cos(a) * (wide + 1)), Math.round(14 + Math.sin(a) * (outer + 1)), 1, 1, 0xc8ccd4); }   // pinos
+  const ring = (radiusShare, color, count, size = 1) => {
+    for (let i = 0; i < count; i++) {
+      const a = (i / count) * Math.PI * 2;
+      r.rect(Math.round(20 + Math.cos(a) * wide * radiusShare) - (size >> 1), Math.round(14 + Math.sin(a) * outer * radiusShare) - (size >> 1), size, size, color);
+    }
+  };
+  if (id === 'studded') ring(1.08, 0xc8ccd4, 14, 2);  // cravos
+  if (id === 'charged') { ring(0.8, 0x40a0ff, 20); ring(0.7, 0xf0c020, 4, 2); }
+  if (id === 'steel') { r.disc(20, 14, 8, 0x9aa0aa); ring(0.55, 0x1a1a1e, 8); }
+  if (id === 'launch') { ring(0.85, 0xc82020, 22); ring(0.6, 0xd8b840, 6, 2); }
+  if (id === 'blaze') { ring(0.8, 0xff8a20, 10, 2); ring(0.65, 0xf0c020, 10); }
   return r.commit();
 }
 
@@ -382,7 +494,30 @@ function neonThumb(id) {
   return r.commit();
 }
 
+// Núcleo: a caixa na traseira do carro, com o símbolo de cada um.
+const CORE_THUMBS = {
+  none(r) { r.line(12, 6, 28, 22, 0x5a2020, 2); },
+  lastBreath(r) { r.rect(11, 8, 18, 12, 0x0a140c); for (const [x, y] of [[12, 14], [16, 14], [17, 11], [19, 17], [21, 12], [22, 14], [27, 14]]) r.rect(x, y, 2, 1, 0x30e060); r.disc(29, 7, 2, 0xd02424); },
+  pact(r) { r.rect(16, 6, 8, 16, 0x7a0a0e); r.rect(18, 8, 4, 12, 0xd02424); r.rect(13, 5, 14, 2, 0xd8b840); r.rect(13, 21, 14, 2, 0xd8b840); },
+  predator(r) { for (const x of [14, 19, 24]) r.poly([[x, 22], [x + 3, 22], [x + 5, 6], [x + 3, 6]], 0xa8a8b0); r.disc(20, 23, 2, 0xff8a20); },
+  bastion(r) { r.poly([[12, 5], [28, 5], [28, 15], [20, 24], [12, 15]], 0x9aa0aa); r.rect(19, 7, 2, 13, 0xc82020); r.rect(14, 11, 12, 2, 0xc82020); },
+  thirst(r) { r.rect(11, 7, 18, 6, 0x7a0a0e); for (const x of [15, 24]) r.poly([[x - 2, 13], [x + 2, 13], [x, 23]], 0xe8e0c8); },
+  grudge(r) { r.rect(10, 7, 20, 14, 0x1a1a1e); for (const x of [13, 19, 25]) { r.line(x, 10, x + 3, 17, 0xd02424); r.line(x + 3, 10, x, 17, 0xd02424); } },
+  parasite(r) { r.disc(20, 14, 6, 0x2a6a30); r.disc(20, 14, 3, 0x30e060); r.line(14, 12, 6, 7, 0x3a8a40); r.line(14, 16, 7, 21, 0x3a8a40); r.line(26, 12, 34, 7, 0x3a8a40); r.line(26, 16, 33, 21, 0x3a8a40); },
+  martyr(r) { r.rect(10, 9, 20, 10, 0xd02424); for (const x of [13, 19, 25]) r.rect(x, 9, 2, 10, x === 19 ? 0xf0c020 : 0x1a1a1e); r.line(30, 9, 33, 4, 0xe8e0c8); r.put(33, 3, 0xff8a20); },
+  carapace(r) { r.ellipse(20, 16, 10, 7, 0x5a6a3a); for (const [x, y] of [[20, 12], [15, 17], [25, 17]]) r.disc(x, y, 2, 0x8a9a5a); r.rect(9, 20, 22, 2, 0x3a3e46); },
+  regen(r) { r.rect(10, 9, 20, 10, 0xd8e0d8); r.disc(10, 14, 5, 0x3a3e46); r.disc(30, 14, 5, 0x3a3e46); r.rect(17, 13, 6, 2, 0x30e060); r.rect(19, 11, 2, 6, 0x30e060); },
+};
+function coreThumb(id) {
+  const r = new Raster(W, H);
+  r.rect(4, 2, 32, 24, 0x3a3e46);
+  r.rect(5, 3, 30, 22, 0x26282e);
+  (CORE_THUMBS[id] ?? CORE_THUMBS.none)(r);
+  return r.commit();
+}
+
 const EXTERIOR = {
+  core: option => coreThumb(option.value),
   finish: option => finishThumb(option.value),
   roof: option => roofThumb(option.value),
   neon: option => neonThumb(option.value),

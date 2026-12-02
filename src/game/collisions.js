@@ -1,7 +1,7 @@
 import { CAR_MAX_HP } from '../config.js';
 import { wrapDistance } from '../world/track.js';
 import { crashDamage } from './car.js';
-import { blastOf, ramOf } from './carUpgrades.js';
+import { massOf } from './carUpgrades.js';
 import { flipElevation } from './carFlip.js';
 import { applyHit, isOverturned, rigElevation, stepRig } from './carRoll.js';
 import { damageOpponent, poseOpponent } from './opponents.js';
@@ -18,16 +18,17 @@ const YAW_RESPONSE = 0.1, MAX_SPIN = 3.5;
 const WHEEL_SIDE = 0.86, WHEEL_REACH = 0.9, WHEEL_LIFT = 0.25;
 
 const SOUND_MIN_IMPACT = 4, SOUND_FULL_IMPACT = 25, SOUND_MIN_STRENGTH = 0.25;
-const BLAST_MIN_IMPACT = 6, BLAST_RADIUS = 6, BLAST_AREA_SHARE = 20 / 45, BLAST_COOLDOWN = 1.5;
+const FRONT_SHARE = 0.5, SIDE_SHARE = 0.5, SIDE_REACH = 0.8;   // onde a pancada pegou no carro do jogador: bico ou lateral (para-choques)
 const CONTACT_MIN_IMPACT = 1.5;                      // encostão que já passa a mina grudada para o outro carro
 const DAMAGE_MIN_IMPACT = 4, DAMAGE_PER_SPEED = 0.4, DAMAGE_PER_SPEED_SQUARED = 0.02;
 
 const clamp = (value, low, high) => Math.max(low, Math.min(high, value));
 
-export function createCollisions({ car, field, onCrash, onDestroyed, onBlast = () => {}, onContact = () => {} }) {
-  let clock = 0;
-  const blastReadyAt = new Map();                    // piloto → instante em que o para-choque explosivo volta a detonar
-  const ramOfRacer = racer => (racer.isPlayer ? car.parts.ram : ramOf(racer.bumper));
+// Os poderes das peças do jogador (game/partPowers.js) chegam por `car.guard`: bônus de batida, espinhos, serra, peso.
+export function createCollisions({ car, field, onCrash, onDestroyed, onContact = () => {} }) {
+  const powers = () => car.guard;
+  // Peso nas batidas: o chassi do jogador e, dos humanos de outro navegador, o que chega com a aparência deles.
+  const massOfRacer = racer => (racer.isPlayer ? car.parts.mass : massOf(racer.heightKind));
   const stateOf = racer => (racer.isPlayer ? car : racer);
   const isOut = racer => racer.dead > 0 || racer.sunk > 0;
   const heightOfBody = racer => (racer.isPlayer ? car.y : racer.y);
@@ -142,47 +143,70 @@ export function createCollisions({ car, field, onCrash, onDestroyed, onBlast = (
     onCrash(playerSpeed >= otherSpeed ? 'carHit' : 'carPunched', cx, cz, strength);
   }
 
-  function resolve(a, b, { nx, nz, depth }) {
+  // Onde a pancada pegou no carro do jogador (`body`): no bico e/ou na lateral.
+  function contactSpot(body, cx, cz) {
+    const forward = (cx - body.x) * body.fx + (cz - body.z) * body.fz, right = (cx - body.x) * body.rx + (cz - body.z) * body.rz;
+    return { front: forward > HALF_LENGTH * FRONT_SHARE, side: Math.abs(right) > HALF_WIDTH * SIDE_SHARE && Math.abs(forward) < HALF_LENGTH * SIDE_REACH };
+  }
+
+  // Quem vinha mais rápido na direção do outro é quem bateu.
+  const struck = (a, b, nx, nz) => (a.vx * nx + a.vz * nz) >= -(b.vx * nx + b.vz * nz);
+
+  function resolve(a, b, { nx, nz, depth }, dt) {
     moveBody(a, -nx * depth / 2, -nz * depth / 2);
     moveBody(b, nx * depth / 2, nz * depth / 2);
 
+    const [cx, cz] = contactPoint(a, b, nx, nz, depth);
+    const player = a.racer.isPlayer ? a : b.racer.isPlayer ? b : null, other = player === a ? b : a;
+    const spot = player && contactSpot(player, cx, cz);
+    if (player && powers()) powers().contact(other.racer, spot, dt);   // serra lateral: vale enquanto encostam
+
     const impact = (a.vx - b.vx) * nx + (a.vz - b.vz) * nz;
     if (impact <= 0) return;
-    const [cx, cz] = contactPoint(a, b, nx, nz, depth);
-    const change = (1 + BOUNCE) * impact / 2;        // carros de mesmo peso dividem a pancada
-    applyImpact(a, -nx * change, -nz * change, cx, cz);
-    applyImpact(b, nx * change, nz * change, cx, cz);
+    // A pancada se divide pelo peso (chassi pesado empurra mais e é menos empurrado); o amortecedor segura quem bateu.
+    const ma = massOfRacer(a.racer), mb = massOfRacer(b.racer), total = (1 + BOUNCE) * impact;
+    const playerStruck = player && (player === a ? struck(a, b, nx, nz) : !struck(a, b, nx, nz));
+    let changeA = total * mb / (ma + mb), changeB = total * ma / (ma + mb);
+    if (playerStruck) {
+      if (player === a) changeA *= 1 - car.parts.ramKeep;
+      else changeB *= 1 - car.parts.ramKeep;
+    }
+    applyImpact(a, -nx * changeA, -nz * changeA, cx, cz);
+    applyImpact(b, nx * changeB, nz * changeB, cx, cz);
     reportSound(a, b, nx, nz, impact, cx, cz);
     if (impact >= CONTACT_MIN_IMPACT) onContact(a.racer, b.racer);
 
     if (impact < DAMAGE_MIN_IMPACT) return;
     const damage = impact * DAMAGE_PER_SPEED + impact * impact * DAMAGE_PER_SPEED_SQUARED;
-    // O para-choque de quem bate aumenta o dano do outro (o dos bots é o padrão).
-    hurt(a.racer, damage * ramOfRacer(b.racer), b.racer);
-    hurt(b.racer, damage * ramOfRacer(a.racer), a.racer);
-    explodeBumper(a, b, cx, cz, impact);
-    explodeBumper(b, a, cx, cz, impact);
+    if (!player || !powers()) {
+      hurt(a.racer, damage, b.racer);
+      hurt(b.racer, damage, a.racer);
+      return;
+    }
+    ram(player.racer, other.racer, damage, { striker: playerStruck, front: spot.front });
   }
 
-  // Para-choque explosivo: ao bater forte, detona no ponto de contato. Quem foi tocado leva a explosão inteira,
-  // quem está em volta (menos o dono) leva uma parte. O dono não se machuca.
-  function explodeBumper(owner, victim, cx, cz, impact) {
-    const power = owner.racer.isPlayer ? car.parts.blast : blastOf(owner.racer.bumper);
-    if (!power || impact < BLAST_MIN_IMPACT || (blastReadyAt.get(owner.racer) ?? 0) > clock) return;
-    blastReadyAt.set(owner.racer, clock + BLAST_COOLDOWN);
-    hurt(victim.racer, power, owner.racer);
-    for (const racer of field) {
-      if (racer === owner.racer || racer === victim.racer || isOut(racer)) continue;
-      const state = stateOf(racer);
-      const distance = Math.hypot(state.x - cx, state.z - cz);
-      if (distance <= BLAST_RADIUS) hurt(racer, power * BLAST_AREA_SHARE * (1 - distance / BLAST_RADIUS), owner.racer);
+  // Batida do jogador com `other`: as peças mudam o que cada um leva. O outro carro calcula no navegador dele a batida
+  // de base; daqui sai só o que as peças do jogador somam (bônus, cargas e espinhos).
+  function ram(me, other, damage, { striker, front }) {
+    const { factor, flat } = powers().ramDealt(other, damage);
+    const dealt = damage * factor + flat;
+    if (other.remote) {
+      const extra = damage * Math.max(0, factor - 1) + flat;
+      if (extra > 0) powers().hit(other, extra);
+    } else {
+      hurt(other, dealt, me);
     }
-    onBlast(cx, (owner.y + victim.y) / 2 + 0.6, cz);
+    const guard = powers().ramTaken(damage);
+    const taken = damage * guard.factor;
+    hurt(me, taken, other);
+    if (guard.reflect > 0) powers().hit(other, guard.reflect);
+    powers().afterRam(other, { dealt, taken: taken * car.parts.crash, striker, front });
   }
 
   const heightOf = racer => (racer.dead > 0 ? flipElevation(stateOf(racer).flip, racer.dead) : rigElevation(stateOf(racer).rig));
 
-  function collideAll() {
+  function collideAll(dt) {
     const bodies = field.map(readBody);
     for (let i = 0; i < bodies.length; i++) {
       for (let k = i + 1; k < bodies.length; k++) {
@@ -190,7 +214,7 @@ export function createCollisions({ car, field, onCrash, onDestroyed, onBlast = (
         if (Math.abs(wrapDistance(a.racer.dist - b.racer.dist)) > NEARBY_DISTANCE || Math.hypot(a.x - b.x, a.z - b.z) > NEARBY_DISTANCE) continue;
         if (Math.abs(a.y + heightOf(a.racer) - b.y - heightOf(b.racer)) > CAR_HEIGHT) continue;   // um voando por cima do outro não bate
         const overlap = findOverlap(a, b);
-        if (overlap) resolve(a, b, overlap);
+        if (overlap) resolve(a, b, overlap, dt);
       }
     }
   }
@@ -212,8 +236,7 @@ export function createCollisions({ car, field, onCrash, onDestroyed, onBlast = (
   return {
     update(dt) {
       if (dt <= 0) return;
-      clock += dt;
-      collideAll();
+      collideAll(dt);
       for (const racer of field) {
         if (isOut(racer) || racer.remote) continue;
         updateRig(racer, dt);

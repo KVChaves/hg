@@ -32,8 +32,13 @@ export const TRAP_TYPES = {
 
 // Chão queimando onde a flecha incendiária caiu. Não se compra: só a besta cria. Quem passa por cima pega fogo
 // por `duration` segundos (renovado enquanto continuar em cima). Fica fora de TRAP_TYPES para não ir à loja.
-export const GROUND_FIRE = { id: 'fire', label: 'FOGO', caughtText: 'NO FOGO', halfLength: 2.6, halfWidth: 2.5, life: 7, effect: 'burning', duration: 3 };
-export const hazardType = id => TRAP_TYPES[id] ?? (id === GROUND_FIRE.id ? GROUND_FIRE : undefined);
+export const GROUND_FIRE = { id: 'fire', label: 'FOGO', caughtText: 'NO FOGO', halfLength: 2.6, halfWidth: 2.5, life: 7, effect: 'burning', duration: 3, burns: true };
+// Fogo que o núcleo Mártir deixa onde o carro explodiu: maior e mais duradouro (game/partPowers.js).
+export const PYRE = { id: 'pyre', label: 'FOGO', caughtText: 'NO FOGO DO MARTIR', halfLength: 5, halfWidth: 4.5, life: 30, effect: 'burning', duration: 3, burns: true };
+// Rastro do escapamento Pós-combustão: uma marca pequena atrás de cada roda. Não queima quem soltou (`sparesDropper`)
+// e não faz som a cada marca (`quiet`).
+export const TRAIL_FIRE = { id: 'trail', label: 'FOGO', caughtText: 'NO RASTRO DE FOGO', halfLength: 1.3, halfWidth: 0.45, life: 5, effect: 'burning', duration: 3, burns: true, sparesDropper: true, quiet: true };
+export const hazardType = id => TRAP_TYPES[id] ?? [GROUND_FIRE, PYRE, TRAIL_FIRE].find(type => type.id === id);
 
 // Escudo: absorve `SHIELD_ABSORB` da vida total (ou até acabar o tempo). EMP: raio em metros, duração em segundos.
 // Mina: alcance para travar o alvo, tempo até explodir depois de grudar, dano (fração da vida padrão).

@@ -1,5 +1,6 @@
-import { shakeOpponent } from './shake.js';
+import { raiseShield, RESPAWN_SHIELD_TIME } from './shield.js';
 import { surface } from './surface.js';
+import { shakeOpponent } from './shake.js';
 import { ACCEL, BLUE_NITRO, CAR_MAX_HP, CAR_TOUGHNESS, MAX_SPEED, NITRO_ACCEL, NITRO_DRAIN, NITRO_MAX_SPEED, SLIPSTREAM_KMH } from '../config.js';
 import { LIVERIES } from '../world/car/carLivery.js';
 import { createCarModel } from '../world/car/carModel.js';
@@ -332,6 +333,7 @@ function revive(op) {
   op.flip = null;
   op.nose = op.spin = op.knock = 0;
   op.protectedFor = RESPAWN_PROTECTION;
+  raiseShield(op, op.maxHp / CAR_TOUGHNESS, RESPAWN_SHIELD_TIME);       // volta com escudo por 5 s
 }
 
 // Carro simulado em outro navegador: segue a última posição recebida, com um pouco de previsão entre os pacotes.

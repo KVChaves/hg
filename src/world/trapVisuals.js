@@ -84,13 +84,15 @@ function buildGroundFire(group, { halfWidth, halfLength }) {
   groundDisc(group, halfWidth * 0.7, halfLength * 0.7, 0x3a1206, 0.06);
   const cone = new THREE.ConeGeometry(0.5, 1, 5);
   cone.translate(0, 0.5, 0);
+  // As chamas acompanham o tamanho da mancha: o fogo do Mártir tem mais, o rastro do nitro tem poucas e baixas.
+  const area = halfWidth * halfLength / 6.5, count = Math.max(4, Math.round(11 * area)), size = Math.max(0.45, Math.min(1, Math.sqrt(area)));
   const flames = [];
-  for (let i = 0; i < 11; i++) {
-    const a = i * 2.4, r = Math.sqrt((i + 0.5) / 11);
+  for (let i = 0; i < count; i++) {
+    const a = i * 2.4, r = Math.sqrt((i + 0.5) / count);
     const mesh = new THREE.Mesh(cone, basic(FIRE_COLORS[i % FIRE_COLORS.length], { fog: false }));
     mesh.position.set(Math.cos(a) * r * halfWidth * 0.85, 0, Math.sin(a) * r * halfLength * 0.85);
     group.add(mesh);
-    flames.push({ mesh, height: 1.2 + Math.random() * 1.6, width: 0.7 + Math.random() * 0.6, phase: Math.random() * 6 });
+    flames.push({ mesh, height: (1.2 + Math.random() * 1.6) * size, width: (0.7 + Math.random() * 0.6) * size, phase: Math.random() * 6 });
   }
   return flames;
 }
@@ -104,7 +106,7 @@ export function createTrapVisual(type) {
   if (type.id === 'paint') buildPaint(group, type);
   if (type.id === 'dynamite') dynamite = buildDynamite(group);
   if (type.id === 'smoke') puffs = buildSmoke(group);
-  if (type.id === 'fire') flames = buildGroundFire(group, type);
+  if (type.burns) flames = buildGroundFire(group, type);
 
   return {
     group,

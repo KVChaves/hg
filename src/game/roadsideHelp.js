@@ -73,7 +73,7 @@ function playerSupplies(car, weapon, traps) {
     }),
     life: () => car.health / lifeCap(),           // fora de `levels`: vida não é item que o NPC oferece
     give: {
-      life(item) { car.health = Math.min(lifeCap(), car.health + item.amount); },
+      life(item) { car.health = Math.min(lifeCap(), car.health + item.amount * (car.parts.pact ? 2 : 1)); },   // Pacto de Sangue: cura em dobro
       ammo(item) { weapon.reserve = Math.min(weapon.maxReserve, weapon.reserve + Math.ceil(weapon.type.reserve * (item.amount ?? AMMO_GIFT))); },
       nitro(item) { car.nitro = Math.min(1, car.nitro + item.amount / car.nitroCapacity); },
       blueNitro() { car.nitro = 1; car.nitroToFill = 0; car.blueNitro = BLUE_NITRO.time; },

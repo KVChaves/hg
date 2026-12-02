@@ -5,7 +5,7 @@ import { bayer, hash } from '../art/shade.js';
 import { clearClickable } from './panelKit.js';
 import { codeLabel } from '../game/settings.js';
 import { loadPng, pngNow } from '../cabin/pngPixels.js';
-import { drawRacerNames } from './racerNames.js';
+import { drawHunterMarks, drawRacerNames } from './racerNames.js';
 
 // Elementos de tela: mãos e arma (ver hands.js), mira e avisos.
 
@@ -82,7 +82,7 @@ function paintDamageBand(width, height, edgeAt) {
   return band;
 }
 
-export function createHud(canvas, { chat, matchTable, isTableHeld, killFeed, pause, scope, featFeed, mainMenu, multiplayer, podium, matchSetup, results, voteScreen, draftScreen, matchLabel, biomeName, biomeChallenge = () => [], race, weapon, hands, garage, workshop, windowView, spectator, spectatorExit, isLocked, combat, car, activeCamera, opponents, isBehindCabin, isInSmoke, roadsideHelp, traps, powerStatus = () => [], settings }) {
+export function createHud(canvas, { chat, matchTable, isTableHeld, killFeed, pause, scope, featFeed, mainMenu, multiplayer, podium, matchSetup, results, voteScreen, draftScreen, matchLabel, biomeName, biomeChallenge = () => [], race, weapon, hands, garage, workshop, windowView, spectator, spectatorExit, isLocked, combat, car, activeCamera, opponents, isBehindCabin, isInSmoke, roadsideHelp, traps, powerStatus = () => [], showHunterMarks = () => false, settings }) {
   canvas.width = VIEW.width;
   canvas.height = VIEW.height;
   const ctx = canvas.getContext('2d');
@@ -288,6 +288,7 @@ export function createHud(canvas, { chat, matchTable, isTableHeld, killFeed, pau
       else if (hands.isHoldingGun()) drawGunCrosshair();
     }
     if (race.started) drawRacerNames(ctx, activeCamera(), opponents, (x, y, z) => isInSmoke(x, z) || (!windowView.active && !scoped && isBehindCabin(x, y, z)));
+    if (race.started && !spectator.active && showHunterMarks()) drawHunterMarks(ctx, activeCamera(), opponents);
     if (scoped) scope.draw(ctx);
     if (!windowView.active && !spectator.active) drawBurning();
     drawPowerStatus();

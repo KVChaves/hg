@@ -31,14 +31,14 @@ export const PIRATE_PORT = {
     // estreito que a pista, sem mureta), corre-se no convés e outra prancha desce. E uma ponte de corda sem mureta.
     bridge: [
       { length: 110, half: 5, rise: 3.2, ramp: 24, below: 1.8, icy: false, style: 'ship', fallLabel: 'CAIU DO NAVIO' },
-      { length: 100, half: 5, rise: 3.2, ramp: 24, below: 1.8, icy: false, style: 'ship', fallLabel: 'CAIU DO NAVIO' },
+      { length: 100, half: 10, rise: 3.2, ramp: 24, below: 1.8, icy: false, style: 'ship', fallLabel: 'CAIU DO NAVIO' },
       { length: 90, below: 7, icy: false, style: 'wood', fallLabel: 'CAIU NO MAR' },
     ],
     // Pista dividida: o meio do píer abre para o mar (buraco de até 7 m) e sobram duas faixas.
     split: { count: 1, length: 170, hole: 3.6, fallLabel: 'CAIU NO MAR' },
     // Maré alta: a água do mar cobre o cais num trecho e as tábuas molhadas quase não seguram.
     storm: { length: 230, label: 'MARE ALTA', color: 0x9ac0c8, fog: [14, 110], wind: 10, grip: 0.66, flooded: true, waterColor: '#2a7a9a' },
-    hazards: [{ kind: 'cannonFire', count: 4 }, { kind: 'barrelRoll', count: 2 }],
+    hazards: [{ kind: 'cannonFire', count: 8 }, { kind: 'barrelRoll', count: 2 }],
     tunnels: { count: 0 },
   },
   ground: {

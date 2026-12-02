@@ -25,7 +25,7 @@ const HOOK_DAMAGE = 15;                              // dano baixo da fisgada, n
 function hookHurt(racer, shooter, car, onKill) {
   if (racer.isPlayer) {
     const wasAlive = car.health > 0;
-    damagePlayer(car, HOOK_DAMAGE / CAR_MAX_HP * car.parts.bullet);
+    damagePlayer(car, HOOK_DAMAGE / CAR_MAX_HP);
     if (wasAlive && car.health <= 0) onKill(racer, shooter);
   } else if (damageOpponent(racer, HOOK_DAMAGE, shooter)) {
     onKill(racer, shooter);
@@ -39,7 +39,7 @@ function jerk(racer, car) {
   if (racer.isPlayer) {
     car.vx *= HOOK_SPEED_LOSS;
     car.vz *= HOOK_SPEED_LOSS;
-    car.spin += spin;
+    car.spin += spin * car.parts.steer;              // direção hidráulica: o tranco gira menos o carro
   } else {
     racer.v *= HOOK_SPEED_LOSS;
     racer.spin += spin * BOT_HOOK_SPIN;

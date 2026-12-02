@@ -32,7 +32,7 @@ const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
 const NORMAL_LIMITS = { minYaw: -LOOK.maxYaw, maxYaw: LOOK.maxYaw, maxPitchUp: LOOK.maxPitchUp, maxPitchDown: LOOK.maxPitchDown };
 
 // Até onde a cabeça vira. `limits()` pode trocar os limites (na janela o piloto olha para trás).
-export function setupInput(stage, { bindings, isRebinding = () => false, onFire, onReload, onDropTrap, onCycleTrap, canLockPointer, sensitivity, isTyping, limits = () => NORMAL_LIMITS }) {
+export function setupInput(stage, { bindings, isRebinding = () => false, onFire, onReload, onFireMode = () => {}, onDropTrap, onCycleTrap, canLockPointer, sensitivity, isTyping, limits = () => NORMAL_LIMITS }) {
   stageEl = stage;
 
   // `keys` guarda os códigos físicos (KeyW, Mouse0...) e também cada ação (accelerate, fire...) com as teclas que o jogador escolheu.
@@ -54,6 +54,7 @@ export function setupInput(stage, { bindings, isRebinding = () => false, onFire,
     const actions = actionsFor(e.code);
     if (actions.includes('recenter')) { look.yaw = 0; look.pitch = 0; }
     if (actions.includes('reload')) onReload();
+    if (actions.includes('fireMode') && !e.repeat) onFireMode();
     if (actions.includes('fire') && !isLocked()) { keys[e.code] = true; refresh(); return; }   // sem mouse preso o tiro por tecla não dispara
     press(e.code, e.repeat);
   });

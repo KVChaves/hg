@@ -38,12 +38,12 @@ export const WEAPON_TYPES = {
   },
   nova: {
     id: 'nova', family: 'shotgun', art: 'pump', style: 'pump', label: 'NOVA', price: 220, summary: 'ESCOPETA DE BOMBA: OITO CARTUCHOS',
-    damage: 80, falloff: { full: 30, zero: 50, min: 5 }, shake: 1.2, interval: 0.9, range: 80,
+    damage: 90, falloff: { full: 30, zero: 70, min: 5 }, shake: 1.2, interval: 0.9, range: 80,
     magazine: 8, reserve: 11, roundTime: 0.5, recoil: 1.9, kick: { up: 0.072, side: 0.017, recover: 3.5 },
   },
   mag7: {
     id: 'mag7', family: 'shotgun', art: 'autoshotgun', style: 'autoshotgun', label: 'MAG-7', price: 260, summary: 'ESCOPETA BRUTA DE MUITO PERTO',
-    damage: 100, falloff: { full: 22, zero: 40, min: 6 }, shake: 1.6, interval: 0.8, range: 70,
+    damage: 110, falloff: { full: 22, zero: 58, min: 6 }, shake: 1.6, interval: 0.8, range: 70,
     magazine: 5, reserve: 9, roundTime: 0.55, recoil: 2.3, kick: { up: 0.08, side: 0.02, recover: 3.2 },
   },
   // `botBurst`: quantos tiros os bots dão por rajada.

@@ -9,8 +9,9 @@ import { createHarpoon } from './harpoon.js';
 import { damageOpponent } from './opponents.js';
 import { shakeCar } from './shake.js';
 import { damageAtDistance, fireInterval, shakeAtDistance, stepSpin, WEAPON_TYPES } from './weaponTypes.js';
-import { rollPart } from './carParts.js';
-import { bulletHit } from './weaponParts.js';
+import { PART_DAMAGE, rollPart } from './carParts.js';
+import { armoredHood, armoredTires, bulletArmorAt } from './carUpgrades.js';
+import { bulletHit, RANGE_BANDS, shotDamage } from './weaponParts.js';
 import { EMP_RADIUS } from './trapTypes.js';
 import { effectiveRange, healthOf, isAlive, isVulnerable, styleOf, weaponOf } from './botStyles.js';
 
@@ -73,10 +74,13 @@ export function createOpponentCombat({ scene, car, race, opponents, traps, mines
     return (-Math.sin(yaw) * dx - Math.cos(yaw) * dz) / distance > FIRING_ARC_COS;
   }
 
+  // Munição fumígena: quem soltou a fumaça some para quem está além da faixa curta.
+  const veiled = (op, target, distance) => target.effects?.veil > 0 && distance > RANGE_BANDS.short;
+
   function canReach(op, target) {
     if (target === op || target.dead > 0 || target.protectedFor > 0 || isHidden(target) || isBlinded(op) || op.overturned) return false;
     const range = rangeOf(op), dx = target.x - op.x, dz = target.z - op.z, distance = Math.hypot(dx, dz) || 1;
-    return distance < range && Math.abs(wrapDistance(op.dist - target.dist)) < range && isInFront(op, dx, dz, distance);
+    return distance < range && !veiled(op, target, distance) && Math.abs(wrapDistance(op.dist - target.dist)) < range && isInFront(op, dx, dz, distance);
   }
 
   // Quem está logo à frente de `op` na pista.
@@ -100,7 +104,7 @@ export function createOpponentCombat({ scene, car, race, opponents, traps, mines
     if (target === rival) score += focus.rival;
     if (op.grudge > 0 && target === op.grudgeTarget) score += GRUDGE_FOCUS;
     if (target.effects?.shield > 0) score -= SHIELDED_PENALTY;          // o escudo engole o tiro: melhor outro
-    if (type.burn && target.effects?.burning > 0) score -= BURNING_PENALTY;   // já está queimando
+    if ((type.burn || type.ignite) && target.effects?.burning > 0) score -= BURNING_PENALTY;   // já está queimando
     if (type.splash) score += SPLASH_NEIGHBOUR * neighbours(target, type.splash.radius);   // granada: quem está no meio do bolo
     return score;
   }
@@ -167,16 +171,18 @@ export function createOpponentCombat({ scene, car, race, opponents, traps, mines
     return chance >= MIN_SLOW_CHANCE || finishing;
   }
 
-  // `ammo`: tipo de munição do tiro (weaponParts.bulletHit); a explosão da granada não tem.
-  function hurt(target, op, amount, bearing, shake = 0, ammo = null) {
+  // `ammo`: tipo de munição do tiro (weaponParts.bulletHit); a explosão da granada não tem. `distance`: de onde veio o
+  // tiro (as placas do para-choque do jogador protegem por faixa de distância).
+  function hurt(target, op, amount, bearing, shake = 0, ammo = null, distance = 0) {
     if (!target.isPlayer) {
       if (damageOpponent(target, amount, op, shake, ammo)) onKill(target, op);
       return;
     }
     const wasAlive = car.health > 0 && car.wrecked <= 0;
-    const hit = bulletHit(ammo, amount, car.parts.bullet, car.effects.shield > 0);
+    if (ammo !== 'ap') amount = car.guard?.bulletTaken(amount) ?? amount;   // vidro de impacto
+    const hit = bulletHit(ammo, amount, bulletArmorAt(car.parts, distance), car.effects.shield > 0);
     damagePlayer(car, hit.amount / CAR_MAX_HP, hit.pierce);
-    if (shake > 0 && car.health > 0) shakeCar(car, shake);
+    if (shake > 0 && car.health > 0) shakeCar(car, shake * car.shakeScale);   // contrapeso e punho amortecido seguram o balanço
     if (wasAlive && car.health <= 0) onKill(target, op);
     combat.hitFlash = HIT_FLASH_TIME;
     combat.hitAngle = bearing;
@@ -224,10 +230,17 @@ export function createOpponentCombat({ scene, car, race, opponents, traps, mines
     const bearing = bearingFrom(car, look, op.x, op.z);
     onShot(type.id, Math.hypot(car.x - op.x, car.z - op.z), -Math.sin(bearing));
 
-    if (hit) hurt(target, op, damageAtDistance(type, distance) * rollPart().multiplier, bearing, shakeAtDistance(type, distance), type.ammo);
+    if (hit) {
+      // Pneu de aço e grade reforçada tiram o dano extra da parte: no jogador daqui e nos humanos de outro navegador.
+      const part = rollPart();
+      const guarded = part === PART_DAMAGE.tire ? (target.isPlayer ? car.parts.tireArmor : armoredTires(target.tireKind))
+        : part === PART_DAMAGE.hood && (target.isPlayer ? car.parts.hoodArmor : armoredHood(target.bumperKind));
+      hurt(target, op, shotDamage(type, distance) * (guarded ? 1 : part.multiplier), bearing, shakeAtDistance(type, distance), type.ammo, distance);
+    }
     if (hit && target.isPlayer) onPlayerShot();       // bala batendo na lataria
     if (!hit && target.isPlayer && !type.splash && !type.burn) onSound('ricochet', to.x, to.z);   // passou raspando
     if (type.splash) splash(op, type, to, hit ? target : null);
+    if (hit && type.ignite) burning.ignite(target, op, type.ignite);   // munição brasa: só o carro atingido queima
     if (type.burn) {
       if (hit) burning.ignite(target, op, type.burn);
       else traps.burnGround(target.dist, target.lane + Math.sign(-uz * (to.x - target.wx) + ux * (to.z - target.wz)) * 2, op, op);

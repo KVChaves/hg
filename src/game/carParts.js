@@ -2,7 +2,7 @@
 
 export const PART_DAMAGE = {
   tire: { multiplier: 2, label: 'PNEU' },
-  hood: { multiplier: 1.5, label: 'CAPO' },
+  hood: { multiplier: 1.25, label: 'CAPO' },
   body: { multiplier: 1, label: null },
 };
 

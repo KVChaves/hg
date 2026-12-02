@@ -26,8 +26,6 @@ export function createTraps({ scene, car, race, harpoon, burning, mines, nets, e
   traps.aimLock = null;                               // com a mira aberta: o carro que o item travaria agora (nulo: sem alvo)
   const THROWN = new Set(['harpoon', 'mine', 'net']);                                  // carros sendo jogados por uma explosão
 
-  // O vidro do jogador encurta o que tapa a visão (game/carUpgrades.js).
-  const effectScale = (racer, effect) => (racer.isPlayer ? { paint: car.parts.blind, smoke: car.parts.blind }[effect] ?? 1 : 1);
 
   Object.defineProperty(traps, 'current', { get: () => traps.slots[traps.selected] });
 
@@ -76,7 +74,7 @@ export function createTraps({ scene, car, race, harpoon, burning, mines, nets, e
 
   // Vale para qualquer piloto: devolve uma fração da vida total, até o teto atual dele.
   traps.extinguish = racer => {
-    if (racer.isPlayer) car.health = Math.min(lifeCap(), car.health + EXTINGUISHER_LIFE);
+    if (racer.isPlayer) car.health = Math.min(lifeCap(), car.health + EXTINGUISHER_LIFE * (car.parts.pact ? 2 : 1));   // Pacto de Sangue: cura em dobro
     else racer.hp = Math.min(racer.maxHp, racer.hp + racer.maxHp * EXTINGUISHER_LIFE);
     racer.effects.burning = 0;                       // e apaga o fogo
     onSound('extinguisher', racer.x, racer.z);
@@ -198,11 +196,12 @@ export function createTraps({ scene, car, race, harpoon, burning, mines, nets, e
 
   // Flecha incendiária que caiu no chão: o asfalto fica queimando ali. `shooter` é quem atirou (de race.field);
   // `owner` segue a regra de `place` (nulo quando foi o jogador deste navegador). No vão não há chão para queimar.
-  traps.burnGround = (dist, lane, owner, shooter) => {
+  // `type`: o fogo comum (GROUND_FIRE) ou o do núcleo Mártir (PYRE), maior e mais duradouro.
+  traps.burnGround = (dist, lane, owner, shooter, type = GROUND_FIRE) => {
     if (inGap(dist)) return;
-    const trap = place(GROUND_FIRE, dist, lane, owner, shooter);
-    onSound(GROUND_FIRE.id, trap.x, trap.z);
-    onPlaced(GROUND_FIRE, dist, lane, shooter, trap.id);
+    const trap = place(type, dist, lane, owner, shooter);
+    if (!type.quiet) onSound(GROUND_FIRE.id, trap.x, trap.z);
+    onPlaced(type, dist, lane, shooter, trap.id);
   };
 
   // Armadilha solta em outro navegador: aparece aqui e só afeta os carros simulados aqui.
@@ -243,7 +242,7 @@ export function createTraps({ scene, car, race, harpoon, burning, mines, nets, e
     if (racer.isPlayer) {
       car.vx *= THROW_SPEED_LOSS;
       car.vz *= THROW_SPEED_LOSS;
-      car.spin += spin;
+      car.spin += spin * car.parts.steer;            // direção hidráulica: o tranco gira menos o carro
     } else {
       racer.v *= THROW_SPEED_LOSS;
       racer.spin += spin;
@@ -271,7 +270,7 @@ export function createTraps({ scene, car, race, harpoon, burning, mines, nets, e
     const owner = trap.owner ?? trap.dropper, attacker = owner && owner !== racer ? owner : null;
     if (racer.isPlayer) {
       const wasAlive = car.health > 0;
-      damagePlayer(car, amount / CAR_MAX_HP * car.parts.bullet);
+      damagePlayer(car, amount / CAR_MAX_HP);
       if (wasAlive && car.health <= 0) onDestroyed(racer, attacker, 'splash');
     } else if (damageOpponent(racer, amount, attacker)) {
       onDestroyed(racer, attacker, 'splash');
@@ -310,6 +309,7 @@ export function createTraps({ scene, car, race, harpoon, burning, mines, nets, e
     if (trap.age > trap.type.life) { remove(trap); return; }
     for (const racer of race.field) {
       if (racer.remote || racer.dead > 0 || !touches(trap, racer)) continue;
+      if (trap.type.sparesDropper && racer === trap.dropper) continue;   // o rastro do nitro não queima o dono
       burning.ignite(racer, trap.owner ?? trap.dropper, trap.type.duration);
       if (trap.hitBy.has(racer)) continue;
       trap.hitBy.add(racer);
@@ -323,7 +323,7 @@ export function createTraps({ scene, car, race, harpoon, burning, mines, nets, e
     for (const racer of race.field) {
       if (racer.remote || racer.dead > 0 || trap.hitBy.has(racer) || !touches(trap, racer)) continue;
       trap.hitBy.add(racer);
-      racer.effects[trap.type.effect] = trap.type.duration * effectScale(racer, trap.type.effect);
+      racer.effects[trap.type.effect] = trap.type.duration;
       onSound(trap.type.id, racer.x, racer.z);
       onCaught(racer, trap.type, trap.owner, trap.id);
     }
@@ -352,7 +352,7 @@ export function createTraps({ scene, car, race, harpoon, burning, mines, nets, e
     for (const trap of [...traps.active]) {
       trap.age += dt;
       trap.visual.update(dt);
-      if (trap.type === GROUND_FIRE) updateGroundFire(trap);
+      if (trap.type.burns) updateGroundFire(trap);
       else if (trap.type.effect) updateGroundTrap(trap);
       else updateDynamite(trap, dt);
     }

@@ -1,7 +1,7 @@
-import { partsCost } from './carUpgrades.js';
+import { BLOOD_PACT, isDefensePart, PART_KEYS, partsCost } from './carUpgrades.js';
 import { TRAP_TYPES } from './trapTypes.js';
 import { WEAPON_TYPES } from './weaponTypes.js';
-import { weaponPartsCost } from './weaponParts.js';
+import { weaponPartsCost, weaponPartsWithTag } from './weaponParts.js';
 
 // Orçamento de cada piloto. Arma e itens têm o preço em weaponTypes e trapTypes; aqui ficam as melhorias.
 // O preço de um nível é o total até ele, então descer um nível devolve a diferença.
@@ -32,4 +32,13 @@ export function loadoutCost({ weaponId, trunk, upgrades, parts: carParts, weapon
   return WEAPON_TYPES[weaponId].price + weaponPartsCost(weaponId, weaponParts?.[weaponId]) + items + upgradesCost + partsCost(carParts);
 }
 
-export const fitsBudget = loadout => loadoutCost(loadout) <= BUDGET;
+// Núcleo Pacto de Sangue: nenhuma peça de defesa ou resistência (carro e arma equipada) e nenhum item de defesa no bagageiro.
+export function pactBlocked({ weaponId, trunk, parts, weaponParts }) {
+  if (parts?.core !== BLOOD_PACT) return false;
+  if (PART_KEYS.some(key => isDefensePart(key, parts[key]))) return true;
+  if (weaponPartsWithTag(weaponId, weaponParts?.[weaponId], 'DEF').length) return true;
+  return Object.entries(trunk ?? {}).some(([id, count]) => count > 0 && TRAP_TYPES[id]?.category === 'defense');
+}
+
+// Cabe no saldo e respeita o Pacto de Sangue: tudo que dá para comprar passa por aqui.
+export const fitsBudget = loadout => loadoutCost(loadout) <= BUDGET && !pactBlocked(loadout);

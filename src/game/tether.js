@@ -62,7 +62,7 @@ function segmentDistance(p1, q1, p2, q2) {
 // Quem atravessou a corda perde velocidade e é jogado para um lado (`side`: -1 ou 1). Vale para o jogador e para os bots.
 export function tripRacer(racer, car, side) {
   scaleSpeed(racer, car, TRIP_SPEED);
-  if (racer.isPlayer) car.spin += side * TRIP_SPIN;
+  if (racer.isPlayer) car.spin += side * TRIP_SPIN * car.parts.steer;   // direção hidráulica: gira menos
   else { racer.spin += side * TRIP_SPIN * BOT_TRIP_SPIN; racer.knock += side * BOT_TRIP_KNOCK; }
 }
 

@@ -44,20 +44,6 @@ export const CAR_SLOTS = {
     label: 'Teto', short: 'TETO', default: 'none', colorDefault: 0x26282e,
     options: named([['none', 'Nada'], ['rack', 'Bagageiro'], ['antenna', 'Antena com bandeira'], ['fin', 'Barbatana'], ['scoop', 'Entrada de ar'], ['beacon', 'Giroflex']]),
   },
-  height: {
-    label: 'Altura', short: 'ALTURA', default: 'stock',
-    options: { slammed: { name: 'Bem rebaixado', value: -0.13 }, low: { name: 'Rebaixado', value: -0.08 }, stock: { name: 'Original', value: 0 }, high: { name: 'Elevado', value: 0.12 }, lifted: { name: 'Bem elevado', value: 0.22 } },
-  },
-  tire: {
-    label: 'Pneus', short: 'PNEU', default: 'street', colorDefault: 0x0a0a0c,
-    options: {
-      street: { name: 'Rua', value: { width: 1, radius: 1 } },
-      wide: { name: 'Largo', value: { width: 1.45, radius: 1 } },
-      offroad: { name: 'Off-road', value: { width: 1.35, radius: 1.18 } },
-      slim: { name: 'Fino', value: { width: 0.8, radius: 1 } },
-      big: { name: 'Gigante', value: { width: 1.6, radius: 1.28 } },
-    },
-  },
   rim: { label: 'Aro', short: 'ARO', default: 'spokes', colorDefault: 0xb01820, options: named([['spokes', 'Raios finos'], ['star', 'Estrela'], ['disc', 'Disco'], ['mesh', 'Malha'], ['turbine', 'Turbina'], ['deep', 'Fundo'], ['split', 'Raios duplos'], ['hubcap', 'Calota']]) },
   headlight: {
     label: 'Farol', short: 'FAROL', default: 'rect', colorDefault: 0xf8f4d8,
@@ -67,23 +53,28 @@ export const CAR_SLOTS = {
     label: 'Neon', short: 'NEON', default: 'none', colorDefault: 0x30e0ff,
     options: named([['none', 'Desligado'], ['under', 'Embaixo'], ['wheels', 'Nas rodas'], ['pulse', 'Pulsante'], ['rainbow', 'Arco-iris']]),
   },
-  bumper: { label: 'Para-choque', short: 'CHOQUE', default: 'stock', colorDefault: 0x34343a, options: named([['stock', 'Original'], ['sport', 'Esportivo'], ['steel', 'Aco'], ['ram', 'Ariete'], ['explosive', 'Explosivo'], ['absorber', 'Absorvedor']]) },
   bumperTrim: { label: 'Detalhe do para-choque', short: 'DETALHE', colorDefault: 0xd8b840 },
-  exhaust: {
-    label: 'Escapamento', short: 'ESCAPE', default: 'stock', colorDefault: 0x2a2a2e,
-    options: named([['stock', 'Original'], ['muffled', 'Abafado'], ['sport', 'Esportivo'], ['drift', 'Coletor'], ['turbo', 'Turbo duplo'], ['explosive', 'Explosivo']]),
-  },
-  glass: {
-    label: 'Vidros', short: 'VIDRO', default: 'clear', colorDefault: 0x3a3c44,
-    options: { clear: { name: 'Claro', value: 0 }, light: { name: 'Leve', value: 0.18 }, medium: { name: 'Fume', value: 0.35 }, dark: { name: 'Escuro', value: 0.7 }, black: { name: 'Blindado', value: 0.92 } },
-  },
 };
 
-// Pneus, vidro, altura e para-choque são peças de desempenho: nome, preço e efeito vêm de game/carUpgrades.js.
+// Peças de desempenho (para-choque, pneus, vidro, suspensão, escapamento e núcleo): nome, preço e efeito vêm de
+// game/carUpgrades.js. O `value` é o que o modelo usa para desenhar: largura e raio do pneu, altura da suspensão e o
+// escuro da película do vidro; as outras peças desenham pelo próprio id (world/car/carBumper.js, carAddons.js, carModel.js).
+// Os desenhos das peças que saíram do jogo continuam nesses arquivos, guardados para reaproveitar.
+const PART_LOOKS = {
+  tire: {
+    street: { width: 1, radius: 1 }, studded: { width: 1.12, radius: 1.04 }, charged: { width: 1.25, radius: 1 },
+    steel: { width: 1.15, radius: 1.1 }, launch: { width: 1.4, radius: 1 }, blaze: { width: 1.2, radius: 1.02 },
+  },
+  height: { stock: 0, pendulum: -0.06, counterweight: -0.03, hydraulic: 0.05, damper: 0.07, heavy: 0.02, light: -0.09, wake: -0.11, active: 0.03, underplate: -0.05 },
+  glass: { clear: 0, hunter: 0.3, butcher: 0.12, chase: 0.25, rearGuard: 0.2, podium: 0.18, laminated: 0.45, impactGlass: 0.22 },
+};
+const PART_COLORS = { bumper: 0x34343a, tire: 0x0a0a0c, glass: 0x3a3c44, exhaust: 0x2a2a2e, core: 0x3a3e46 };
+const PART_SLOT_NAMES = { bumper: 'CHOQUE', tire: 'PNEU', glass: 'VIDRO', height: 'ALTURA', exhaust: 'ESCAPE', core: 'NUCLEO' };
 for (const key of PART_KEYS) {
-  for (const [id, variant] of Object.entries(CAR_PARTS[key].variants)) {
-    Object.assign(CAR_SLOTS[key].options[id], { id, name: variant.name, price: variant.price, detail: `R$ ${variant.price}  ${variant.summary}` });
-  }
+  const options = Object.fromEntries(Object.entries(CAR_PARTS[key].variants).map(([id, variant]) => [id, {
+    id, name: variant.name, value: PART_LOOKS[key]?.[id] ?? id, price: variant.price, detail: `R$ ${variant.price}  ${variant.summary}`,
+  }]));
+  CAR_SLOTS[key] = { label: CAR_PARTS[key].label, short: PART_SLOT_NAMES[key], default: DEFAULT_PARTS[key], ...(PART_COLORS[key] !== undefined && { colorDefault: PART_COLORS[key] }), options };
 }
 
 const STORAGE_KEY = 'halfgrip.car';
@@ -185,6 +176,8 @@ export function resolveCarSpec({ options, colors }) {
     glassKind: options.glass,
     exhaustKind: options.exhaust,
     exhaustColor: colors.exhaust,
+    coreKind: options.core,
+    coreColor: colors.core,
     bumperColor: colors.bumper,
     bumperTrimColor: colors.bumperTrim,
     tire: value('tire'),

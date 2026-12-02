@@ -18,6 +18,7 @@ export const ACTIONS = [
   { id: 'fire', label: 'ATIRAR', keys: ['Mouse0', ''] },
   { id: 'aim', label: 'MIRAR', keys: ['Mouse2', ''] },
   { id: 'reload', label: 'RECARREGAR', keys: ['KeyR', ''] },
+  { id: 'fireMode', label: 'MODO DE TIRO', keys: ['KeyB', ''] },
   { id: 'trap', label: 'USAR ITEM', keys: ['KeyE', ''] },
   { id: 'recenter', label: 'CENTRALIZAR CAMERA', keys: ['KeyC', ''] },
   { id: 'rearView', label: 'OLHAR PARA TRAS', keys: ['KeyQ', ''] },

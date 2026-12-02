@@ -4,6 +4,21 @@
 
 export const PATCH_NOTES = [
   {
+    title: 'PEÇAS NOVAS: BUILDS',
+    items: [
+      'Todas as peças antigas de carro e de arma saíram. No lugar entraram peças que mudam o jeito de jogar: sangue (curar causando dano), contato (bater forte), fogo, drift e defesa. Elas se combinam entre si.',
+      'Distâncias de combate: CURTA até 50 m, MÉDIA de 50 a 105 m e LONGA acima de 105 m. Várias peças dão dano a mais numa faixa e a menos em outra.',
+      'Slot novo no carro: o NÚCLEO, uma regra que muda o carro inteiro (Último Suspiro, Pacto de Sangue, Predador, Bastião, Sede de Sangue, Rancor, Parasita, Mártir, Carapaça e Regeneração). Ele aparece numa caixa na traseira.',
+      'Com o Pacto de Sangue toda cura vale o dobro, mas nenhuma defesa funciona: a garagem não deixa equipar peças de defesa nem comprar itens de defesa.',
+      'As armas foram divididas em 5 classes (escopetas, rajada, pesadas, fuzis e precisão), cada uma com peças próprias.',
+      'Nova tecla B (MODO DE TIRO): com o carregador Seletor, os fuzis alternam entre automático e rajada de 3.',
+      'Não existe mais dano de queda.',
+      'Mais defesa: vidro laminado, vidro de impacto, suspensão ativa, blindagem inferior, descarga de reação (escapamento) e grade reforçada (para-choque).',
+      'O acerto no capô agora causa 1,25x o dano (antes 1,5x).',
+      'Escopetas: +10 de dano (Nova 90, MAG-7 110) e o dano cai na metade do ritmo: a Nova chega ao mínimo em 70 m e a MAG-7 em 58 m.',
+    ],
+  },
+  {
     title: 'GARAGEM: ORÇAMENTO',
     items: [
       'O orçamento subiu de R$ 1250 para R$ 1350. Os preços não mudaram.',

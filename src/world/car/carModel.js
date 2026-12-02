@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { pixelTexture } from '../textures.js';
 import { createBodyAddons, createTireDetails } from './carAddons.js';
 import { createBumper, disposeBumper } from './carBumper.js';
+import { createCore } from './carCore.js';
+import { createPartSet } from './carShade.js';
 import { createNeon, createRoofAccessory } from './carExtras.js';
 import { createBodyGeometry, createSpoilerGeometry } from './carGeometry.js';
 import { createHoodOrnament, disposeHoodOrnament } from './carHood.js';
@@ -43,6 +45,61 @@ const EXHAUSTS = {
   drift: { xs: [0], radius: 0.1, length: 0.34, layers: [[0.17, 1.0, 0x30e070], [0.09, 0.6, 0xd8ffd0]] },
   turbo: { xs: [-0.42, 0.42], radius: 0.13, length: 0.4, layers: [[0.2, 1.5, 0x3a6aff], [0.1, 0.9, 0xe8f4ff]] },
   explosive: { xs: [-0.42, 0.42], radius: 0.1, length: 0.36, layers: [[0.24, 1.4, 0xff2810], [0.13, 0.9, 0xffa020], [0.06, 0.5, 0xfff0a0]] },
+  // Peças atuais (as de cima são de peças que saíram do jogo e ficam guardadas). `deco` desenha o que vai em volta dos canos.
+  reaction: { xs: [-0.5, 0.5], radius: 0.09, length: 0.38, layers: [[0.15, 0.95, 0xc040ff], [0.07, 0.55, 0xf0d0ff]], deco: 'reaction' },
+  living: { xs: [-0.42, 0.42], radius: 0.11, length: 0.34, layers: [[0.2, 1.3, 0x8a0808], [0.11, 0.85, 0xff2020], [0.05, 0.45, 0xffb0a0]], deco: 'living' },
+  afterburn: { xs: [0], radius: 0.17, length: 0.42, layers: [[0.26, 1.9, 0xff5a10], [0.15, 1.3, 0xffb030], [0.07, 0.7, 0xfff4c0]], deco: 'afterburn' },
+  backfire: { xs: [-0.36, 0.36], radius: 0.15, length: 0.22, layers: [[0.3, 0.7, 0xffc030], [0.16, 0.45, 0xfff8d0]], deco: 'backfire' },
+  injection: { xs: [-0.72, 0.72], radius: 0.07, length: 0.5, layers: [[0.12, 1.1, 0x20c8e0], [0.06, 0.7, 0xd0fcff]] },
+  emergency: { xs: [0.5], radius: 0.12, length: 0.36, layers: [[0.18, 1.0, 0xffa000], [0.09, 0.6, 0xfff0a0]], deco: 'emergency' },
+  converter: { xs: [-0.3, 0.3], radius: 0.1, length: 0.34, layers: [[0.16, 1.0, 0x30e060], [0.08, 0.6, 0xd8ffd8]], deco: 'converter' },
+  armored: { xs: [-0.42, 0.42], radius: 0.11, length: 0.3, layers: [[0.17, 1.0, 0x5070ff], [0.08, 0.6, 0xd8e0ff]], deco: 'armored' },
+  combat: { xs: [-0.62, -0.42, 0.42, 0.62], radius: 0.065, length: 0.36, layers: [[0.12, 1.2, 0xff4020], [0.06, 0.7, 0xffd080]], deco: 'combat' },
+};
+
+// Detalhes em volta dos canos de cada escapamento (z positivo é para trás, EXHAUST_Y é a altura dos canos).
+const EXHAUST_DECOS = {
+  // Descarga de reação: condensadores roxos entre os canos, ligados por um cabo.
+  reaction({ add, bar }) {
+    for (const x of [-0.18, 0, 0.18]) add(new THREE.CylinderGeometry(0.05, 0.05, 0.16, 8), 0x8a30c0, { position: [x, EXHAUST_Y + 0.04, REAR_Z + 0.02] });
+    bar([-0.5, EXHAUST_Y + 0.14, REAR_Z + 0.04], [0.5, EXHAUST_Y + 0.14, REAR_Z + 0.04], 0.015, 0xd8b040);
+  },
+  // Combustão viva: veias vermelhas saindo dos canos e uma lâmpada de vida.
+  living({ bar, add }) {
+    for (const x of [-0.42, 0.42]) for (const dy of [-0.08, 0.1]) bar([x, EXHAUST_Y + dy, REAR_Z + 0.1], [x * 0.6, EXHAUST_Y + dy * 2, REAR_Z - 0.05], 0.015, 0xb01010);
+    add(new THREE.SphereGeometry(0.05, 6, 4), 0xff3030, { position: [0, EXHAUST_Y + 0.12, REAR_Z + 0.08] });
+  },
+  // Pós-combustão: bocal de turbina com anel de aletas.
+  afterburn({ add, box }) {
+    add(new THREE.TorusGeometry(0.2, 0.035, 5, 12), 0x5a5a60, { position: [0, EXHAUST_Y, REAR_Z + 0.2] });
+    for (let i = 0; i < 8; i++) {
+      const a = i / 8 * Math.PI * 2;
+      box(0.03, 0.08, 0.16, 0x7a7a80, [Math.cos(a) * 0.2, EXHAUST_Y + Math.sin(a) * 0.2, REAR_Z + 0.14], [0, 0, a]);
+    }
+  },
+  // Backfire: bocas largas em forma de sino.
+  backfire({ add }) {
+    for (const x of [-0.36, 0.36]) add(new THREE.CylinderGeometry(0.2, 0.13, 0.12, 8), 0x3a3a40, { position: [x, EXHAUST_Y, REAR_Z + 0.16], rotation: [Math.PI / 2, 0, 0] });
+  },
+  // Saída de emergência: um cano só, com faixa de alerta amarela e preta.
+  emergency({ box }) {
+    for (let i = 0; i < 4; i++) box(0.06, 0.2, 0.03, i % 2 ? 0x18181c : 0xf0c020, [0.38 + i * 0.07, EXHAUST_Y + 0.02, REAR_Z + 0.02]);
+  },
+  // Conversor: caixa do catalisador com uma cruz verde.
+  converter({ box }) {
+    box(0.42, 0.16, 0.12, 0x4a4e54, [0, EXHAUST_Y + 0.02, REAR_Z - 0.02]);
+    box(0.14, 0.04, 0.02, 0x30e060, [0, EXHAUST_Y + 0.04, REAR_Z + 0.05]);
+    box(0.04, 0.12, 0.02, 0x30e060, [0, EXHAUST_Y + 0.04, REAR_Z + 0.05]);
+  },
+  // Nitro blindado: escudo de aço sobre os canos.
+  armored({ box }) {
+    box(1.2, 0.05, 0.36, 0x8a9098, [0, EXHAUST_Y + 0.16, REAR_Z + 0.1]);
+    for (const x of [-0.56, 0.56]) box(0.05, 0.2, 0.36, 0x8a9098, [x, EXHAUST_Y + 0.06, REAR_Z + 0.1]);
+  },
+  // Nitro de combate: canos em bateria presos numa braçadeira vermelha.
+  combat({ box }) {
+    for (const x of [-0.52, 0.52]) box(0.36, 0.06, 0.06, 0xb02020, [x, EXHAUST_Y + 0.08, REAR_Z + 0.06]);
+  },
 };
 
 // Base na boca do cano e ponta para trás, para a chama esticar a partir do escapamento.
@@ -57,6 +114,9 @@ const FLAME_FLICKER = [0.7, 1.25];
 function createExhaust(kind, color) {
   const config = EXHAUSTS[kind] ?? EXHAUSTS.stock;
   const pipes = new THREE.Group(), flames = new THREE.Group();
+  const deco = createPartSet();
+  EXHAUST_DECOS[config.deco]?.(deco);
+  pipes.add(deco.group);
   const geometries = [new THREE.CylinderGeometry(config.radius * 0.85, config.radius, config.length, 6).rotateX(Math.PI / 2)];
   const materials = [new THREE.MeshBasicMaterial({ color })];
   for (const x of config.xs) {
@@ -76,14 +136,14 @@ function createExhaust(kind, color) {
     }
   }
   flames.visible = false;
-  return { pipes, flames, dispose: () => { geometries.forEach(g => g.dispose()); materials.forEach(m => m.dispose()); } };
+  return { pipes, flames, dispose: () => { geometries.forEach(g => g.dispose()); materials.forEach(m => m.dispose()); deco.dispose(); } };
 }
 
 // `spec` descreve o carro: veja DEFAULT_SPEC. A frente do modelo aponta para z negativo.
 const DEFAULT_SPEC = {
   model: 'coupe', headlightShape: 'rect', primary: 0xc4c0b8, secondary: 0x98161e, glyph: 0xe8e4dc, pattern: 'digital', decal: 'crosses',
   spoiler: 'wing', hood: 'none', hoodColor: 0xd8d4cc, height: 0, tire: { width: 1, radius: 1 }, rim: 'spokes', rimColor: 0xb01820,
-  headlight: 0xf8f4d8, glass: { color: 0x3a3c44, level: 0 }, tireColor: 0x0a0a0c, bumper: 'stock', bumperColor: 0x34343a, bumperTrimColor: 0xd8b840, tireKind: 'street', exhaustKind: 'stock', exhaustColor: 0x2a2a2e, heightKind: 'stock', glassKind: 'clear',
+  headlight: 0xf8f4d8, glass: { color: 0x3a3c44, level: 0 }, tireColor: 0x0a0a0c, bumper: 'stock', bumperColor: 0x34343a, bumperTrimColor: 0xd8b840, tireKind: 'street', exhaustKind: 'stock', exhaustColor: 0x2a2a2e, heightKind: 'stock', glassKind: 'clear', coreKind: 'none', coreColor: 0x3a3e46,
   finish: 'gloss', roof: 'none', roofColor: 0x26282e, neon: 'none', neonColor: 0x30e0ff,
 };
 
@@ -116,6 +176,7 @@ export function createCarModel(initialSpec, seed = 0) {
 
   let roof = null, roofKey = '', neon = null, neonKey = '';
   let flashing = false, radiusScale = 1, hoodOrnament = null, hoodKey = '', bumper = null, bumperKey = '', addons = null, addonsKey = '', tireDetails = [], tireKey = '';
+  let core = null, coreKey = '';
 
   function apply(partialSpec) {
     const spec = { ...DEFAULT_SPEC, ...partialSpec };
@@ -182,6 +243,14 @@ export function createCarModel(initialSpec, seed = 0) {
       addons?.dispose();
       addons = createBodyAddons({ model: spec.model, heightKind: spec.heightKind, glassKind: spec.glassKind, accent: spec.bumperTrimColor });
       lifted.add(addons.group);
+    }
+
+    const nextCore = `${spec.coreKind}|${spec.coreColor}|${spec.bumperTrimColor}|${spec.model}`;
+    if (nextCore !== coreKey) {
+      coreKey = nextCore;
+      core?.dispose();
+      core = createCore(spec.coreKind, spec.coreColor, spec.bumperTrimColor, spec.model);
+      lifted.add(core.group);
     }
 
     const nextTires = `${spec.tireKind}|${spec.bumperTrimColor}`;
