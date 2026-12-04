@@ -8,3 +8,17 @@ html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
   image-rendering: pixelated;
 }
 
+
+#rotate { display: none; }
+
+/* Jogo por toque (celular): a classe vem de ui/mobileShell.js. */
+body.touch { position: fixed; inset: 0; touch-action: none; overscroll-behavior: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+body.touch #stage { width: min(100vw, calc(100vh * 16 / 9)); width: min(100vw, calc(100dvh * 16 / 9)); }
+@media (orientation: portrait) {
+  body.touch #rotate { display: flex; position: fixed; inset: 0; z-index: 3; align-items: center; justify-content: center; text-align: center; background: #1c100b; color: #ffb040; font: bold 18px/2 monospace; }
+}
+
+#keyboard-bar { position: fixed; top: 0; left: 0; right: 0; z-index: 2; display: flex; gap: 6px; padding: 6px max(6px, env(safe-area-inset-right)) 6px max(6px, env(safe-area-inset-left)); background: #24150f; border-bottom: 2px solid #ffb040; }
+#keyboard-bar[hidden] { display: none; }
+#keyboard-bar input { flex: 1; min-width: 0; padding: 6px 8px; font: 16px monospace; background: #140a07; color: #f6e7cf; border: 1px solid #5a3424; border-radius: 0; user-select: text; -webkit-user-select: text; }
+#keyboard-bar button { padding: 6px 18px; font: bold 16px monospace; background: #ec8f28; color: #2a1206; border: 1px solid #3a1404; }

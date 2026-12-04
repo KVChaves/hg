@@ -64,12 +64,14 @@ export function crashDamage(car, amount) {
 // `amount` de 0 a 1, em relação à vida padrão; `armor` é a melhoria comprada. Logo depois de voltar à pista o carro não sofre dano.
 // `pierce`: fração do dano que passa direto pelo escudo (weaponParts.bulletHit). `car.guard` são os poderes das peças
 // (partPowers.js): mudam o dano que chega e seguram a vida no Último Suspiro. Com o Pacto de Sangue o escudo não protege.
+// Devolve o dano que chegou ao carro, escudo incluído, na mesma escala de `amount`.
 export function damagePlayer(car, amount, pierce = 0) {
-  if (car.invulnerable > 0 || amount <= 0) return;   // raspão sem dano não gasta a carapaça nem zera a regeneração
+  if (car.invulnerable > 0 || amount <= 0) return 0;   // raspão sem dano não gasta a carapaça nem zera a regeneração
   if (car.guard) amount = car.guard.incoming(amount);
-  if (amount <= 0) return;
+  if (amount <= 0) return 0;
   const after = car.health - (car.parts.pact ? amount : absorbShield(car, amount, pierce)) / car.armor;
   car.health = Math.max(0, car.guard ? car.guard.settle(car.health, after) : after);
+  return amount;
 }
 
 const AIR_DRAG = 0.02, WATER_DRAG = 3;             // por segundo
@@ -109,7 +111,7 @@ export function updateCar(car, dt, keys, canAccelerate, nitroHandReady) {
   const useNitro = Boolean(canAccelerate && keys.nitro && (car.nitro > 0 || burnsLife) && !car.nitroLocked && nitroHandReady && car.effects.emp <= 0);
   car.nitroActive = useNitro;
 
-  const steerTarget = ((right ? 1 : 0) - (left ? 1 : 0));
+  const steerTarget = keys.steerAxis || ((right ? 1 : 0) - (left ? 1 : 0));   // `steerAxis`: analógico do toque, de -1 a 1
   if (car.effects.net > 0) car.steer = car.netSteer ??= car.steer;   // preso na rede: o volante fica onde estava
   else {
     car.netSteer = null;

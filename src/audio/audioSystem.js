@@ -95,6 +95,7 @@ export function createAudioSystem(settings) {
     if (menuMusicWanted && menuMusic.paused) playMenuMusic();
   };
   addEventListener('pointerdown', resume);
+  addEventListener('touchend', resume);                // o iPhone só libera o áudio ao soltar o dedo
   addEventListener('keydown', resume);
 
   // `raceTheme`: já largou uma corrida. O tema da pista segue tocando entre as corridas, e o menu só volta recarregando a página.

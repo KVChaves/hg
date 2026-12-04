@@ -1,4 +1,5 @@
 import { LOOK, WINDOW_VIEW } from '../config.js';
+import { TOUCH } from './touchMode.js';
 
 // Teclado e mouse. `keys` guarda as teclas pressionadas; `look` a direção da cabeça do piloto.
 
@@ -27,6 +28,14 @@ let stageEl = null;
 
 export const isLocked = () => stageEl !== null && document.pointerLockElement === stageEl;
 
+// Prender e soltar o mouse. No toque não há o que prender, e alguns celulares nem têm essas funções.
+export const capturePointer = stage => { if (!TOUCH) stage.requestPointerLock?.()?.catch?.(() => {}); };
+export const releasePointer = () => document.exitPointerLock?.();
+
+// Botões de toque (ui/touchControls.js): apertam uma ação, ou um código de tecla, como se fossem o teclado.
+let touchKey = () => {};
+export const setTouchKey = (name, down) => touchKey(name, down);
+
 const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
 
 const NORMAL_LIMITS = { minYaw: -LOOK.maxYaw, maxYaw: LOOK.maxYaw, maxPitchUp: LOOK.maxPitchUp, maxPitchDown: LOOK.maxPitchDown };
@@ -37,7 +46,8 @@ export function setupInput(stage, { bindings, isRebinding = () => false, onFire,
 
   // `keys` guarda os códigos físicos (KeyW, Mouse0...) e também cada ação (accelerate, fire...) com as teclas que o jogador escolheu.
   const actionsFor = code => Object.keys(bindings()).filter(action => bindings()[action].includes(code));
-  const refresh = () => { for (const action in bindings()) keys[action] = bindings()[action].some(code => code && keys[code]); };
+  const touched = new Set();                         // ações seguradas por botões de toque
+  const refresh = () => { for (const action in bindings()) keys[action] = touched.has(action) || bindings()[action].some(code => code && keys[code]); };
   const press = (code, repeat) => {
     keys[code] = true;
     refresh();
@@ -47,6 +57,19 @@ export function setupInput(stage, { bindings, isRebinding = () => false, onFire,
     if (actions.includes('trap')) onDropTrap();
   };
   const release = code => { keys[code] = false; refresh(); };
+
+  touchKey = (name, down) => {
+    if (!(name in bindings())) { keys[name] = down; refresh(); return; }
+    if (touched.has(name) === down) return;
+    if (down) touched.add(name);
+    else touched.delete(name);
+    refresh();
+    if (!down) return;
+    if (name === 'fire') onFire();
+    if (name === 'trap') onDropTrap();
+    if (name === 'reload') onReload();
+    if (name === 'fireMode') onFireMode();
+  };
 
   addEventListener('keydown', e => {
     if (isTyping() || isRebinding()) return;         // digitando o nome, as teclas não comandam o carro
@@ -59,9 +82,9 @@ export function setupInput(stage, { bindings, isRebinding = () => false, onFire,
     press(e.code, e.repeat);
   });
   addEventListener('keyup', e => release(e.code));
-  addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
+  addEventListener('blur', () => { touched.clear(); for (const k in keys) keys[k] = false; });
 
-  stage.addEventListener('click', () => { if (!isLocked() && canLockPointer()) stage.requestPointerLock()?.catch?.(() => {}); });
+  stage.addEventListener('click', () => { if (!isLocked() && canLockPointer()) capturePointer(stage); });
   document.addEventListener('pointerlockchange', () => {
     if (!isLocked()) { keys.Mouse0 = keys.Mouse1 = keys.Mouse2 = false; refresh(); }
   });

@@ -1,18 +1,19 @@
-// Competição em várias corridas. Cada pódio vale pontos: ouro 3, prata 1,5 e bronze 1; as demais posições não somam.
+// Competição em várias corridas. Os seis primeiros de cada corrida somam pontos (10, 6, 4, 3, 2 e 1, a tabela da
+// Fórmula 1 de 1991 a 2002); do sétimo em diante não soma. Quem não está na corrida não pontua.
 // Vence quem tiver mais pontos. Empate decide por mais ouros, depois mais pratas, depois mais bronzes e depois
 // pela menor soma das posições em todas as corridas. Se ainda assim empatar, quem chegou melhor na última corrida fica na frente.
 // Os abates não valem pontos: ficam guardados por corrida (`killsByRace`) só para a tabela mostrar quem mais destruiu.
 
-export const MEDAL_POINTS = { gold: 3, silver: 1.5, bronze: 1 };
-export const pointsOf = ({ wins, silvers, bronzes }) => wins * MEDAL_POINTS.gold + silvers * MEDAL_POINTS.silver + bronzes * MEDAL_POINTS.bronze;
+export const RACE_POINTS = [10, 6, 4, 3, 2, 1];
+export const pointsFor = position => RACE_POINTS[position - 1] ?? 0;   // posição a partir de 1
 
 function sortStandings(entries) {
-  return entries.map(entry => ({ ...entry, points: pointsOf(entry) })).sort((a, b) =>
+  return entries.map(entry => ({ ...entry })).sort((a, b) =>
     b.points - a.points || b.wins - a.wins || b.silvers - a.silvers || b.bronzes - a.bronzes || a.totalPositions - b.totalPositions || a.lastPosition - b.lastPosition);
 }
 
 export function createMatch({ racerNames, raceCount }) {
-  const blank = (name, extra = {}) => ({ name, wins: 0, silvers: 0, bronzes: 0, totalPositions: 0, lastPosition: 0, killsByRace: [], ...extra });
+  const blank = (name, extra = {}) => ({ name, points: 0, wins: 0, silvers: 0, bronzes: 0, totalPositions: 0, lastPosition: 0, killsByRace: [], ...extra });
   const table = new Map(racerNames.map(name => [name, blank(name)]));
 
   const match = {
@@ -31,6 +32,7 @@ export function createMatch({ racerNames, raceCount }) {
       order.forEach((name, position) => {
         const entry = table.get(name);
         entry.lastPosition = position + 1;
+        entry.points += pointsFor(position + 1);
         entry.totalPositions += position + 1;
         if (position === 0) entry.wins++;
         if (position === 1) entry.silvers++;
@@ -86,7 +88,7 @@ export function createMatch({ racerNames, raceCount }) {
       if (match.racesDone < 2) return null;
       const undo = entry => {
         const p = entry.lastPosition;
-        return { ...entry, wins: entry.wins - (p === 1), silvers: entry.silvers - (p === 2), bronzes: entry.bronzes - (p === 3), totalPositions: entry.totalPositions - p };
+        return { ...entry, points: entry.points - pointsFor(p), wins: entry.wins - (p === 1), silvers: entry.silvers - (p === 2), bronzes: entry.bronzes - (p === 3), totalPositions: entry.totalPositions - p };
       };
       return sortStandings([...table.values()].map(undo));
     },

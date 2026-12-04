@@ -1,4 +1,5 @@
 import { MAX_RACERS, VIEW } from '../config.js';
+import { pointsFor } from '../game/championship.js';
 import { ctxText, textWidth } from '../art/font.js';
 import { PATCH_NOTES } from './patchNotes.js';
 import { biomeLabel } from '../world/biomes/index.js';
@@ -88,7 +89,6 @@ const MATCH_BUTTON = { x: 46, y: 268, width: 150, height: 24 };
 const FILTER_PREV = { x: 46, y: 57, width: 18, height: 13 };
 const FILTER_NAME = { x: 68, y: 57, width: 150, height: 13 };
 const FILTER_NEXT = { x: 222, y: 57, width: 18, height: 13 };
-const MATCH_POINTS = [3, 1.5, 1];                    // mesmo peso do campeonato: ouro, prata e bronze
 const TITLE_SCALE = 4;
 const NOTES_PANEL = { x: 30, y: 28, width: 580, height: 268 };
 const NOTES_BACK = { x: 245, y: 302, width: 150, height: 26 };
@@ -527,7 +527,7 @@ export function createMainMenu({ stage, settings, net, getName = () => '', carPo
     if (race.match) drawButton(ctx, MATCH_BUTTON, 'VER A PARTIDA', inside(MATCH_BUTTON, pointer.x, pointer.y));
   }
 
-  // Resultado de uma partida: a posição de cada jogador em cada corrida e os pontos de medalha somados.
+  // Resultado de uma partida: a posição de cada jogador em cada corrida e os pontos somados, como no campeonato.
   function drawMatchSummary(ctx) {
     const left = RANKING_PANEL.x + 16, top = RANKING_PANEL.y + 44, races = net.matchRaces;
     if (!races) { ctxText(ctx, net.status === 'online' ? 'CARREGANDO...' : 'SERVIDOR NAO ENCONTRADO', left, top + 40, COLOR.text); return; }
@@ -536,7 +536,7 @@ export function createMainMenu({ stage, settings, net, getName = () => '', carPo
     races.forEach(race => race.racers.forEach(racer => {
       const entry = totals.get(racer.name) ?? { name: racer.name, positions: [], points: 0 };
       entry.positions.push(racer.position);
-      entry.points += MATCH_POINTS[racer.position - 1] ?? 0;
+      if (!racer.left) entry.points += pointsFor(racer.position);   // quem abandonou não pontua
       totals.set(racer.name, entry);
     }));
     ctxText(ctx, 'JOGADOR', left + 24, top + 24, COLOR.muted);

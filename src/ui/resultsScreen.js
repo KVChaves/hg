@@ -1,7 +1,7 @@
 import { VIEW } from '../config.js';
 import { ctxText, textWidth } from '../art/font.js';
 import { COLOR, drawButton, drawHeading, drawRule, inside, panelBox, pointerOnStage } from './panelKit.js';
-import { drawCount, drawMedal, drawMove, drawPlaceBadge, drawSkull, drawStandingRow, formatPoints, nameColor } from './standingsKit.js';
+import { drawCount, drawMedal, drawMove, drawPlaceBadge, drawSkull, drawStandingRow, nameColor } from './standingsKit.js';
 
 // Depois de cada corrida: a ordem de chegada (com a diferença para o vencedor e os abates da corrida) e a classificação
 // da partida (medalhas, abates na partida, pontos e quantas posições cada um ganhou ou perdeu nesta corrida).
@@ -99,7 +99,7 @@ export function createResultsScreen({ stage, onNext, onFinished, localName, getU
       drawCount(ctx, entry.bronzes, at('bronze'), y);
       drawCount(ctx, getMatchKills(entry.name), at('kills'), y);
       // Pontos grandes; zero fica pequeno e apagado, para não pesar.
-      if (entry.points) drawCount(ctx, formatPoints(entry.points), at('points'), top + 4, COLOR.selected, 2);
+      if (entry.points) drawCount(ctx, entry.points, at('points'), top + 4, COLOR.selected, 2);
       else drawCount(ctx, 0, at('points'), y);
     });
   }

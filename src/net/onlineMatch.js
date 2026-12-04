@@ -25,9 +25,9 @@ const BOT_PREFIX = 'bot';
 const round = value => Math.round(value * 100) / 100;
 const isBotId = id => id.startsWith(BOT_PREFIX);
 
-export function createOnlineMatch({ onRopeTripped = () => {}, onPlayerKilledBy = () => {}, onPlayerShot = () => {}, net, scene, race, car, opponents, combat, traps, mines, nets, emp, burning, foam, harpoon, pulls, weapon, look, garage, results, podium, voteScreen, draftScreen, getSpec, setRacerCount, setMatch, getMatch, getMatchKills, combatStats, beginRace, getBiome, playAt, creditKill, rewardKillFor, announceTrapCatch, obstacles, raceKills: killTable, addRaceKill, onLateJoin, closeWorkshop = () => {} }) {
+export function createOnlineMatch({ onRopeTripped = () => {}, onPlayerKilledBy = () => {}, onPlayerShot = () => {}, onShotDamage = () => {}, net, scene, race, car, opponents, combat, traps, mines, nets, emp, burning, foam, harpoon, pulls, weapon, look, garage, results, podium, voteScreen, draftScreen, getSpec, setRacerCount, setMatch, getMatch, getMatchKills, combatStats, beginRace, getBiome, playAt, creditKill, rewardKillFor, announceTrapCatch, obstacles, raceKills: killTable, addRaceKill, onLateJoin, closeWorkshop = () => {} }) {
   let lead = { leader: null, time: new Map(), lost: new Map() };   // liderança da corrida (só o admin usa)
-  const byId = new Map(), harpoonVisuals = new Map(), ready = new Set(), pool = [...opponents], killsOf = new Map();
+  const byId = new Map(), harpoonVisuals = new Map(), ready = new Set(), pool = [...opponents];
   let isHost = false, phase = 'idle', phaseTimer = 0, snapshotTimer = 0, finishGrace = 0;
   let vote = null;                                   // votação em andamento: { candidates, played, timeLeft, votes, veto, double, excluded }
   let draft = null;                                  // sorteio de armas: { offer, players, priority, round, taken, picks, settle, result, resultTime }
@@ -46,9 +46,9 @@ export function createOnlineMatch({ onRopeTripped = () => {}, onPlayerKilledBy =
   }
 
   // `ammo`: tipo de munição; quem recebe aplica o efeito dela contra o escudo e a blindagem do próprio carro.
-  function sendHit(target, amount, attacker, shake = 0, ammo = null) {
+  function sendHit(target, amount, attacker, shake = 0, ammo = null, fromShot = false) {
     if (amount <= 0) return;
-    net.relay({ k: 'hit', t: target.netId, a: amount, by: attacker?.netId ?? null, ...(shake > 0 && { s: round(shake) }), ...(ammo && { m: ammo }) }, ownerOf(target));
+    net.relay({ k: 'hit', t: target.netId, a: amount, by: attacker?.netId ?? null, ...(shake > 0 && { s: round(shake) }), ...(ammo && { m: ammo }), ...(fromShot && { w: 1 }) }, ownerOf(target));
   }
 
   function setUpRacers(room) {
@@ -70,7 +70,7 @@ export function createOnlineMatch({ onRopeTripped = () => {}, onPlayerKilledBy =
       op.reportsFinish = !bot;                         // humano mede o próprio tempo de chegada (game/race.js)
       op.heightKind = op.tireKind = op.bumperKind = null;              // os dos humanos chegam com a aparência deles (k: 'spec')
       op.name = bot ? botNames[i] : others[i - botCount].name;
-      op.onRemoteDamage = (amount, attacker, shake, ammo) => sendHit(op, amount, attacker, shake, ammo);
+      op.onRemoteDamage = (amount, attacker, shake, ammo, fromShot) => sendHit(op, amount, attacker, shake, ammo, fromShot);
       op.onRemoteIgnite = (seconds, attacker) => net.relay({ k: 'burn', t: op.netId, s: seconds, by: attacker?.netId ?? null }, ownerOf(op));
       byId.set(op.netId, op);
     });
@@ -167,8 +167,7 @@ export function createOnlineMatch({ onRopeTripped = () => {}, onPlayerKilledBy =
   // O jogador terminou a garagem: avisa todos e espera a largada.
   function markReady() {
     ready.add(net.id);
-    killsOf.set(net.id, getMatchKills());
-    net.relay({ k: 'ready', kills: getMatchKills() });
+    net.relay({ k: 'ready' });
   }
 
   function readyRoster() {
@@ -208,7 +207,7 @@ export function createOnlineMatch({ onRopeTripped = () => {}, onPlayerKilledBy =
       broadcast({ k: match.isOver ? 'podium' : 'inter', m: match.snapshot() });
     } else if (phase === 'podium' && humanIds().every(id => ready.has(id))) {
       phase = 'waiting';
-      net.endMatch(matchResults());
+      net.endMatch();
     }
   }
 
@@ -232,15 +231,6 @@ export function createOnlineMatch({ onRopeTripped = () => {}, onPlayerKilledBy =
         ...(human ? { id: racer.netId } : {}), name: entry.name, position: i + 1, time: entry.time,
         lead: Math.min(entry.time, Math.round((lead.time.get(entry.name) ?? 0) * 10) / 10),   // a liderança é do relógio do admin; o tempo, do piloto lost: lead.lost.get(entry.name) ?? 0,
       };
-    });
-  }
-
-  // O que cada humano fez na partida. Troféu é o 1º lugar final; medalhas são os pódios de cada corrida.
-  function matchResults() {
-    return getMatch().standings().flatMap((entry, i) => {
-      const racer = race.field.find(candidate => candidate.name === entry.name);
-      if (!racer || isBotId(racer.netId)) return [];
-      return [{ id: racer.netId, position: i + 1, gold: entry.wins, silver: entry.silvers, bronze: entry.bronzes, kills: killsOf.get(racer.netId) ?? 0 }];
     });
   }
 
@@ -410,17 +400,17 @@ export function createOnlineMatch({ onRopeTripped = () => {}, onPlayerKilledBy =
     }
   }
 
-  function receiveHit({ t, a, by, s = 0, m = null }) {
+  function receiveHit({ t, a, by, s = 0, m = null, w = 0 }) {
     const target = byId.get(t), attacker = byId.get(by);
     if (!target || target.remote) return;
-    let destroyed = false;
+    let destroyed = false, dealt = 0;
     if (target === me()) {
       const before = car.wrecked;
       const distance = attacker ? Math.hypot(attacker.x - car.x, attacker.z - car.z) : 0;   // as placas protegem pela faixa de onde veio o tiro
       const bullet = m !== 'power';                  // dano das peças do carro dele: não é bala
       const amount = bullet && m !== 'ap' ? car.guard?.bulletTaken(a) ?? a : a;
       const hit = bulletHit(m, amount, bullet ? bulletArmorAt(car.parts, distance) : 1, car.effects.shield > 0);
-      damagePlayer(car, hit.amount / CAR_MAX_HP, hit.pierce);
+      dealt = damagePlayer(car, hit.amount / CAR_MAX_HP, hit.pierce) * CAR_MAX_HP;
       destroyed = car.health <= 0 && before <= 0;
       if (s > 0 && car.health > 0) shakeCar(car, s * car.shakeScale);
       if (destroyed) onPlayerKilledBy(attacker);
@@ -431,7 +421,10 @@ export function createOnlineMatch({ onRopeTripped = () => {}, onPlayerKilledBy =
       }
     } else {
       destroyed = damageOpponent(target, a, attacker, s, m);
+      dealt = target.shotDamage;
     }
+    // Tiro de arma: devolve ao atirador o dano que de fato chegou (só aqui se sabem placas, vidro e peças).
+    if (w && attacker && dealt > 0) net.relay({ k: 'dm', t, d: round(dealt) }, ownerOf(attacker));
     if (destroyed && attacker) sendKill(target, attacker, 'shot');
   }
 
@@ -521,6 +514,7 @@ export function createOnlineMatch({ onRopeTripped = () => {}, onPlayerKilledBy =
       phaseTimer = data.auto ? 0.1 : VOTE_RESULT_TIME;
     },
     hit: receiveHit,
+    dm: data => { const target = byId.get(data.t); if (target) onShotDamage(target, data.d); },
     nd: data => {                                    // para-choque ladrão de nitro de outro jogador: o nosso carro perde nitro
       const target = byId.get(data.t);
       if (target === me()) car.nitro = Math.max(0, car.nitro - data.a);
@@ -587,10 +581,7 @@ export function createOnlineMatch({ onRopeTripped = () => {}, onPlayerKilledBy =
       racer.tireKind = data.s.tireKind;
       racer.bumperKind = data.s.bumper;
     },
-    ready: (data, from) => {
-      ready.add(from);
-      killsOf.set(from, data.kills);
-    },
+    ready: (data, from) => { ready.add(from); },
     go: data => {
       getMatch().upcomingBiome = null;
       garage.closeAfterWait();

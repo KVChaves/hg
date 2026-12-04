@@ -10,6 +10,7 @@ import { savedWeaponParts, weaponPartsCost } from '../../game/weaponParts.js';
 import { Raster } from '../../art/raster.js';
 import { CAR_SLOTS, loadCarSelection, randomizeLook, resolveCarSpec, saveCarSelection } from '../../world/car/carOptions.js';
 import { createNameField } from '../nameField.js';
+import { capturePointer } from '../../core/input.js';
 import { createOptionStrip } from '../optionStrip.js';
 import { COLOR, drawButton, drawCorners, drawSlotTile, drawTooltip, inside, markClickable, outline, panelBox, pointerOnStage } from '../panelKit.js';
 import { createGarageScene } from './garageScene.js';
@@ -335,7 +336,7 @@ export function createGarageScreen({ stage, cabin, customs, equipment, getName, 
     if (statsPanel.isOpen) { statsPanel.click(x, y); return; }
     if (readyPanel.click(x, y)) return;
     if (inside(NEXT_BUTTON, x, y)) {
-      if (betweenRaces > 0 && !waitsForHost) stage.requestPointerLock();   // o navegador só captura o mouse dentro de um clique
+      if (betweenRaces > 0 && !waitsForHost) capturePointer(stage);   // o navegador só captura o mouse dentro de um clique
       screen.proceed();
       return;
     }

@@ -2,7 +2,12 @@ import * as THREE from 'three';
 import { CAR_MAX_HP, CAR_TOUGHNESS, LOOK, MAX_RACERS, VIEW, WINDOW_VIEW } from './config.js';
 import { createAudioSystem } from './audio/audioSystem.js';
 import { createRenderer, createWorldPass } from './core/renderer.js';
-import { clampLook, isLocked, keys, look, pushLook, setupInput } from './core/input.js';
+import { clampLook, isLocked, keys, look, pushLook, releasePointer, capturePointer, setupInput } from './core/input.js';
+import { TOUCH } from './core/touchMode.js';
+import { createAimAssist } from './game/aimAssist.js';
+import { createTouchControls } from './ui/touchControls.js';
+import { updateKeyboard } from './ui/touchKeyboard.js';
+import { setupMobileShell } from './ui/mobileShell.js';
 import { createCabin } from './cabin/cabin.js';
 import { loadLoadout } from './cabin/loadout.js';
 import { bearingFrom, createCar, updateCar } from './game/car.js';
@@ -220,7 +225,9 @@ const burning = createBurning({
   },
   onRemoteIgnite: (racer, seconds, attacker) => racer.onRemoteIgnite?.(seconds, attacker),
 });
-const weapon = createWeapon({ onRecoil: pushLook, scene: world, camera, targets: opponents, shooter: race.field[0], canReload: () => race.started, onFired: (id, from, end) => online.sendShot(id, from, end), onHit: target => { featFeed.addCount(target, 'Acerto'); feats.hit(); }, onKill: creditKill, extraTargets: () => obstacles.active, onObstacleHit: (ob, damage) => obstacles.shoot(ob, damage), onSplash: point => { combat.explodeAt(point.x, point.y, point.z); playAt('dynamite', point.x, point.z); },
+// Dano do meu tiro sobre o carro atingido (online, o valor vem de quem simula o carro).
+function showShotDamage(target, amount) { featFeed.addDamage(target, amount); }
+const weapon = createWeapon({ onRecoil: pushLook, scene: world, camera, targets: opponents, shooter: race.field[0], canReload: () => race.started, onFired: (id, from, end) => online.sendShot(id, from, end), onHit: () => feats.hit(), onDamage: showShotDamage, onKill: creditKill, extraTargets: () => obstacles.active, onObstacleHit: (ob, damage) => obstacles.shoot(ob, damage), onSplash: point => { combat.explodeAt(point.x, point.y, point.z); playAt('dynamite', point.x, point.z); },
   onIgnite: (target, seconds) => burning.ignite(target, race.field[0], seconds),
   onGroundFire: ground => traps.burnGround(ground.dist, ground.lane, null, race.field[0]),   // só recarrega depois do GO
   // Peças do carro e da arma que mudam o tiro (game/partPowers.js e weaponParts `powers`).
@@ -514,7 +521,7 @@ applyEquipment(equipment);
 const pause = createPauseMenu({
   stage,
   isOnline: () => online.active,
-  onResume: () => stage.requestPointerLock()?.catch?.(() => {}),   // logo depois do ESC o navegador pode recusar: aí basta clicar
+  onResume: () => capturePointer(stage),   // logo depois do ESC o navegador pode recusar: aí basta clicar
   onRestart: () => restartRace(),
   onMainMenu: () => location.reload(),               // recarregar volta ao menu com tudo zerado (online, sai da sala)
   onQuit: () => window.close(),                      // o navegador só permite em abas abertas por script
@@ -535,6 +542,7 @@ const chat = createChatBox({
   openCodes: () => settings.bindings.chat,
   isRebinding: () => mainMenu.isRebinding(),
   canOpen: () => !garage.isTyping() && !multiplayer.isTyping(),   // com um campo de nome aberto, o ENTER é dele
+  isRacing: () => inRaceView(),
 });
 // Com a caixa do chat aberta, o clique (dentro ou fora) é só dela: fora fecha, e nada chega na tela de baixo.
 stage.addEventListener('click', event => {
@@ -543,7 +551,30 @@ stage.addEventListener('click', event => {
   else if (isLocked() || !chat.clickIcon(x, y)) return;
   event.stopImmediatePropagation();
 }, true);
-const drawHud = createHud(hudCanvas, { settings, chat, matchTable, isTableHeld: () => Boolean(keys.scoreboard) && !(garage.isTyping() || multiplayer.isTyping() || chat.isOpen()), killFeed, pause, scope, featFeed, mainMenu, multiplayer, podium, matchSetup, results, voteScreen, draftScreen, matchLabel: () => `CORRIDA ${match ? match.currentRace : 1} DE ${match ? match.raceCount : 1}`, biomeName: () => biome.name, biomeChallenge: () => biome.challenge ?? [], race, weapon, hands, garage, workshop, windowView, spectator, spectatorExit: () => (online.active ? 'ESPACO IR PARA A GARAGEM' : 'ESPACO VER RESULTADOS'), isLocked, combat, car, roadsideHelp, traps, powerStatus, opponents, activeCamera: () => (spectator.active ? spectator.camera : camera), isBehindCabin: (x, y, z) => !spectator.active && cabin.isBehindCabin(x, y, z), isInSmoke: (x, z) => darkness.level > 0.5 || sandstorm.level > 0.6 || car.effects.smoke > 0 || traps.smokeBlocks(car.x, car.z, x, z),
+// Jogo por toque (celular): botões na tela, ajuda de mira, paisagem e tela cheia.
+const isInSmoke = (x, z) => darkness.level > 0.5 || sandstorm.level > 0.6 || car.effects.smoke > 0 || traps.smokeBlocks(car.x, car.z, x, z);
+const lookLimits = () => (windowView.active ? WINDOW_VIEW : NORMAL_LOOK);
+const aimAssist = createAimAssist({
+  opponents, camera, weapon, look,
+  isHidden: (x, y, z) => isInSmoke(x, z) || (!windowView.active && !scope.active && cabin.isBehindCabin(x, y, z)),
+});
+const touch = TOUCH ? createTouchControls({
+  stage,
+  isRacing: () => inRaceView() && !chat.isOpen(),
+  isWatching: () => spectator.active,
+  sensitivity: () => settings.sensitivity * scope.sensitivity(),
+  friction: aimAssist.friction,
+  limits: lookLimits,
+  hasItems: () => Boolean(traps.current),
+  hasSelector: () => Boolean(weapon.type.powers?.selector),
+  canRefire: () => !weapon.type.automatic && weapon.cooldown <= 0 && !weapon.isReloading && weapon.ammo > 0 && !traps.aiming,
+  unreadChat: () => chat.unread(),
+  onPause: () => pause.open(),
+  onChat: () => chat.open(),
+  onCycle: step => traps.cycle(step),
+}) : null;
+setupMobileShell({ onHidden: () => { if (inRaceView() && !spectator.active) pause.open(); } });
+const drawHud = createHud(hudCanvas, { touch, netPing: () => (online?.active ? net.ping : undefined), settings, chat, matchTable, isTableHeld: () => Boolean(keys.scoreboard) && !(garage.isTyping() || multiplayer.isTyping() || chat.isOpen()), killFeed, pause, scope, featFeed, mainMenu, multiplayer, podium, matchSetup, results, voteScreen, draftScreen, matchLabel: () => `CORRIDA ${match ? match.currentRace : 1} DE ${match ? match.raceCount : 1}`, biomeName: () => biome.name, biomeChallenge: () => biome.challenge ?? [], race, weapon, hands, garage, workshop, windowView, spectator, spectatorExit: () => (online.active ? 'ESPACO IR PARA A GARAGEM' : 'ESPACO VER RESULTADOS'), isLocked, combat, car, roadsideHelp, traps, powerStatus, opponents, activeCamera: () => (spectator.active ? spectator.camera : camera), isBehindCabin: (x, y, z) => !spectator.active && cabin.isBehindCabin(x, y, z), isInSmoke,
   // Visor de caçador: as marcas aparecem com a visão prejudicada (tinta, fumaça, escuridão, tempestade, chuva ou neblina, noite).
   showHunterMarks: () => partPowers.huntsInDark() && (car.effects.paint > 0 || car.effects.smoke > 0 || darkness.level > 0.3 || sandstorm.level > 0.3 || weather.level > 0.3 || Boolean(biome?.night)) });
 const inMenus = () => pause.isOpen || mainMenu.isOpen || multiplayer.isOpen || podium.isOpen || matchSetup.isOpen || results.isOpen || voteScreen.isOpen || draftScreen.isOpen || garage.isOpen || workshop.isOpen;
@@ -584,7 +615,7 @@ setupInput(stage, {
   canLockPointer: () => !inMenus() && !garageReopening,
   sensitivity: () => settings.sensitivity * scope.sensitivity(),
   isTyping: () => garage.isTyping() || multiplayer.isTyping() || chat.isOpen(),
-  limits: () => (windowView.active ? WINDOW_VIEW : NORMAL_LOOK),
+  limits: lookLimits,
 });
 stage.addEventListener('click', event => {
   if (!inMenus()) return;
@@ -688,6 +719,7 @@ function setRacerCount(cars) {
 online = createOnlineMatch({ onRopeTripped: announceRopeTrip,
   onPlayerKilledBy: killer => { announceDestruction(race.field.find(racer => racer.isPlayer), killer); feats.playerDestroyed(killer); },
   onPlayerShot: () => audio.playBulletHit(),
+  onShotDamage: showShotDamage,
   net, scene: world, race, car, opponents, combat, traps, mines, nets, emp, burning, foam, harpoon, pulls, weapon, look, garage, results, podium, voteScreen, draftScreen, playAt, setRacerCount, creditKill, rewardKillFor, announceTrapCatch, obstacles, raceKills, addRaceKill,
   onLateJoin: () => multiplayer.close(),
   closeWorkshop: () => { workshop.isOpen = false; },
@@ -841,7 +873,7 @@ const pressed = code => { const down = Boolean(keys[code]); const fresh = down &
 // tempo a corrida segue rodando para todos (o admin simula os bots): só o carro dele fica sem controle.
 const earlyGarage = () => online.active && race.crossed && !race.finished && (garage.isOpen || workshop.isOpen);
 function goToGarageEarly() {
-  document.exitPointerLock();
+  releasePointer();
   windowView.applySpec(garage.carSpec());
   garage.openBetweenRaces(Infinity, { waitsForHost: true, waiting: true, waitLabel: 'ESPERANDO O FIM DA CORRIDA' });
 }
@@ -859,7 +891,7 @@ function finishRaceFlow(frameTime) {
   if (!online.active && !skipSpectate && spectator.hasTargets()) return;   // offline: espera o ESPACO do espectador
   sinceFinish = -Infinity;                           // abre uma vez só
   audio.stopRace();
-  document.exitPointerLock();
+  releasePointer();
   if (online.active) { garage.closeAfterWait(); workshop.isOpen = false; }   // quem esperava na garagem vê os resultados e a votação por cima
   results.open(match, race.finishResults, { waitsForHost: online.active });
 }
@@ -896,6 +928,8 @@ function step(frameTime) {
   multiplayer.update();
   matchSetup.update();
   results.update();
+  touch?.update();
+  updateKeyboard();
   const left = pressed('ArrowLeft'), right = pressed('ArrowRight'), enter = pressed('Space');
   if (spectator.active) {
     if (left) spectator.cycle(-1);
@@ -904,7 +938,7 @@ function step(frameTime) {
     else if (enter && online.active) goToGarageEarly();
   }
   spectator.update(frameTime, wantsSpectate());
-  if (inMenus() && isLocked()) document.exitPointerLock();   // numa tela de menu o mouse nunca fica preso
+  if (inMenus() && isLocked()) releasePointer();   // numa tela de menu o mouse nunca fica preso
   if (pressed('rearView')) toggleLookBack();
   updateWindowView();
   // A corrida fica parada nas telas de menu; online a pausa não pode parar os outros, só tira o controle do carro.
@@ -945,6 +979,7 @@ function step(frameTime) {
   cabin.update({ look, weapon, gear, race, traps, rivals: findRivals(race, opponents, car), dt, frameTime });
   hands.update(dt, gear);
   scope.update(frameTime);
+  if (touch) aimAssist.update(dt, Boolean(driving.fire || driving.aim) && hands.isHoldingGun() && !traps.aiming, lookLimits());
   windowView.update(dt);
   audio.update({ gear, race, keys: driving, nitroOpen: car.nitroActive, drifting: car.slipping, burning: car.effects.burning > 0 && car.wrecked <= 0 });
   audio.setMenuMusic(inMenus());

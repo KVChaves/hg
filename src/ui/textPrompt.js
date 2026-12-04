@@ -1,5 +1,6 @@
 import { ctxText, textWidth } from '../art/font.js';
-import { typedCharacter } from './nameField.js';
+import { typedCharacter, typedText } from './nameField.js';
+import { closeKeyboard, openKeyboard } from './touchKeyboard.js';
 import { COLOR, drawButton, drawHeading, inside, outline, panelBox } from './panelKit.js';
 
 // Janela que pede um nome: Enter ou o botão confirmam, Esc ou Cancelar desistem.
@@ -19,15 +20,26 @@ export function createTextPrompt({ box, title, confirmLabel, maxLength, allowEmp
   function submit() {
     if (!canConfirm()) return;
     const value = text();
-    draft = null;
+    dismiss();
     onConfirm(value);
   }
+
+  const token = {};
+  function dismiss() {
+    draft = null;
+    closeKeyboard(token);
+  }
+  const askKeyboard = () => openKeyboard({
+    token, value: draft, maxLength, isAlive: () => prompt.isOpen(),
+    onChange: value => { if (draft !== null) draft = typedText(value, maxLength); },
+    onEnter: submit,
+  });
 
   addEventListener('keydown', e => {
     if (!prompt.isOpen()) return;
     e.preventDefault();
     if (e.key === 'Enter') submit();
-    else if (e.key === 'Escape') draft = null;
+    else if (e.key === 'Escape') dismiss();
     else if (e.key === 'Backspace') draft = draft.slice(0, -1);
     else if (draft.length < maxLength) draft += typedCharacter(e.key);
   });
@@ -45,11 +57,13 @@ export function createTextPrompt({ box, title, confirmLabel, maxLength, allowEmp
       draft = initial;
       hint = topHint;
       emptyHint = belowHint;
+      askKeyboard();
     },
-    cancel() { draft = null; },
+    cancel: dismiss,
     click(x, y) {
       if (inside(confirm, x, y)) submit();
-      else if (inside(cancel, x, y)) draft = null;
+      else if (inside(cancel, x, y)) dismiss();
+      else if (inside(input, x, y)) askKeyboard();
     },
     draw(ctx, pointer) {
       panelBox(ctx, box);

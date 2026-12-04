@@ -73,7 +73,11 @@ export function rasterTiny(raster, text, x, y, color) {
   });
 }
 
+// O texto inteiro vai num só preenchimento, um quadrado por ponto da fonte. Um `fillRect` por pixel da tela são dezenas
+// de milhares de chamadas por quadro quando as mensagens grandes aparecem (num abate, por exemplo) e derruba o FPS.
 export function ctxText(ctx, text, x, y, color, scale = 1) {
+  const path = new Path2D();
+  plotText(text, (px, py) => path.rect(x + px * scale, y + py * scale, scale, scale), 1);
   ctx.fillStyle = color;
-  plotText(text, (px, py) => ctx.fillRect(x + px, y + py, 1, 1), scale);
+  ctx.fill(path);
 }

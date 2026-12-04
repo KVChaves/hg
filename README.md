@@ -41,6 +41,17 @@ A primeira corrida só larga quando todos clicarem em Pronto na tela de ajustes.
 | R | recarregar |
 | C | centralizar a visão |
 
+## Celular
+
+Rode o `./run.sh` no computador e abra no celular o endereço da rede que ele mostra. Jogue com o aparelho deitado.
+O carro acelera sozinho. São dois analógicos: o esquerdo dirige (para baixo freia e dá ré) e o direito atira enquanto
+o dedo está nele, girando a mira para onde é empurrado. DRIFT e NITRO ficam ao lado do analógico de tiro; arrastar numa
+área livre mira sem atirar.
+Há uma ajuda de mira que só vale no toque (`src/game/aimAssist.js`).
+
+A tela cheia entra no primeiro toque no Android. No iPhone, use Compartilhar > Adicionar à Tela de Início.
+No computador, `?touch=1` no endereço liga os controles de toque para testes e `?touch=0` desliga no celular.
+
 ## Organização
 
 ```

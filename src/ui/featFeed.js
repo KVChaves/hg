@@ -10,7 +10,7 @@ import { ctxText, textWidth } from '../art/font.js';
 const LIFE = 2.2, BIG_LIFE = 2.8, FADE_TIME = 0.45, MAX_SHOWN = 5;
 const POP_TIME = 0.1, FLASH_TIME = 0.05, SHAKE_TIME = 0.3, SHAKE_SIZE = 3, SLIDE_SPEED = 14;
 const STACK = { x: 398, bottom: 160 };               // à direita da mira, acima da arma e longe do placar
-const LINE_ORDER = ['Abate', 'Armadilha', 'Arpao', 'Fogo', 'Acerto'];
+const LINE_ORDER = ['Abate', 'Armadilha', 'Arpao', 'Fogo', 'Dano'];
 const TAG_HEIGHT = 2.7, LINE_HEIGHT = 16, TEXT_SCALE = 2;   // os contadores ficam acima do carro, sem cobrir ele
 const TAG_LIFE = 2;
 const SCREEN = { left: 8, right: VIEW.width - 8, top: 60 };
@@ -26,12 +26,12 @@ const lineHeight = entry => (entry.big ? 3 : 2) * 7 + 7;
 
 export function createFeatFeed() {
   const entries = [];                                // { key, text, color, big, count, age, life, live, y }
-  const tags = [];                                   // { racer, counts: { Acerto: 3 }, age }
+  const tags = [];                                   // { racer, counts: { Fogo: 3, Dano: 42 }, age, damageAge }
   let born = 0;
 
   function tagFor(racer) {
     let tag = tags.find(candidate => candidate.racer === racer);
-    if (!tag) tags.push(tag = { racer, counts: {}, age: 0 });
+    if (!tag) tags.push(tag = { racer, counts: {}, age: 0, damageAge: 0 });
     tag.age = 0;
     return tag;
   }
@@ -41,7 +41,7 @@ export function createFeatFeed() {
     inCamera.copy(point).applyMatrix4(camera.matrixWorldInverse);
     if (inCamera.z >= 0) return;
     point.project(camera);
-    const lines = LINE_ORDER.filter(label => counts[label]).map(label => `${label} x${counts[label]}`);
+    const lines = LINE_ORDER.filter(label => counts[label]).map(label => (label === 'Dano' ? `-${Math.max(1, Math.round(counts[label]))}` : `${label} x${counts[label]}`));   // dano: a soma da sequência de tiros
     if (!lines.length) return;
     const width = Math.max(...lines.map(line => textWidth(line, TEXT_SCALE)));
     const x = Math.max(SCREEN.left, Math.min(SCREEN.right - width, Math.round((point.x + 1) / 2 * VIEW.width - width / 2)));
@@ -99,6 +99,12 @@ export function createFeatFeed() {
       counts[label] = (counts[label] ?? 0) + 1;
     },
     setCount(racer, label, value) { tagFor(racer).counts[label] = value; },
+    // Soma o dano enquanto os acertos continuam; TAG_LIFE sem acertar e a próxima conta recomeça.
+    addDamage(racer, amount) {
+      const tag = tagFor(racer);
+      tag.counts.Dano = (tag.counts.Dano ?? 0) + amount;
+      tag.damageAge = 0;
+    },
     update(dt) {
       for (let i = entries.length - 1; i >= 0; i--) {
         const entry = entries[i];
@@ -115,7 +121,9 @@ export function createFeatFeed() {
         bottom = top;
       }
       for (let i = tags.length - 1; i >= 0; i--) {
-        if ((tags[i].age += dt) >= TAG_LIFE) tags.splice(i, 1);
+        const tag = tags[i];
+        if ((tag.damageAge += dt) >= TAG_LIFE) delete tag.counts.Dano;   // o fogo segura a etiqueta, não a soma
+        if ((tag.age += dt) >= TAG_LIFE) tags.splice(i, 1);
       }
     },
     reset() {

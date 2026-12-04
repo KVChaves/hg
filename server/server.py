@@ -36,7 +36,7 @@ HISTORY_FILE = Path(__file__).resolve().parent / "history.jsonl"   # uma linha p
 LEADER_DAYS_FILE = Path(__file__).resolve().parent / "leader_days.json"   # contagem oculta: dia -> quem ficou em 1º do ranking
 RANKING_LIMIT = 50
 COMBAT_COUNTS = ("kills", "backKills", "deaths", "shots", "hits", "trapsPlaced", "trapsScored", "caught")   # contadores da mensagem `combat`
-# Campos da página COMBATE no ranking; "kills" do combate vira "combatKills" (o "kills" antigo vem do fim da partida).
+# Campos da página COMBATE no ranking; "kills" do combate vira "combatKills" e soma também no "kills" da aba GERAL.
 COMBAT_FIELDS = {"combatRaces": 0, "combatKills": 0, "backKills": 0, "deaths": 0, "shots": 0, "hits": 0, "trapsPlaced": 0, "trapsScored": 0, "caught": 0,
                  "killStreak": 0, "longestKill": 0, "victims": dict, "killers": dict, "causes": dict, "weapons": dict, "leadRaces": 0, "leadTime": 0.0, "leadLost": 0, "leadRaceTime": 0.0}
 KILL_CAUSES = ("shot", "ram", "fire", "splash", "other")
@@ -47,14 +47,15 @@ MIN_MAP_RACES = 2                                  # corridas num mapa para ele 
 RIVALS_SHOWN = 6
 COMBAT_TOP = 3                                     # vítimas e carrascos mostrados
 MIN_RANKED_RACES = 5                                # corridas rankeadas para ganhar posição; antes disso o jogador aparece sem posição
-MEDAL_POINTS = {"gold": 3, "silver": 1.5, "bronze": 1}   # só o ranking antigo usa; mesmo peso do campeonato
-PUBLIC_ENTRIES = {"index.html", "css", "src", "vendor", "assets"}   # o resto do projeto não é servido
+MEDAL_POINTS = {"gold": 3, "silver": 1.5, "bronze": 1}   # só o ranking antigo (medalhas) usa
+PUBLIC_ENTRIES = {"index.html", "manifest.json", "css", "src", "vendor", "assets"}   # o resto do projeto não é servido
 
 WEBSOCKET_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
 MAX_HEADER_BYTES = 8192
 MAX_FRAME_BYTES = 64 * 1024
 MAX_MESSAGES_PER_SECOND = 200
 SEND_QUEUE_SIZE = 512
+UNSENT_LIMIT = 4096             # bytes ainda não enviados que o sistema aceita segurar por conexão
 
 MIN_RACERS, MAX_RACERS = 2, 8                      # MAX_RACERS é o número de vagas da sala
 MIN_RACES, MAX_RACES = 1, 10
@@ -65,7 +66,6 @@ CHAT_INTERVAL = 0.6                                 # segundos mínimos entre me
 CHAT_LOG = 30                                       # mensagens do chat global guardadas para quem entra depois
 BACK_SHOT_COS = -0.15                               # tiro que aponta mais de ~99° do carro conta como tiro para trás
 MIN_RANKED_PLAYERS = 3                             # com menos humanos que isso a partida não conta para ranking nem histórico
-MAX_RESULT_COUNT = 999
 NAME_LENGTH = 12
 ROOM_NAME_LENGTH = 20
 DEFAULT_NAME = "Piloto"
@@ -207,6 +207,7 @@ class Ranking:
     def record_combat(self, name, stats):
         entry = self.entry(name)
         entry["combatRaces"] += 1
+        entry["kills"] += stats["kills"]
         for field in COMBAT_COUNTS:
             entry["combatKills" if field == "kills" else field] += stats[field]
         for field in COMBAT_RECORDS:
@@ -225,10 +226,8 @@ class Ranking:
         entry["podiums"] += 1 if position <= 3 else 0
         entry["positionSum"] += position
 
-    def record_match(self, name, kills):
-        entry = self.entry(name)
-        entry["matches"] += 1
-        entry["kills"] += kills
+    def record_match(self, name):
+        self.entry(name)["matches"] += 1
 
     def save(self):
         temporary = self.path.with_suffix(".tmp")
@@ -335,13 +334,24 @@ class Client:
         self.name = DEFAULT_NAME
         self.writer = writer
         self.queue = asyncio.Queue(SEND_QUEUE_SIZE)
+        self.positions = {}                     # remetente -> retrato dos carros dele que ainda espera na fila
         self.room = None
         self.window_start = 0.0
         self.window_count = 0
 
     def send(self, message):
+        item = json.dumps(message, separators=(",", ":"))
+        data = message.get("d")
+        if message.get("t") == "g" and isinstance(data, dict) and data.get("k") == "s":
+            # Posição velha não serve: se a anterior do mesmo remetente ainda não saiu, a nova toma o lugar dela.
+            sender = message["from"]
+            waiting = sender in self.positions
+            self.positions[sender] = item
+            if waiting:
+                return
+            item = (sender,)
         try:
-            self.queue.put_nowait(json.dumps(message, separators=(",", ":")))
+            self.queue.put_nowait(item)
         except asyncio.QueueFull:
             self.writer.close()                  # conexão travada não pode segurar os outros
 
@@ -368,6 +378,7 @@ class Room:
         self.phase = "lobby"
         self.live = None                     # corrida rankeada em andamento: quem largou (id -> nome) e quem abandonou
         self.combat_pending = set()          # quem correu a última corrida rankeada e ainda pode mandar as estatísticas de combate
+        self.counted = set()                 # nomes que já tiveram esta partida contada no ranking
         self.ranked = True                  # partida com bots ou com poucos humanos não conta para ranking nem histórico; decidido na largada
         self.banned = set()
 
@@ -577,30 +588,12 @@ class Lobby:
             return client.send({"t": "error", "code": "need_racers"})
         room.phase = "playing"
         room.match_id, room.race_no = secrets.token_hex(3), 0
+        room.counted = set()
         room.live = None
         room.ranked = room.bots == 0 and len(room.members) >= MIN_RANKED_PLAYERS
         state = room.state()
         for member in room.members:
             member.send({"t": "started", "room": state})
-
-    @staticmethod
-    def valid_result(result, racers):
-        if not isinstance(result, dict) or not isinstance(result.get("position"), int) or not 1 <= result["position"] <= racers:
-            return False
-        return all(isinstance(result.get(key), int) and 0 <= result[key] <= MAX_RESULT_COUNT for key in ("gold", "silver", "bronze", "kills"))
-
-    def record_results(self, room, results):
-        if not room.ranked or not isinstance(results, list):
-            return
-        members = {member.id: member for member in room.members}
-        recorded = False
-        for result in results:
-            member = members.get(result.get("id")) if isinstance(result, dict) else None
-            if member is not None and self.valid_result(result, MAX_RACERS):
-                self.ranking.record_match(member.name, result["kills"])
-                recorded = True
-        if recorded:
-            self.ranking.save()
 
     @staticmethod
     def append_history(entry):
@@ -664,6 +657,9 @@ class Lobby:
             return
         for name, position, result, seconds in humans:
             self.ranking.record_race(name, position, len(field))
+            if name.casefold() not in room.counted:   # a partida conta já na primeira corrida do jogador nela
+                room.counted.add(name.casefold())
+                self.ranking.record_match(name)
             lead, lost = result.get("lead"), result.get("lost")
             if seconds and is_number(lead) and 0 <= lead <= seconds + 1 and isinstance(lost, int) and 0 <= lost <= MAX_COMBAT_COUNT:
                 self.ranking.record_lead(name, min(lead, seconds), lost, seconds)
@@ -863,7 +859,7 @@ class Lobby:
         if not is_number(distance) or not 0 <= distance <= MAX_KILL_DISTANCE or (distance and not counts["kills"]):
             return None
         weapon = stats.get("weapon")          # versões antigas não mandam
-        if weapon is not None and not (isinstance(weapon, str) and re.fullmatch(r"[a-z]{1,16}", weapon)):
+        if weapon is not None and not (isinstance(weapon, str) and re.fullmatch(r"[a-z0-9]{1,16}", weapon)):
             return None
         return {**counts, **tables, "killStreak": streak, "longestKill": round(distance), "weapon": weapon}
 
@@ -930,10 +926,9 @@ class Lobby:
                      "season": {"number": self.seasons.number, "day": len(self.seasons.days), "days": SEASON_DAYS}, "champions": self.seasons.champions})
 
     def on_end_match(self, client, message):
-        room = self.admin_room(client)
+        room = self.admin_room(client)               # o ranking já foi gravado corrida a corrida
         if room is None or room.phase != "playing":
             return
-        self.record_results(room, message.get("results"))
         room.phase = "lobby"
         room.live = None
         state = room.state()
@@ -996,7 +991,10 @@ class Lobby:
         client.send({"t": "resumed", "id": client.id, "room": room.state(), "chat": list(self.chat)})
         self.publish_room(room)
 
-    HANDLERS = {"hello": on_hello, "create": on_create, "join": on_join, "name": on_name, "leave": on_leave,
+    def on_ping(self, client, message):
+        client.send({"t": "pong", "s": message.get("s")})   # o cliente mede o tempo de ida e volta
+
+    HANDLERS = {"ping": on_ping, "hello": on_hello, "create": on_create, "join": on_join, "name": on_name, "leave": on_leave,
                 "kick": on_kick, "config": on_config, "start": on_start, "race": on_race, "end": on_end_match, "ranking": on_ranking, "history": on_history, "legacy": on_legacy, "stats": on_stats, "combat": on_combat, "car": on_car, "chat": on_chat, "resume": on_resume, "g": on_game}
 
     def handle(self, client, text):
@@ -1073,9 +1071,17 @@ async def read_frame(reader):
 
 async def pump_outgoing(client):
     while True:
-        text = await client.queue.get()
+        item = await client.queue.get()
+        text = client.positions.pop(item[0]) if isinstance(item, tuple) else item
         client.writer.write(encode_frame(text))
         await client.writer.drain()
+
+
+def keep_backlog_in_queue(writer):
+    """Deixa pouco dado esperando no sistema: o atraso se acumula na fila do cliente, onde posições velhas são trocadas."""
+    writer.transport.set_write_buffer_limits(0)
+    if hasattr(socket, "TCP_NOTSENT_LOWAT"):
+        writer.get_extra_info("socket").setsockopt(socket.IPPROTO_TCP, socket.TCP_NOTSENT_LOWAT, UNSENT_LIMIT)
 
 
 async def serve_websocket(reader, writer, key):
@@ -1086,6 +1092,7 @@ async def serve_websocket(reader, writer, key):
     ).encode())
     await writer.drain()
 
+    keep_backlog_in_queue(writer)
     client = Client(writer)
     lobby.connect(client)
     sender = asyncio.create_task(pump_outgoing(client))

@@ -3,6 +3,7 @@ import { drawCrosshair } from './crosshair.js';
 import { ctxText, textWidth } from '../art/font.js';
 import { bayer, hash } from '../art/shade.js';
 import { clearClickable } from './panelKit.js';
+import { TOUCH } from '../core/touchMode.js';
 import { codeLabel } from '../game/settings.js';
 import { loadPng, pngNow } from '../cabin/pngPixels.js';
 import { drawHunterMarks, drawRacerNames } from './racerNames.js';
@@ -38,10 +39,16 @@ const controlsFor = settings => {
 };
 const NPC_HELP = ['SE VOCE ESTIVER MUITO ATRAS, UM NPC ACENA', 'NA BEIRA DA PISTA COM UM ITEM ACIMA DA CABECA:', 'MUNICAO, NITRO, EXTINTOR OU ARMADILHA.', 'PASSE PERTO DELE PARA PEGAR O ITEM.'];
 
+const TOUCH_CONTROLS = [
+  ['SOZINHO', 'ACELERA'], ['ANALOG ESQ', 'DIRECAO'], ['P/ BAIXO', 'FREIA E RE'], ['DRIFT', 'DRIFT NAS CURVAS'],
+  ['ANALOG DIR', 'ATIRA E MIRA'], ['ARRASTAR', 'SO OLHA'], ['MIRA', 'SEGURA A ARMA'], ['RECARGA', 'RECARREGA'],
+  ['NITRO', 'NITRO'], ['ITEM', 'USA ITEM'], ['TROCAR', 'TROCA ITEM'], ['ATRAS', 'OLHA PARA TRAS'],
+];
+
 // Pop-up antes da contagem: botões do jogo e o que querem dizer os NPCs da beira da pista.
 // `challenge`: linhas do desafio próprio da pista (campo `challenge` do bioma), quando ela tem um.
 function drawIntroPopup(ctx, timeLeft, challenge = [], settings) {
-  const CONTROLS = controlsFor(settings);
+  const CONTROLS = TOUCH ? TOUCH_CONTROLS : controlsFor(settings);
   const w = 440, lineH = 11, rows = Math.ceil(CONTROLS.length / 2);
   const h = 62 + rows * lineH + 14 + NPC_HELP.length * lineH + 16 + (challenge.length ? 14 + challenge.length * lineH : 0);
   const x = Math.round(CENTER_X - w / 2), y = Math.round(VIEW.height / 2 - h / 2);
@@ -82,7 +89,7 @@ function paintDamageBand(width, height, edgeAt) {
   return band;
 }
 
-export function createHud(canvas, { chat, matchTable, isTableHeld, killFeed, pause, scope, featFeed, mainMenu, multiplayer, podium, matchSetup, results, voteScreen, draftScreen, matchLabel, biomeName, biomeChallenge = () => [], race, weapon, hands, garage, workshop, windowView, spectator, spectatorExit, isLocked, combat, car, activeCamera, opponents, isBehindCabin, isInSmoke, roadsideHelp, traps, powerStatus = () => [], showHunterMarks = () => false, settings }) {
+export function createHud(canvas, { chat, matchTable, isTableHeld, killFeed, pause, scope, featFeed, mainMenu, multiplayer, podium, matchSetup, results, voteScreen, draftScreen, matchLabel, biomeName, biomeChallenge = () => [], race, weapon, hands, garage, workshop, windowView, spectator, spectatorExit, isLocked, combat, car, activeCamera, opponents, isBehindCabin, isInSmoke, roadsideHelp, traps, powerStatus = () => [], showHunterMarks = () => false, settings, netPing = () => undefined, touch = null }) {
   canvas.width = VIEW.width;
   canvas.height = VIEW.height;
   const ctx = canvas.getContext('2d');
@@ -177,7 +184,8 @@ export function createHud(canvas, { chat, matchTable, isTableHeld, killFeed, pau
     }
     ctx.fillRect(CENTER_X - 1, CENTER_Y - 1, 2, 2);
     ctx.globalAlpha = 1;
-    centered(ctx, locked ? `CLIQUE: ${kind === 'net' ? 'LANCAR REDE' : 'ARREMESSAR'}  E: CANCELAR` : 'SEM ALVO NA MIRA  E: CANCELAR', CENTER_Y + 34, color);
+    const cancel = TOUCH ? 'ITEM: CANCELAR' : 'E: CANCELAR', throwKey = TOUCH ? 'FOGO' : 'CLIQUE';
+    centered(ctx, locked ? `${throwKey}: ${kind === 'net' ? 'LANCAR REDE' : 'ARREMESSAR'}  ${cancel}` : `SEM ALVO NA MIRA  ${cancel}`, CENTER_Y + 34, color);
   }
 
   // Riscos de vento na direção do centro e o ganho atual; a força acompanha o vácuo.
@@ -227,7 +235,7 @@ export function createHud(canvas, { chat, matchTable, isTableHeld, killFeed, pau
     }
     if (weapon.hitPartTime > 0 && weapon.hitPart) centered(ctx, `${weapon.hitPart}!`, 198, '#ff8040');
     if (weapon.outOfAmmo > 0) centered(ctx, 'SEM MUNICAO', 214, '#f06050');
-    if (!isLocked() && !spectator.active && !pause.isOpen) centered(ctx, 'CLIQUE PARA CAPTURAR O MOUSE', 150, '#e8d8c0');
+    if (!TOUCH && !isLocked() && !spectator.active && !pause.isOpen) centered(ctx, 'CLIQUE PARA CAPTURAR O MOUSE', 150, '#e8d8c0');
     if (race.wrongWay && race.goTimer <= 0) {
       if (Math.floor(race.time * WRONG_WAY_BLINK) % 2 === 0) centered(ctx, 'CONTRAMAO', 112, '#ff3a2a', 3);
       centered(ctx, 'VIRE O CARRO', 142, '#ffe9a0');
@@ -258,11 +266,25 @@ export function createHud(canvas, { chat, matchTable, isTableHeld, killFeed, pau
     }
     if (spectator.active) {
       centered(ctx, `ESPECTANDO ${spectator.targetName}`, 20, '#ffe9a0', 2);
-      centered(ctx, `< > TROCA DE PILOTO    ${spectatorExit()}`, 336, '#e8d8c0');
+      centered(ctx, TOUCH ? '< > TROCA DE PILOTO    SAIR' : `< > TROCA DE PILOTO    ${spectatorExit()}`, TOUCH ? 40 : 336, '#e8d8c0');
     }
     if (race.finished) {
       centered(ctx, `CHEGOU EM ${race.finalRank} DE ${race.field.length}`, 118, '#ffe9a0', 2);
     }
+  }
+
+  // Online: ping até o servidor e quadros por segundo no canto, para saber se o engasgo é da rede ou do computador.
+  const meter = { frames: 0, since: performance.now(), fps: 0 };
+  function drawNetMeter() {
+    const now = performance.now();
+    meter.frames++;
+    if (now - meter.since >= 1000) Object.assign(meter, { fps: Math.round(meter.frames * 1000 / (now - meter.since)), frames: 0, since: now });
+    const ping = netPing();
+    if (ping === undefined && !TOUCH) return;        // no computador, só na partida online
+    const text = `${ping === undefined ? '' : `PING ${ping ?? '--'} MS  `}FPS ${meter.fps || '--'}`;
+    const x = VIEW.width - textWidth(text) - 4, y = TOUCH ? 4 : VIEW.height - 11;    // no toque, o canto de baixo é dos botões
+    ctxText(ctx, text, x + 1, y + 1, '#000000');
+    ctxText(ctx, text, x, y, '#c8d0d8');
   }
 
   function drawScreen() {
@@ -294,12 +316,14 @@ export function createHud(canvas, { chat, matchTable, isTableHeld, killFeed, pau
     drawPowerStatus();
     drawDamage();
     drawMessages();
+    drawNetMeter();
     if (pause.isOpen) pause.draw(ctx);
   }
 
   // A tabela da partida (TAB) vai por cima de qualquer tela.
   return () => {
     drawScreen();
+    touch?.draw(ctx);
     if (isTableHeld()) matchTable.draw(ctx);
     chat.draw(ctx);
   };

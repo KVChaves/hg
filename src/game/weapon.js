@@ -26,7 +26,7 @@ const HEAT_GRACE = 0.15;                             // gatilho aquecido: passou
 //   partFactor(parte, alvo)  multiplicador da parte atingida (o pneu de aço do alvo não leva o dobro)
 //   isStill()            o carro está quase parado (bipé)
 //   onLeech(pontos)      a munição sanguessuga curou; onMark(alvo, s) a marcadora marcou; onVeil(s) a fumígena soltou fumaça
-export function createWeapon({ scene, camera, targets, extraTargets = () => [], shooter, canReload, onFired, onHit, onKill, onObstacleHit, onSplash = () => {}, onRecoil = () => {}, onIgnite = () => {}, onGroundFire = () => {},
+export function createWeapon({ scene, camera, targets, extraTargets = () => [], shooter, canReload, onFired, onHit, onDamage = () => {}, onKill, onObstacleHit, onSplash = () => {}, onRecoil = () => {}, onIgnite = () => {}, onGroundFire = () => {},
   damageScale = () => 1, partFactor = part => part.multiplier, isStill = () => false, onLeech = () => {}, onMark = () => {}, onVeil = () => {} }) {
   const raycaster = new THREE.Raycaster();
   const aimOffset = new THREE.Vector2();
@@ -139,7 +139,9 @@ export function createWeapon({ scene, camera, targets, extraTargets = () => [], 
     if (p.leech) onLeech(p.leech);
     if (p.mark) onMark(target, p.mark);
     if (p.veil) onVeil(p.veil);
-    if (damageOpponent(target, damage, shooter, shakeAtDistance(weapon.type, hit.distance), shot.ammo)) {
+    const destroyed = damageOpponent(target, damage, shooter, shakeAtDistance(weapon.type, hit.distance), shot.ammo, true);
+    if (target.shotDamage > 0) onDamage(target, target.shotDamage);
+    if (destroyed) {
       onKill(target, 'shot');
       weapon.hitMarker = 0.4;
       return true;
@@ -184,7 +186,9 @@ export function createWeapon({ scene, camera, targets, extraTargets = () => [], 
       if (target.isObstacle) { onObstacleHit(target, amount); continue; }
       hurt = true;
       // Munição de impacto: a explosão também balança quem ela pega, menos nas bordas.
-      if (damageOpponent(target, amount, shooter, (weapon.type.shake ?? 0) * share)) { onKill(target, 'splash'); weapon.hitMarker = 0.4; }
+      const destroyed = damageOpponent(target, amount, shooter, (weapon.type.shake ?? 0) * share, null, true);
+      if (target.shotDamage > 0) onDamage(target, target.shotDamage);
+      if (destroyed) { onKill(target, 'splash'); weapon.hitMarker = 0.4; }
     }
     return hurt;
   }

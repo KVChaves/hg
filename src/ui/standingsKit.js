@@ -81,6 +81,3 @@ export function drawCount(ctx, value, cx, y, color = COLOR.text, scale = 1) {
   const text = String(value);
   ctxText(ctx, text, cx - Math.floor(textWidth(text, scale) / 2) + scale, y, text === '0' ? ZERO_COLOR : color, scale);
 }
-
-// Pontos com vírgula, como se escreve no Brasil (1,5).
-export const formatPoints = points => String(points).replace('.', ',');

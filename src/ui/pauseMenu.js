@@ -1,5 +1,6 @@
 import { VIEW } from '../config.js';
 import { ctxText, textWidth } from '../art/font.js';
+import { TOUCH } from '../core/touchMode.js';
 import { COLOR, drawButton, drawHeading, inside, panelBox, pointerOnStage } from './panelKit.js';
 
 // Pausa da corrida (ESC): continuar, reiniciar a corrida (só offline, tecla R), voltar ao menu principal ou sair do jogo. Offline a corrida congela;
@@ -10,7 +11,7 @@ const BUTTON = { x: 230, width: 180, height: 28, firstY: 126, gap: 38 };
 const ROW_HEIGHT = BUTTON.gap;
 const entriesFor = offline => [
   { id: 'resume', label: 'CONTINUAR' },
-  ...(offline ? [{ id: 'restart', label: 'REINICIAR (R)' }] : []),
+  ...(offline ? [{ id: 'restart', label: TOUCH ? 'REINICIAR' : 'REINICIAR (R)' }] : []),
   { id: 'menu', label: 'MENU PRINCIPAL' },
   { id: 'quit', label: 'SAIR DO JOGO' },
 ].map((entry, i) => ({ ...entry, x: BUTTON.x, y: BUTTON.firstY + i * BUTTON.gap, width: BUTTON.width, height: BUTTON.height }));
@@ -62,7 +63,7 @@ export function createPauseMenu({ stage, isOnline, onResume, onRestart, onMainMe
       return;
     }
     for (const entry of entries()) drawButton(ctx, entry, entry.label, inside(entry, pointer.x, pointer.y), ENTRY_STYLE[entry.id]);
-    const note = isOnline() ? 'ONLINE A CORRIDA NAO PARA: SEU CARRO FICA SEM PILOTO.' : 'SAIR ABANDONA A CORRIDA. ESC CONTINUA.';
+    const note = isOnline() ? 'ONLINE A CORRIDA NAO PARA: SEU CARRO FICA SEM PILOTO.' : `SAIR ABANDONA A CORRIDA. ${TOUCH ? '' : 'ESC CONTINUA.'}`.trim();
     centered(ctx, note, box.y + box.height - 16, COLOR.muted);
   };
   return screen;

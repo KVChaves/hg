@@ -1,7 +1,7 @@
 import { VIEW } from '../config.js';
 import { ctxText, textWidth } from '../art/font.js';
 import { COLOR, drawHeading, drawRule, panelBox } from './panelKit.js';
-import { drawCount, drawMedal, drawPlaceBadge, drawSkull, drawStandingRow, formatPoints, nameColor, PLAYER_COLOR } from './standingsKit.js';
+import { drawCount, drawMedal, drawPlaceBadge, drawSkull, drawStandingRow, nameColor, PLAYER_COLOR } from './standingsKit.js';
 
 // Tabela da partida (segure TAB): classificação da competição, abates de cada piloto na partida e, durante a corrida,
 // a posição e a vida (atual/máxima) de cada um agora. Aparece em qualquer tela depois que a partida começou, menos nos menus que ainda montam a partida.
@@ -48,7 +48,7 @@ export function createMatchTable({ getMatch, race, localName, isBlocked, getMatc
       drawCount(ctx, entry.silvers, at('silver'), y);
       drawCount(ctx, entry.bronzes, at('bronze'), y);
       drawCount(ctx, getMatchKills(entry.name), at('kills'), y, COLOR.text);
-      drawCount(ctx, formatPoints(entry.points), at('points'), y, COLOR.selected);
+      drawCount(ctx, entry.points, at('points'), y, COLOR.selected);
       if (showLive && liveRank.has(entry.name)) {
         const label = `${liveRank.get(entry.name)}o`;
         ctxText(ctx, label, at('live') - Math.floor(textWidth(label) / 2) + 1, y, mine ? PLAYER_COLOR : COLOR.text);

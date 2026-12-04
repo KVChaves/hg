@@ -31,6 +31,7 @@ const NITRO_MIN_SPEED = 15, NITRO_BURST = [1, 1.6], NITRO_PAUSE = [12, 24], NITR
 const NITRO_VIEW = 70, NITRO_MAX_CURVE = 1 / 60, NITRO_RIVAL_AHEAD = 90, NITRO_RIVAL_BEHIND = 30;
 const NITRO_URGE_SKIP = 9;                           // a tática (perseguir, fugir, não deixar passar) corta até isso da pausa do nitro
 const REMOTE_BLEND = 12, REMOTE_PREDICTION_TIME = 0.4, REMOTE_SNAP_DISTANCE = 40;
+const REMOTE_GROUNDED = 0.5;                          // até esta altura (m) da pista o carro remoto conta como no chão
 const GRUDGE_TIME = 8, FIRST_TRAP_DELAY = [6, 14];
 // Vento e turbo (cânion e doces). A rajada desloca a IA de lado (a IA corrige na velocidade de troca de faixa).
 // Antes do salto grande a IA mira na placa de turbo da rampa, com um erro que às vezes a deixa de fora.
@@ -130,23 +131,30 @@ function avoidTraffic(op, target, field, dt) {
   return target;
 }
 
+const HIT_FLASH = 0.08;                               // segundos que o carro pisca ao levar dano
+
 // Devolve true se o carro foi destruído. Quem leva dano fica com raiva de quem atacou e revida.
 // `attacker` é outro piloto de race.field.
 // `ammo`: tipo de munição do tiro (weaponParts.bulletHit); nulo para o que não é bala ou para munição comum.
-export function damageOpponent(op, amount, attacker, shake = 0, ammo = null) {
+// `fromShot`: é o tiro da arma do jogador; `op.shotDamage` fica com o dano que ele causou (0 se o carro é de outro
+// navegador: o valor volta pela rede).
+export function damageOpponent(op, amount, attacker, shake = 0, ammo = null, fromShot = false) {
+  op.shotDamage = 0;
   if (op.remote) {                                   // quem aplica o dano é o navegador que simula esse carro
-    op.onRemoteDamage(amount, attacker, shake, ammo);
+    if (op.dead <= 0 && op.protectedFor <= 0) op.flash = HIT_FLASH;
+    op.onRemoteDamage(amount, attacker, shake, ammo, fromShot);
     return false;
   }
   if (op.protectedFor > 0 || op.dead > 0) return false;
   if (shake > 0) shakeOpponent(op, shake);           // escopeta: o carro balança
   const hit = bulletHit(ammo, amount, 1, op.effects.shield > 0);   // os bots não têm peças de blindagem
+  op.shotDamage = hit.amount;                          // inclui o que o escudo segurou
   op.hp -= absorbShield(op, hit.amount, hit.pierce);
   if (attacker && attacker !== op) {
     op.grudge = GRUDGE_TIME;
     op.grudgeTarget = attacker;
   }
-  op.flash = 0.08;
+  op.flash = HIT_FLASH;
   if (op.hp > 0) return false;
   op.hp = 0;
   op.destroyed++;
@@ -343,9 +351,15 @@ export function updateRemoteRacer(op, dt) {
   if (!s) return;
   s.age += dt;
   if (s.age < REMOTE_PREDICTION_TIME) {
-    s.dist += s.v * dt;
-    s.x += s.vx * dt;
-    s.z += s.vz * dt;
+    // A altura não vem com velocidade: no chão ela acompanha o relevo da pista; no ar fica a recebida.
+    const road = trackAt(s.dist).y, rise = Math.abs(s.y - road) < REMOTE_GROUNDED ? trackAt(s.dist + s.v * dt).y - road : 0;
+    // O carro desenhado anda junto com a previsão e a suavização só corrige a diferença; sem isso ele fica sempre atrás.
+    for (const state of [s, op]) {
+      state.dist += s.v * dt;
+      state.x += s.vx * dt;
+      state.y += rise;
+      state.z += s.vz * dt;
+    }
   }
   s.dead = Math.max(0, s.dead - dt);
   const teleported = Math.abs(s.dist - op.dist) > REMOTE_SNAP_DISTANCE;
@@ -368,6 +382,8 @@ export function updateRemoteRacer(op, dt) {
   alignToTwist(op.group, op);
   op.model.setNitro(s.nitro && op.dead <= 0);
   op.model.roll(op.v * dt);
+  op.flash -= dt;
+  op.model.setFlash(op.flash > 0 && op.dead <= 0);
 }
 
 // Placa de turbo: igual ao jogador, joga a IA a BOOST_SPEED por BOOST_TIME segundos.

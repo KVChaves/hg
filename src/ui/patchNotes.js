@@ -4,6 +4,31 @@
 
 export const PATCH_NOTES = [
   {
+    title: 'MENOS QUEDA DE FPS',
+    items: [
+      'O texto da tela ficou muito mais leve de desenhar, principalmente quando as mensagens grandes de um abate aparecem.',
+    ],
+  },
+  {
+    title: 'DANO SOMADO',
+    items: [
+      'O número de dano em cima do carro atingido agora soma os acertos seguidos. Depois de 2 segundos sem acertar, a conta recomeça.',
+    ],
+  },
+  {
+    title: 'JOGO NO CELULAR',
+    items: [
+      'Dá para jogar no celular, deitado, pela mesma rede: o carro acelera sozinho, o analógico esquerdo dirige (para baixo freia) e o direito mira e atira. O drift fica do lado do tiro. O chat e os nomes abrem o teclado do aparelho.',
+      'No toque há uma ajuda de mira: perto de um carro visível a mira é puxada de leve e o arrasto fica mais lento. Quem joga com mouse e teclado não muda em nada.',
+    ],
+  },
+  {
+    title: 'PONTUAÇÃO DA PARTIDA',
+    items: [
+      'Os seis primeiros de cada corrida agora pontuam: 10, 6, 4, 3, 2 e 1. Antes só o pódio somava (3, 1,5 e 1). O ranking das seasons não mudou.',
+    ],
+  },
+  {
     title: 'SEASONS',
     items: [
       'O ranking agora é dividido em seasons de 10 dias jogados (dias com corrida rankeada). A season 1 foi encerrada e a 2 começou, com ranking e estatísticas zerados. O histórico continua completo.',

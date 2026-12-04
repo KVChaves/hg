@@ -11,7 +11,7 @@ export const LEFT_REASONS = { kicked: 'VOCE FOI EXPULSO DA SALA', closed: 'O ADM
 export const ROOM_NAME_LENGTH = 20;
 
 const CONFIG_KEY = 'halfgrip.roomConfig';            // a última configuração de sala do admin, para a próxima sala já nascer igual
-const RESUME_SECONDS = 20, RESUME_RETRY_MS = 1000, CHAT_KEEP = 30;
+const RESUME_SECONDS = 20, RESUME_RETRY_MS = 1000, CHAT_KEEP = 30, PING_MS = 1000;
 const readSavedConfig = () => {
   try { return JSON.parse(localStorage.getItem(CONFIG_KEY)) ?? {}; } catch { return {}; }
 };
@@ -41,6 +41,7 @@ export function createRoomClient() {
   const client = {
     status: 'offline', id: null, rooms: [], room: null, notice: '', ranking: null, rankingWeeks: [], season: null, champions: null, history: null, historyPlayers: [], matchRaces: null, stats: null, statsPlayers: null, token: null, chat: [],
     online: null,                                    // jogadores conectados ao servidor (contando este); nulo sem conexão
+    ping: null,                                      // ida e volta até o servidor em ms, medida dentro de uma sala
     onStarted: () => {}, onEnded: () => {}, onGame: () => {}, onRoomChange: () => {}, onLeft: () => {},
     connect, setName, create, join, leave, kick, configure, start, endRace, endMatch, requestRanking, requestHistory, requestMatch, requestStats, sendCombat, sendCar, sendChat, relay,
     get isAdmin() { return client.room?.hostId === client.id; },
@@ -59,6 +60,7 @@ export function createRoomClient() {
     },
     rooms(message) { client.rooms = message.rooms; },
     online(message) { client.online = message.count; },
+    pong(message) { client.ping = Math.round(performance.now() - message.s); },
     ranking(message) {
       client.ranking = message.players;
       client.rankingWeeks = message.weeks ?? [];
@@ -141,6 +143,11 @@ export function createRoomClient() {
     };
   }
 
+  setInterval(() => {
+    if (client.room && client.status === 'online') send({ t: 'ping', s: performance.now() });
+    else client.ping = null;
+  }, PING_MS);
+
   function retryResume() {
     if (Date.now() > resumeDeadline) { giveUp(); return; }
     setTimeout(() => { if (resumeDeadline) connect(); }, RESUME_RETRY_MS);
@@ -168,8 +175,8 @@ export function createRoomClient() {
   function start() { send({ t: 'start' }); }
   // Uma corrida terminou: `results` lista todos os pilotos (humanos e bots) na ordem de chegada.
   function endRace(biome, results) { send({ t: 'race', biome, results }); }
-  // `results` traz o que cada jogador humano fez na partida, para o histórico do servidor.
-  function endMatch(results) { send({ t: 'end', results }); }
+  // Fim da partida: só devolve a sala ao lobby; o ranking é gravado ao fim de cada corrida.
+  function endMatch() { send({ t: 'end' }); }
   // `week` é a segunda-feira ("AAAA-MM-DD") de uma semana. Sem ela vale `season`: um número, 'all' (geral) ou nada (a atual).
   function requestRanking(week = '', season = null) { client.ranking = null; connect(() => send({ t: 'ranking', week, season })); }
   function sendCombat(stats) { send({ t: 'combat', stats }); }
