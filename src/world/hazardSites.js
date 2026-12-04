@@ -62,6 +62,18 @@ function addSign(group, dist, texture) {
   put(group, new THREE.PlaneGeometry(1.8, 1.8), new THREE.MeshBasicMaterial({ map: texture, transparent: true, alphaTest: 0.5, side: THREE.DoubleSide }), { ...at, y: at.y + 2.9 });
 }
 
+// Trilha de chão diferente cruzando a pista de beira a beira.
+function crossingTrail(group, dist, color, width) {
+  const trail = new THREE.PlaneGeometry(TRACK_WIDTH + 6, width).rotateX(-Math.PI / 2);
+  put(group, trail, solid(color, { polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }), spot(dist, 0, 0.03, true));
+}
+const FOOTPRINT_SIGN = () => diamondSign(ctx => { ctx.fillRect(12, 16, 8, 7); for (const [x, y] of [[10, 10], [15, 8], [20, 10]]) ctx.fillRect(x, y, 3, 8); });
+// Coisa redonda rolando na pista; `hole`: com furo no meio (rosquinha).
+const roundSign = (hole = false) => diamondSign(ctx => {
+  ctx.beginPath(); ctx.arc(16, 16, 7, 0, Math.PI * 2); ctx.fill();
+  if (hole) { ctx.fillStyle = '#f0c020'; ctx.beginPath(); ctx.arc(16, 16, 3, 0, Math.PI * 2); ctx.fill(); }
+});
+
 const BUILDERS = {
   // Paredão de pedra na beira, debruçado sobre a pista, com blocos soltos no alto.
   rockfall(group, { dist, side }) {
@@ -360,6 +372,95 @@ const BUILDERS = {
     for (let i = 0; i < 6; i++) put(group, small, solid(0x40e0f0, { fog: false }), spot(dist - 8 + i * 3.2, side * (HALF + 3 + Math.random() * 4), 0.6));
   },
 
+  // Vale dos Dinossauros: trilha de terra pisada e placa com a pegada.
+  raptorCrossing(group, { dist }) {
+    crossingTrail(group, dist, 0x7a5a34, 3);
+    addSign(group, dist - SIGN_AHEAD, FOOTPRINT_SIGN());
+  },
+  triceratopsCrossing(group, { dist }) {
+    crossingTrail(group, dist, 0x6a4c2c, 5);
+    addSign(group, dist - SIGN_AHEAD, FOOTPRINT_SIGN());
+  },
+
+  // Chão queimado, com brasas, onde as bombas de lava costumam cair.
+  lavaBombs(group, { dist, side }) {
+    const scorch = new THREE.CircleGeometry(1, 9).rotateX(-Math.PI / 2), flat = { polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 };
+    for (let i = 0; i < 6; i++) {
+      const at = spot(dist - 9 + i * 3.6, side * (0.8 + Math.random() * 4.2), 0.03, true), size = 0.9 + Math.random() * 0.9;
+      put(group, scorch, solid(0x2e2018, flat), at).scale.set(size, 1, size);
+      put(group, scorch, solid(0xff7a28, { ...flat, fog: false }), { ...at, y: at.y + 0.02 }).scale.set(size * 0.25, 1, size * 0.25);
+    }
+    addSign(group, dist - SIGN_AHEAD, textSign('LAVA', '#e84a18', '#ffffff'));
+  },
+
+  // Ninho na beira: gravetos e ovos pequenos; os ovos grandes na pista são o obstáculo.
+  eggNest(group, { dist, side }) {
+    addSign(group, dist - SIGN_AHEAD, textSign('NINHO', '#7a9a34', '#ffffff'));
+    const twig = new THREE.BoxGeometry(0.2, 0.2, 2.2), egg = new THREE.IcosahedronGeometry(0.4, 1).scale(1, 1.35, 1), center = side * (HALF + 3);
+    for (let i = 0; i < 9; i++) {
+      const angle = i / 9 * Math.PI * 2;
+      put(group, twig, solid(i % 2 ? 0x7a5a34 : 0x5e4426), spot(dist + Math.cos(angle) * 1.8, center + Math.sin(angle) * 1.8, 0.2), { y: angle + 0.3 });
+    }
+    for (let i = 0; i < 4; i++) put(group, egg, solid(0xf0e4c0), spot(dist - 0.9 + i * 0.6, center + (i % 2 - 0.5) * 1.2, 0.5));
+  },
+
+  // Vila Assombrada: círculo verde aceso no chão, de beira a beira, por onde os fantasmas passam.
+  ghostCrossing(group, { dist }, onUpdate) {
+    const glow = new THREE.MeshBasicMaterial({ color: 0x70f090, transparent: true, opacity: 0.3, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
+    put(group, new THREE.PlaneGeometry(TRACK_WIDTH + 6, 3).rotateX(-Math.PI / 2), glow, spot(dist, 0, 0.03, true));
+    onUpdate?.(time => { glow.opacity = 0.25 + Math.sin(time * 2.4 + dist) * 0.12; });
+    addSign(group, dist - SIGN_AHEAD, diamondSign(ctx => { ctx.beginPath(); ctx.arc(16, 14, 6, Math.PI, 0); ctx.fill(); ctx.fillRect(10, 14, 12, 8); for (const x of [10, 14, 18]) ctx.fillRect(x, 22, 2, 2); ctx.fillStyle = '#f0c020'; ctx.fillRect(13, 13, 2, 3); ctx.fillRect(18, 13, 2, 3); }));
+  },
+
+  // Carroça de abóboras tombada, de onde elas rolam.
+  pumpkinRoll(group, { dist, side }) {
+    const cart = spot(dist, side * (HALF + 6));
+    put(group, new THREE.BoxGeometry(3.4, 1, 5), solid(0x5a4034), { ...cart, y: cart.y + 1.1 }, { z: side * 0.3 });
+    const pumpkin = new THREE.IcosahedronGeometry(0.8, 1);
+    for (let i = 0; i < 9; i++) put(group, pumpkin, solid(i % 2 ? 0xe8701c : 0xd05a14), spot(dist - 2.4 + (i % 4) * 1.5, side * (HALF + 4.2 + (i % 3) * 1.5), i > 5 ? 2.3 : 0.6));
+    addSign(group, dist - SIGN_AHEAD, roundSign());
+  },
+
+  // Túmulos que invadem a rua: terra revirada na beira. As lápides grandes são o obstáculo.
+  graveyardPatch(group, { dist, side }) {
+    addSign(group, dist - SIGN_AHEAD, textSign('R.I.P.', '#8a849a', '#1a1420'));
+    const mound = new THREE.BoxGeometry(1.4, 0.35, 2.6), candle = new THREE.BoxGeometry(0.16, 0.5, 0.16), flame = new THREE.BoxGeometry(0.16, 0.22, 0.16);
+    for (let along = -9; along <= 9; along += 4.5) {
+      put(group, mound, solid(0x4a3a34), spot(dist + along, side * (HALF - 1), 0.1, true));
+      const at = spot(dist + along + 1.8, side * (HALF - 1), 0.25, true);
+      put(group, candle, solid(0xf0e8d8), at);
+      put(group, flame, solid(0xffb040, { fog: false }), { ...at, y: at.y + 0.36 });
+    }
+  },
+  deadTreeFall(group, site) { BUILDERS.leaningTree(group, site); },
+
+  // Mundo dos Doces: vitrine de rosquinhas empilhadas, de onde uma escapa rolando.
+  donutRoll(group, { dist, side }) {
+    const donut = new THREE.TorusGeometry(0.9, 0.42, 6, 12), colors = [0xf0508c, 0x6a3a20, 0x40b8f0, 0xf8c830];
+    for (let row = 0; row < 3; row++) for (let i = 0; i < 3 - row; i++) for (const along of [-1.5, 1.5]) put(group, donut, solid(colors[(row + i) % 4]), spot(dist + along, side * (HALF + 5 + i * 2.7 + row * 1.35), 1.3 + row * 2.3));   // pirâmide, com os furos virados para quem vem
+    addSign(group, dist - SIGN_AHEAD, roundSign(true));
+  },
+
+  // Caminho de biscoito moído cruzando a pista.
+  gingerbreadCrossing(group, { dist }) {
+    crossingTrail(group, dist, 0xd89a58, 3);
+    addSign(group, dist - SIGN_AHEAD, diamondSign(ctx => { ctx.fillRect(13, 7, 6, 6); ctx.fillRect(9, 13, 14, 3); ctx.fillRect(13, 13, 6, 8); ctx.fillRect(11, 20, 4, 4); ctx.fillRect(17, 20, 4, 4); }));
+  },
+
+  // Monte de açúcar no pé da bengala torta (que é o obstáculo).
+  candyCaneFall(group, { dist, side }) {
+    const sugar = new THREE.IcosahedronGeometry(1, 0);
+    for (let i = 0; i < 6; i++) put(group, sugar, solid(i % 2 ? 0xffffff : 0xffe4f0), spot(dist - 2.5 + i, side * (HALF + 0.6 + Math.random() * 1.6), 0.1));
+    addSign(group, dist - SIGN_AHEAD, diamondSign(ctx => { ctx.fillRect(12, 8, 3, 16); ctx.fillRect(12, 7, 9, 3); ctx.fillRect(18, 9, 3, 5); }));
+  },
+
+  // Balas de goma na faixa interditada; as grandes são o obstáculo.
+  gumdropPatch(group, { dist, side }) {
+    addSign(group, dist - SIGN_AHEAD, textSign('BALAS', '#f0508c', '#ffffff'));
+    const drop = new THREE.SphereGeometry(0.5, 8, 4, 0, Math.PI * 2, 0, Math.PI / 2), colors = [0xf0508c, 0x40b8f0, 0xf8c830, 0x6ad060];
+    for (let i = 0; i < 9; i++) put(group, drop, solid(colors[i % 4]), spot(dist - 10 + i * 2.5, side * (HALF - 0.6), 0, true));
+  },
+
   // Cruzamento: faixa de pedestres e semáforos piscando no amarelo dos dois lados.
   kaijuCrossing(group, { dist }, onUpdate) {
     const stripe = new THREE.PlaneGeometry(0.9, 4);
@@ -531,7 +632,7 @@ export function buildGustSites(group, layout, onUpdate) {
   }
 }
 
-// Placas de turbo (salar): faixa de setas correndo para a frente, com borda acesa, e pontinhos no chão mostrando o
+// Placas de turbo (doces): faixa de setas correndo para a frente, com borda acesa, e pontinhos no chão mostrando o
 // caminho até ela. A do salto grande tem placa TURBO dos dois lados.
 const GUIDE_AHEAD = 45, GUIDE_EVERY = 5;
 export function buildBoostSites(group, layout, onUpdate) {

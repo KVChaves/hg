@@ -16,34 +16,6 @@ const cylinder = (rTop, rBottom, h, sides = 8) => new THREE.CylinderGeometry(rTo
 const cone = (r, h, sides = 5) => new THREE.ConeGeometry(r, h, sides);
 const sides = fn => [-1, 1].forEach(fn);
 
-// Selva: troncos grossos cobertos de cipó, viga de bambu e folhagem pendurada.
-export function jungleGate(g, { postX, span }) {
-  sides(s => {
-    part(g, cylinder(0.55, 0.75, 9.5, 7), 0x4a3220, s * postX, 4.75);
-    for (let y = 1; y < 9; y += 1.6) part(g, box(1.5, 0.22, 1.5), 0x2f6a24, s * postX, y, 0, { rotZ: 0 });
-    part(g, cone(1.2, 1.6, 6), 0x3a8a2c, s * postX, 9.9);
-  });
-  part(g, cylinder(0.4, 0.4, span, 6), 0xb8a050, 0, 9, 0, { rotZ: Math.PI / 2 });
-  part(g, box(span * 0.7, 1.5, 0.3), 0x3a6a2a, 0, 7.9);
-  for (let x = -span / 2 + 1; x < span / 2; x += 1.9) part(g, box(0.18, 1.2 + Math.abs(Math.sin(x * 3)) * 1.6, 0.18), 0x2f7a2a, x, 8.2 - Math.abs(Math.sin(x * 3)) * 0.8);
-}
-
-// Floresta: troncos de pé, viga de tronco e lampiões acesos, com folhas de outono.
-export function forestGate(g, { postX, span }) {
-  sides(s => {
-    part(g, cylinder(0.6, 0.7, 9, 8), 0x5a3618, s * postX, 4.5);
-    part(g, cylinder(0.62, 0.62, 0.3, 8), 0x3a2210, s * postX, 7.2);
-    part(g, cone(1.6, 2.2, 6), 0xb83c14, s * postX, 10);
-  });
-  part(g, cylinder(0.55, 0.55, span + 1, 8), 0x74481e, 0, 8.8, 0, { rotZ: Math.PI / 2 });
-  part(g, box(span * 0.6, 1.3, 0.25), 0x8a4414, 0, 7.4);
-  for (const x of [-span * 0.38, span * 0.38]) {
-    part(g, box(0.06, 1, 0.06), 0x2a1a0c, x, 7.8);
-    part(g, box(0.5, 0.7, 0.5), 0xffc860, x, 6.9, 0, { fog: false });
-  }
-  for (let x = -span / 2 + 1.5; x < span / 2; x += 3.4) part(g, new THREE.IcosahedronGeometry(0.8, 0), [0xc85a14, 0xe0902c, 0xb83c14][Math.abs(Math.round(x)) % 3], x, 9.5);
-}
-
 // Deserto: pilares de arenito com degraus, verga entalhada e bandeirolas coloridas.
 export function desertGate(g, { postX, span }) {
   sides(s => {

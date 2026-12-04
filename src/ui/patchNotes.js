@@ -4,6 +4,23 @@
 
 export const PATCH_NOTES = [
   {
+    title: 'SEASONS',
+    items: [
+      'O ranking agora é dividido em seasons de 10 dias jogados (dias com corrida rankeada). A season 1 foi encerrada e a 2 começou, com ranking e estatísticas zerados. O histórico continua completo.',
+      'Nova aba CAMPEÕES no ranking: o campeão de cada season e o último carro que ele usou nela. Clique numa season para ver o pódio.',
+      'O filtro do ranking mostra a season atual, as anteriores, o GERAL (todas somadas) ou uma semana. As estatísticas seguem a season ou o GERAL escolhido.',
+    ],
+  },
+  {
+    title: 'TRÊS MAPAS NOVOS',
+    items: [
+      'Saíram SELVA, FLORESTA e SALAR DO RECORDE. No lugar entraram três mapas com traçado, cenário e obstáculos próprios.',
+      'VALE DOS DINOSSAUROS: vale aberto com encostas que dão para subir. Raptores e tricerátopos cruzam a estrada, cai lava do céu e o poço de piche quase não segura.',
+      'VILA ASSOMBRADA: corrida à noite, de farol aceso. Tem uma cripta no breu, um trecho de névoa, fantasmas e abóboras atravessando a rua.',
+      'MUNDO DOS DOCES: as placas de turbo agora ficam aqui. Tem chão de gelatina que ondula, ponte de chocolate sem mureta e salto sobre o rio de chocolate.',
+    ],
+  },
+  {
     title: 'PEÇAS NOVAS: BUILDS',
     items: [
       'Todas as peças antigas de carro e de arma saíram. No lugar entraram peças que mudam o jeito de jogar: sangue (curar causando dano), contato (bater forte), fogo, drift e defesa. Elas se combinam entre si.',
@@ -16,6 +33,8 @@ export const PATCH_NOTES = [
       'Mais defesa: vidro laminado, vidro de impacto, suspensão ativa, blindagem inferior, descarga de reação (escapamento) e grade reforçada (para-choque).',
       'O acerto no capô agora causa 1,25x o dano (antes 1,5x).',
       'Escopetas: +10 de dano (Nova 90, MAG-7 110) e o dano cai na metade do ritmo: a Nova chega ao mínimo em 70 m e a MAG-7 em 58 m.',
+      'Câmbio de verdade: cada marcha puxa menos que a anterior e a troca corta o motor por um instante. De 0 a 120 km/h agora leva uns 5 s (antes menos de 3). O nitro não corta na troca e ficou um pouco mais fraco.',
+      'Pulso EMP: o bloqueio de nitro, tiro e itens dura 5 s (antes 8).',
     ],
   },
   {

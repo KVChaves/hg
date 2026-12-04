@@ -1,11 +1,12 @@
 import { raiseShield, RESPAWN_SHIELD_TIME } from './shield.js';
 import { surface } from './surface.js';
 import { shakeOpponent } from './shake.js';
-import { ACCEL, BLUE_NITRO, CAR_MAX_HP, CAR_TOUGHNESS, MAX_SPEED, NITRO_ACCEL, NITRO_DRAIN, NITRO_MAX_SPEED, SLIPSTREAM_KMH } from '../config.js';
+import { BLUE_NITRO, CAR_MAX_HP, CAR_TOUGHNESS, MAX_SPEED, NITRO_ACCEL, NITRO_DRAIN, NITRO_MAX_SPEED, SLIPSTREAM_KMH } from '../config.js';
 import { LIVERIES } from '../world/car/carLivery.js';
 import { createCarModel } from '../world/car/carModel.js';
 import { alignToTwist, boostAt, bridgeHalfAt, splitAt, gustAt, hazardAt, jumpBoostAhead, inFlightZone, inGap, onBridge, SHARP_RADIUS, surfaceAt, track, trackAt, turnAt, wrapDistance } from '../world/track.js';
 import { BOOST_SPEED, BOOST_TIME } from './car.js';
+import { engineAccel, shiftGear } from './gearbox.js';
 import { capJumpArc, FALL_TIME, fallIsCertain, GRAVITY, sinkStep, stepFlight } from './flight.js';
 import { createFlip, lifeAfterDestruction, poseFlippingCar, RESPAWN_PROTECTION } from './carFlip.js';
 import { createRig, poseRig, resetRig, rigLean } from './carRoll.js';
@@ -31,7 +32,7 @@ const NITRO_VIEW = 70, NITRO_MAX_CURVE = 1 / 60, NITRO_RIVAL_AHEAD = 90, NITRO_R
 const NITRO_URGE_SKIP = 9;                           // a tática (perseguir, fugir, não deixar passar) corta até isso da pausa do nitro
 const REMOTE_BLEND = 12, REMOTE_PREDICTION_TIME = 0.4, REMOTE_SNAP_DISTANCE = 40;
 const GRUDGE_TIME = 8, FIRST_TRAP_DELAY = [6, 14];
-// Vento e turbo (cânion e salar). A rajada desloca a IA de lado (a IA corrige na velocidade de troca de faixa).
+// Vento e turbo (cânion e doces). A rajada desloca a IA de lado (a IA corrige na velocidade de troca de faixa).
 // Antes do salto grande a IA mira na placa de turbo da rampa, com um erro que às vezes a deixa de fora.
 const GUST_LANE_RATE = 1 / 4, JUMP_BOOST_SIGHT = 150, JUMP_BOOST_AIM = [0.2, 1.25];
 
@@ -53,7 +54,7 @@ export function resetOpponent(op) {
   Object.assign(op.arsenal, createArsenal(op.profile));
   Object.assign(op, {
     hp: op.maxHp, destroyed: 0, protectedFor: 0, grudge: 0, grudgeTarget: null, exploded: false,
-    flip: null, overturned: false, spin: 0, nose: 0, knock: 0, laneRate: 0, dead: 0, flash: 0, v: 0, laneHold: 0, dodgeTime: 0, snapshot: null, slipstream: 0,
+    flip: null, overturned: false, spin: 0, nose: 0, knock: 0, laneRate: 0, dead: 0, flash: 0, v: 0, gear: 1, shiftCut: 0, laneHold: 0, dodgeTime: 0, snapshot: null, slipstream: 0,
     vy: 0, airborne: false, flying: false, sunk: 0, jump: null, impact: 0,
     tactics: createTactics(), quarry: null, errand: null, blocker: null, nitroUrge: false,
     weaponId: null,                                  // arma vista de um carro remoto: aprende de novo a cada corrida
@@ -79,7 +80,7 @@ function createOpponent(scene, index) {
   const opponent = {
     livery, slipstream: 0, wx: 0, wy: 0, wz: 0, twist: 0, twistHeading: 0, twistYaw: 0, twistPitch: 0, y: 0, yaw: 0, vx: 0, vz: 0, remote: false, netId: `local${index}`, snapshot: null, onRemoteDamage: null, onRemoteIgnite: null, burnBy: null, group, model, name: profile.name, profile, arsenal: createArsenal(profile),
     dist: 0, v: 0, lane: 0, laneTarget: 0, preferredLane: 0, laneHold: 0, x: 0, z: 0,
-    vmax: MAX_SPEED, grip: 25 * skill, acc: ACCEL, brake: 22,
+    vmax: MAX_SPEED, grip: 25 * skill, brake: 22, gear: 1, shiftCut: 0,
     hp: maxHp, maxHp, nitroCapacity: upgradeFactor('nitro', profile.upgrades.nitro), destroyed: 0, protectedFor: 0, grudge: 0, grudgeTarget: null,
     flip: null, rig: createRig(), overturned: false, spin: 0, nose: 0, knock: 0, laneRate: 0, exploded: false, dead: 0, flash: 0, effects: createEffects(), dodgeTime: 0,
     nitro: 0, nitroToFill: 1, nitroActive: false, nitroBurst: 0, nitroWait: between(NITRO_FIRST_WAIT), driftAngle: 0, blueNitro: 0,
@@ -434,7 +435,8 @@ export function updateOpponent(op, dt, field, racing, activeTraps, time = 0) {
     if (track.boosts.length) steerToJumpBoost(op);
     if (track.splits.length || track.bridges.some(bridge => bridge.half < TRACK_WIDTH / 2)) steerForNarrows(op);
     op.dodgeTime -= dt;
-    const accel = op.acc + (op.nitroActive ? NITRO_ACCEL * (op.blueNitro > 0 ? BLUE_NITRO.accel : 1) : 0);
+    shiftGear(op, op.v, !op.airborne && op.v < target, dt);
+    const accel = engineAccel(op, op.v, topSpeed) + (op.nitroActive ? NITRO_ACCEL * (op.blueNitro > 0 ? BLUE_NITRO.accel : 1) : 0);
     if (!op.airborne) op.v = op.v < target ? Math.min(target, op.v + accel * dt) : Math.max(target, op.v - 30 * dt);   // no ar o pé no acelerador não muda nada
     const laneStep = (op.dodgeTime > 0 ? DODGE_LANE_SPEED : LANE_SPEED) * dt;
     if (op.effects.net > 0) driftInNet(op, dt);

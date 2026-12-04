@@ -17,7 +17,7 @@ const LEAD_FOR_DOUBLE = 60, MAX_PRESSURE = 2;        // metros de vantagem do l�
 const RESPAWN_CLEAR = 150;                           // o que fica esperando (árvore, obras) só volta sem ninguém a essa distância
 const FALL_TIME = 0.55, TOPPLE_TIME = 0.9, TOPPLE_SOLID_AT = 0.65, TOPPLE_LEAN = 0.12, WOBBLE = 0.06, WOBBLE_RATE = 18;
 const SHAKE = 0.25, SHAKE_RATE = 30, DUST_COLORS = { rock: [0x8a867e, 0x6a665e], stalactite: [0xd8f4ff, 0x9ad8f0], barrels: [0xe8c020, 0x5a5a5a], crates: [0x9a7038, 0x5a5a5a], pillar: [0xe0b078, 0xc88a50], meteor: [0x8a8480, 0x5a5450], coconut: [0xd8c090, 0xa89a70], cactus: [0xd8c090, 0x9a8a60], cannonball: [0x5a5a5e, 0x8a8a8e] };
-const LEAF_COLORS = [0x2f7a2a, 0x3a8c30, 0x5a3a20];
+const LEAF_COLORS = [0x2f7a2a, 0x3a8c30, 0x5a3a20], TOPPLE_DUST = { deadTree: [0x4a3c54, 0x2e2436], candyCane: [0xffffff, 0xffc0d8] };
 const CANNON_SMOKE = [0xd8d4cc, 0xa8a49c, 0xffb040], SPLINTERS = [0x7a5430, 0x5a3a20, 0x2a2a2e];
 
 // Mira no chão onde a bala de canhão vai cair: anel vermelho com uma cruz, que pisca até o tiro chegar.
@@ -40,6 +40,9 @@ const OBSTACLE_SOUND = {
   animal: 'obstacleFlesh', deer: 'obstacleFlesh', boar: 'obstacleFlesh', camel: 'obstacleFlesh', crab: 'obstacleFlesh', kaiju: 'obstacleFlesh',
   stalactite: 'obstacleIce', snowball: 'obstacleIce', crystal: 'obstacleCrystal',
   rock: 'obstacleRock', pillar: 'obstacleRock', meteor: 'obstacleRock', cannonball: 'obstacleRock',
+  raptor: 'obstacleFlesh', triceratops: 'obstacleFlesh', gumdrops: 'obstacleFlesh', donut: 'obstacleFlesh',
+  pumpkin: 'obstacleWood', deadTree: 'obstacleWood', gingerbread: 'obstacleWood',
+  lavaBomb: 'obstacleRock', tombstones: 'obstacleRock', dinoEggs: 'obstacleIce', ghost: 'obstacleCrystal', candyCane: 'obstacleCrystal',
   barrels: 'obstacleMetal', antenna: 'obstacleMetal', rover: 'obstacleMetal',
 };
 const CAR_HALF_WIDTH = 0.95, CAR_HALF_LENGTH = 1.8, HIT_SLOWDOWN = 0.55, LEADER_HIT_SLOWDOWN = 0.2, LEADER_SPIN = 2.5;   // fração da velocidade que sobra
@@ -373,7 +376,7 @@ export function createObstacles({ scene, race, car, isAuthority, onSound, onPlay
       if (ob.phase === 'warning') {
         // O galho estala: a árvore balança e solta folhas antes de vir abaixo.
         ob.body.rotation.z = ob.side * (TOPPLE_LEAN + Math.sin(ob.t * WOBBLE_RATE) * WOBBLE);
-        if (ob.t - dt < 0.05) { ob.group.getWorldPosition(position); position.y += 7; debris.push(createDebris(scene, position, LEAF_COLORS, 8, { dust: true })); }
+        if (ob.t - dt < 0.05) { ob.group.getWorldPosition(position); position.y += 7; debris.push(createDebris(scene, position, TOPPLE_DUST[ob.type.id] ?? LEAF_COLORS, 8, { dust: true })); }
         if (ob.t >= kind.warning) { ob.phase = 'falling'; ob.t = 0; }
       } else if (ob.phase === 'falling') {
         const k = Math.min(1, ob.t / TOPPLE_TIME), angle = TOPPLE_LEAN + (Math.PI / 2 - TOPPLE_LEAN) * k * k;

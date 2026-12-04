@@ -136,7 +136,7 @@ export function createAudioSystem(settings) {
   function updateEngine(gear, throttle, nitroOpen) {
     if (!engine || engine.includes(null)) return;
     const mix = engineMix(effectiveRpm(gear.rpm, gear.kmh));
-    const volume = throttle ? VOLUME.engineThrottle : VOLUME.engineCoasting;
+    const volume = throttle && !gear.shifting ? VOLUME.engineThrottle : VOLUME.engineCoasting;   // na troca o motor alivia
     const now = context.currentTime;
     engine.forEach((layer, i) => {
       layer.gain.gain.setTargetAtTime(mix[i].gain * volume, now, SMOOTHING);

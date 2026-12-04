@@ -1,7 +1,7 @@
 import { MAX_RACERS, VIEW } from '../config.js';
 import { ctxText, textWidth } from '../art/font.js';
 import { PATCH_NOTES } from './patchNotes.js';
-import { BIOMES } from '../world/biomes/index.js';
+import { biomeLabel } from '../world/biomes/index.js';
 import { ACTIONS, codeLabel, defaultBindings, saveSettings, SETTINGS_RANGE } from '../game/settings.js';
 import { QUALITY, QUALITY_LEVELS } from '../game/quality.js';
 import { WEAPON_TYPES } from '../game/weaponTypes.js';
@@ -28,11 +28,21 @@ const slotBox = (index, slot) => ({
 const SLIDER = { x: 170, width: 300, height: 12, firstY: 88, gap: 38 };
 const RANKING_PANEL = { x: 30, y: 28, width: 580, height: 268 };
 const RANKING_TABS = [
-  { view: 'ranking', label: 'RANKING', x: 230, y: 34, width: 116, height: 22 },
-  { view: 'history', label: 'HISTORICO', x: 350, y: 34, width: 116, height: 22 },
-  { view: 'stats', label: 'ESTATISTICAS', x: 470, y: 34, width: 116, height: 22 },
+  { view: 'ranking', label: 'RANKING', x: 226, y: 34, width: 80, height: 22 },
+  { view: 'history', label: 'HISTORICO', x: 310, y: 34, width: 90, height: 22 },
+  { view: 'stats', label: 'ESTATISTICAS', x: 404, y: 34, width: 104, height: 22 },
+  { view: 'champions', label: 'CAMPEOES', x: 512, y: 34, width: 90, height: 22 },
 ];
-const RANKING_TITLES = { ranking: 'RANKING', history: 'HISTORICO', stats: 'ESTATISTICAS' };
+const RANKING_TITLES = { ranking: 'RANKING', history: 'HISTORICO', stats: 'ESTATISTICAS', champions: 'CAMPEOES' };
+// Campeões: um cartão por season, a mais nova primeiro; com mais do que cabe, as setas passam as páginas.
+const CHAMPION_CARD = { x: 42, y: 66, width: 180, height: 194, gap: 8 };
+const CHAMPION_CARDS = 3;
+export const CHAMPION_PORTRAIT = { width: 172, height: 104 };
+const CHAMPION_PREV = { x: 46, y: 276, width: 18, height: 16 };
+const CHAMPION_NEXT = { x: 576, y: 276, width: 18, height: 16 };
+// Pódio de uma season: o 1º no meio, com o carro em cima do degrau, o 2º à esquerda e o 3º à direita.
+const PODIUM_BASE = 288, PODIUM_STEP_WIDTH = 176;
+const PODIUM_STEPS = [{ x: 320, height: 76 }, { x: 136, height: 62 }, { x: 504, height: 50 }];
 const RANKING_BACK = { x: 245, y: 302, width: 150, height: 26 };
 const RANKING_ROWS = 13;
 const HELP_BUTTON = { x: 588, y: 274, width: 16, height: 16 };       // "?" no canto inferior direito do bloco: abre/fecha a explicação da pontuação
@@ -42,6 +52,8 @@ const HELP_TEXT = [
   { text: 'COMO FUNCIONA A PONTUACAO', kind: 'title' },
   { text: 'CADA CORRIDA RENDE UMA NOTA DE 0 A 1 CONFORME A SUA POSICAO: QUEM CHEGA EM 1 TIRA 1, QUEM CHEGA EM ULTIMO TIRA 0 E OS OUTROS FICAM NO MEIO, PROPORCIONAL AO NUMERO DE CORREDORES.' },
   { text: 'DESEMP. E A MEDIA DAS NOTAS DE TODAS AS SUAS CORRIDAS, NUMA ESCALA DE 0 A 100. 50 E O DESEMPENHO MEDIO.' },
+  { text: 'O RANKING VALE POR SEASON, QUE DURA 10 DIAS COM CORRIDA RANKEADA. QUEM TERMINA EM 1 VIRA O CAMPEAO DELA E O RANKING RECOMECA DO ZERO.' },
+  { text: 'AS SETAS DO FILTRO MOSTRAM AS SEASONS ANTERIORES, O GERAL (TODAS SOMADAS) E AS SEMANAS. AS ESTATISTICAS SEGUEM A SEASON OU O GERAL ESCOLHIDO.' },
   { text: 'SO GANHA POSICAO NO RANKING QUEM TEM 5 CORRIDAS OU MAIS. ANTES DISSO O JOGADOR APARECE EM CINZA COM O CONTADOR (EX: 3/5), SEM CLASSIFICACAO.' },
   { text: 'A ORDEM PADRAO E PELO DESEMP. EM EMPATE, GANHA QUEM TEM MAIS VITORIAS E DEPOIS MAIS CORRIDAS.' },
   { text: 'CLIQUE NO TITULO DE UMA COLUNA PARA ORDENAR POR ELA (EM POS MEDIA, A MENOR VEM PRIMEIRO). EMPATES SEGUEM O DESEMP.' },
@@ -70,7 +82,6 @@ const POSITION_COLUMNS = { place: 120, count: 200, share: 270, bar: 330, barWidt
 const BEST_COLOR = '#6fe070';   // estatística em que o jogador é o melhor de todos
 const WORST_COLOR = '#ff5a4a';  // e em que é o pior
 const STATS_TOP = 98, STATS_LINE = 13, STATS_LEFT = 46, STATS_LEFT_VALUE = 196, STATS_RIGHT = 318, STATS_RIGHT_VALUE = 410;
-const biomeLabel = id => BIOMES.find(biome => biome.id === id)?.name ?? String(id || '-').toUpperCase();
 const HISTORY_COLUMNS = [{ label: 'DATA', x: 14 }, { label: 'BIOMA', x: 82 }, { label: 'VENCEDOR', x: 150 }, { label: 'TEMPO', x: 246 }, { label: 'HUMANOS', x: 290 }];
 const MATCH_BUTTON = { x: 46, y: 268, width: 150, height: 24 };
 // Histórico: seletor de jogador (setas e nome; sem filtro mostra TODOS) na faixa entre as abas e a tabela.
@@ -117,16 +128,18 @@ function weekLabel(monday) {
 const meters = distance => (distance ? `${distance} M` : '-');
 const formatTime = seconds => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`;
 
-export function createMainMenu({ stage, settings, net, getName = () => '', onSingleplayer, onMultiplayer, onGarage, onSettingChange, onEffectsPreview, onQuit }) {
-  let page = 'main', helpOpen = false, notesScroll = 0, pointer = { x: -1, y: -1 }, dragging = null, rebinding = null, swallowClick = false, queued = null, view = 'ranking', selectedRace = null, viewingMatch = null, historyFilter = null, historyScroll = 0, rankingWeek = null, rankingSort = 'rating', statsPlayer = null, statsPage = 'general';
+export function createMainMenu({ stage, settings, net, getName = () => '', carPortrait, onRankingOpen = () => {}, onSingleplayer, onMultiplayer, onGarage, onSettingChange, onEffectsPreview, onQuit }) {
+  let page = 'main', helpOpen = false, notesScroll = 0, pointer = { x: -1, y: -1 }, dragging = null, rebinding = null, swallowClick = false, queued = null, view = 'ranking', selectedRace = null, viewingMatch = null, historyFilter = null, historyScroll = 0, rankingWeek = null, rankingSeason = null, rankingSort = 'rating', statsPlayer = null, statsPage = 'general', championPage = 0, podiumSeason = null;
 
   const screen = { isOpen: true, isRebinding: () => rebinding !== null };
 
   function setPage(next) {
     if (next === 'ranking') {
       view = 'ranking';
-      selectedRace = viewingMatch = historyFilter = rankingWeek = null;
-      historyScroll = 0;
+      selectedRace = viewingMatch = historyFilter = rankingWeek = rankingSeason = null;
+      historyScroll = championPage = 0;
+      podiumSeason = null;
+      onRankingOpen();                                // antes do pedido: o carro enviado já vem na resposta
       net.requestRanking();
       net.requestHistory();
     }
@@ -234,7 +247,7 @@ export function createMainMenu({ stage, settings, net, getName = () => '', onSin
     else if (page === 'notes' && inside(NOTES_BACK, x, y)) setPage('main');
     else if (page === 'ranking' && RANKING_TABS.some(tab => inside(tab, x, y))) {
       view = RANKING_TABS.find(tab => inside(tab, x, y)).view;
-      selectedRace = viewingMatch = null;
+      selectedRace = viewingMatch = podiumSeason = null;
       helpOpen = false;
       if (view === 'stats') showStats(net.stats?.name ?? statsPlayer ?? getName());
     } else if (page === 'ranking' && view === 'ranking' && inside(HELP_BUTTON, x, y)) {
@@ -242,8 +255,10 @@ export function createMainMenu({ stage, settings, net, getName = () => '', onSin
     } else if (inside(page === 'ranking' ? RANKING_BACK : BACK, x, y)) {
       if (page === 'ranking' && viewingMatch) viewingMatch = null;        // voltar fecha, um nível por vez: partida, corrida, lista
       else if (page === 'ranking' && selectedRace) selectedRace = null;
+      else if (page === 'ranking' && podiumSeason) podiumSeason = null;
       else setPage('main');
     } else if (page === 'ranking' && view === 'history') clickHistory(x, y);
+    else if (page === 'ranking' && view === 'champions') clickChampions(x, y);
     else if (page === 'ranking' && view === 'stats') clickStats(x, y);
     else if (page === 'ranking' && view === 'ranking' && !helpOpen) {
       if (clickRankingFilter(x, y)) return;
@@ -268,23 +283,54 @@ export function createMainMenu({ stage, settings, net, getName = () => '', onSin
     return net.ranking && [...net.ranking].sort((a, b) => (a.ranked === false) - (b.ranked === false) || (value(b) > value(a)) - (value(b) < value(a)));
   }
 
-  function setRankingWeek(week) {
+  // O filtro é uma semana ou um recorte de seasons: nulo (a atual), o número de uma anterior ou 'all' (geral).
+  function setRankingFilter({ week = null, season = null } = {}) {
     rankingWeek = week;
-    net.requestRanking(week ?? '');
+    rankingSeason = season;
+    net.requestRanking(week ?? '', season);
   }
 
-  // As setas percorrem GERAL e as semanas com corrida (< volta no tempo), dando a volta; clicar no nome volta para GERAL.
+  // Da season atual, < volta pelas anteriores, depois o GERAL e as semanas (a mais nova primeiro), dando a volta.
+  function rankingFilters() {
+    const current = net.season?.number ?? 1;
+    const past = Array.from({ length: current - 1 }, (_, i) => ({ season: i + 1 }));
+    return [...net.rankingWeeks.map(week => ({ week })), { season: 'all' }, ...past, {}];
+  }
+
+  // Clicar no nome volta para a season atual.
   function clickRankingFilter(x, y) {
-    if (rankingWeek && inside(FILTER_NAME, x, y)) { setRankingWeek(null); return true; }
+    if ((rankingWeek || rankingSeason) && inside(FILTER_NAME, x, y)) { setRankingFilter(); return true; }
     const step = inside(FILTER_PREV, x, y) ? -1 : inside(FILTER_NEXT, x, y) ? 1 : 0;
-    const options = [null, ...net.rankingWeeks];
-    if (step && options.length > 1) setRankingWeek(options[(Math.max(0, options.indexOf(rankingWeek)) + step + options.length) % options.length]);
-    return step !== 0;
+    if (!step) return false;
+    const options = rankingFilters();
+    const index = options.findIndex(option => (option.week ?? null) === rankingWeek && (option.season ?? null) === rankingSeason);
+    setRankingFilter(options[(Math.max(0, index) + step + options.length) % options.length]);
+    return true;
+  }
+
+  const seasonLabel = season => (season === 'all' ? 'GERAL' : `SEASON ${season ?? net.season?.number ?? 1}`);
+
+  const championPages = () => Math.max(1, Math.ceil((net.champions?.length ?? 0) / CHAMPION_CARDS));
+
+  // Os cartões da página atual, a season mais nova primeiro.
+  function championCards() {
+    const champions = [...(net.champions ?? [])].reverse().slice(championPage * CHAMPION_CARDS, (championPage + 1) * CHAMPION_CARDS);
+    const { y, width, height, gap } = CHAMPION_CARD;
+    const left = Math.round(VIEW.width / 2 - (champions.length * (width + gap) - gap) / 2);
+    return champions.map((champion, i) => ({ champion, x: left + i * (width + gap), y, width, height }));
+  }
+
+  function clickChampions(x, y) {
+    if (podiumSeason) return;
+    const card = championCards().find(box => inside(box, x, y));
+    if (card?.champion.podium) { podiumSeason = card.champion.season; return; }
+    const step = inside(CHAMPION_PREV, x, y) ? -1 : inside(CHAMPION_NEXT, x, y) ? 1 : 0;
+    championPage = (championPage + step + championPages()) % championPages();
   }
 
   function showStats(name) {
     statsPlayer = name;
-    net.requestStats(name ?? '');
+    net.requestStats(name ?? '', rankingSeason);
   }
 
   // Setas trocam o jogador, dando a volta na lista; clicar no nome volta para você.
@@ -554,8 +600,12 @@ export function createMainMenu({ stage, settings, net, getName = () => '', onSin
   const drawFilterHint = (ctx, hint) => ctxText(ctx, hint, FILTER_NEXT.x + FILTER_NEXT.width + 10, FILTER_NAME.y + 3, COLOR.muted);
 
   function drawRankingFilter(ctx) {
-    const hovered = drawFilter(ctx, rankingWeek ? weekLabel(rankingWeek) : 'GERAL', Boolean(rankingWeek));
-    drawFilterHint(ctx, hovered ? 'CLIQUE PARA VER O GERAL' : rankingWeek ? 'SEMANA DE SEGUNDA A DOMINGO' : 'SETAS FILTRAM POR SEMANA   TITULOS ORDENAM');
+    const filtered = Boolean(rankingWeek || rankingSeason);
+    const hovered = drawFilter(ctx, rankingWeek ? weekLabel(rankingWeek) : seasonLabel(rankingSeason), filtered);
+    const progress = net.season ? `${net.season.day}/${net.season.days} DIAS` : '';
+    const hint = hovered ? 'CLIQUE PARA VER A SEASON ATUAL' : rankingWeek ? 'SEMANA DE SEGUNDA A DOMINGO'
+      : rankingSeason === 'all' ? 'TODAS AS SEASONS SOMADAS' : rankingSeason ? 'SEASON ENCERRADA' : progress;
+    drawFilterHint(ctx, hint);
   }
 
   function drawHistoryFilter(ctx) {
@@ -569,7 +619,7 @@ export function createMainMenu({ stage, settings, net, getName = () => '', onSin
   function drawStats(ctx) {
     panelBox(ctx, RANKING_PANEL);
     const stats = net.stats, players = net.statsPlayers;
-    const message = net.status === 'offline' ? 'SERVIDOR NAO ENCONTRADO' : !players ? 'CARREGANDO...' : !players.length ? 'NENHUMA CORRIDA RANKEADA AINDA' : '';
+    const message = net.status === 'offline' ? 'SERVIDOR NAO ENCONTRADO' : !players ? 'CARREGANDO...' : !players.length ? `SEM CORRIDAS RANKEADAS: ${seasonLabel(rankingSeason)}. MUDE O FILTRO NA ABA RANKING` : '';
     if (message) { ctxText(ctx, message, Math.round(VIEW.width / 2 - textWidth(message) / 2), RANKING_PANEL.y + 104, COLOR.text); return; }
 
     const name = stats?.name ?? statsPlayer ?? '';
@@ -636,7 +686,7 @@ export function createMainMenu({ stage, settings, net, getName = () => '', onSin
       ctxText(ctx, `${rival.ahead} X ${rival.races - rival.ahead}`, STATS_RIGHT_VALUE + 56, y, ahead ? BEST_COLOR : behind ? WORST_COLOR : COLOR.text);
     });
 
-    const footer = `SO PARTIDAS RANKEADAS${stats.last ? `   ULTIMA CORRIDA ${formatDate(stats.last)}` : ''}`;
+    const footer = `${seasonLabel(rankingSeason)}   SO PARTIDAS RANKEADAS${stats.last ? `   ULTIMA CORRIDA ${formatDate(stats.last)}` : ''}`;
     ctxText(ctx, footer, STATS_LEFT, RANKING_PANEL.y + RANKING_PANEL.height - 14, COLOR.muted);
   }
 
@@ -660,7 +710,7 @@ export function createMainMenu({ stage, settings, net, getName = () => '', onSin
       ctx.fillStyle = MEDALS[i] ?? COLOR.rust;
       ctx.fillRect(bar, y, Math.round(barWidth * times / most), 7);
     });
-    const footer = `${total} ${total === 1 ? 'CORRIDA' : 'CORRIDAS'}   SO PARTIDAS RANKEADAS`;
+    const footer = `${total} ${total === 1 ? 'CORRIDA' : 'CORRIDAS'}   ${seasonLabel(rankingSeason)}   SO PARTIDAS RANKEADAS`;
     ctxText(ctx, footer, STATS_LEFT, RANKING_PANEL.y + RANKING_PANEL.height - 14, COLOR.muted);
   }
 
@@ -726,19 +776,78 @@ export function createMainMenu({ stage, settings, net, getName = () => '', onSin
     ctxText(ctx, 'MAIOR SEQ. NA CORRIDA', STATS_RIGHT, streakY, COLOR.muted);
     ctxText(ctx, String(combat.killStreak ?? 0), STATS_RIGHT_VALUE + 100, streakY, rankColor('killStreak') ?? COLOR.text);
 
-    const footer = `${races} ${races === 1 ? 'CORRIDA' : 'CORRIDAS'} COM DADOS DE COMBATE   SO PARTIDAS RANKEADAS`;
+    const footer = `${races} ${races === 1 ? 'CORRIDA' : 'CORRIDAS'} COM DADOS DE COMBATE   ${seasonLabel(rankingSeason)}   SO PARTIDAS RANKEADAS`;
     ctxText(ctx, footer, STATS_LEFT, RANKING_PANEL.y + RANKING_PANEL.height - 14, COLOR.muted);
   }
 
+  const shortDay = day => (day ? `${day.slice(8, 10)}/${day.slice(5, 7)}` : '-');
+  const centered = (ctx, text, middle, y, color, scale = 1) => ctxText(ctx, text, Math.round(middle - textWidth(text, scale) / 2), y, color, scale);
+
+  function drawCarPortrait(ctx, car, middle, y) {
+    const portrait = car && carPortrait(car);
+    if (portrait) ctx.drawImage(portrait, Math.round(middle - CHAMPION_PORTRAIT.width / 2), y);
+    else centered(ctx, 'CARRO SEM REGISTRO', middle, y + 48, COLOR.muted);
+  }
+
+  // O campeão de cada season, com o último carro que ele usou nela. Clicar no cartão abre o pódio.
+  function drawChampions(ctx) {
+    panelBox(ctx, RANKING_PANEL);
+    const champions = net.champions, middle = VIEW.width / 2;
+    const message = net.status === 'offline' ? 'SERVIDOR NAO ENCONTRADO' : !champions ? 'CARREGANDO...' : champions.length ? '' : 'NENHUMA SEASON ENCERRADA AINDA';
+    if (message) centered(ctx, message, middle, RANKING_PANEL.y + 104, COLOR.text);
+    if (net.status === 'offline' || !champions) return;
+    const selected = champions.find(champion => champion.season === podiumSeason);
+    if (selected) return drawSeasonPodium(ctx, selected);
+    championPage = Math.min(championPage, championPages() - 1);
+    for (const card of championCards()) {
+      const { champion, x, y, width, height } = card, center = x + width / 2;
+      const hovered = Boolean(champion.podium) && inside(card, pointer.x, pointer.y);
+      if (champion.podium) markClickable(card);
+      chamferRect(ctx, card, 3, hovered ? COLOR.selected : COLOR.edge);
+      chamferRect(ctx, { x: x + 1, y: y + 1, width: width - 2, height: height - 2 }, 2, COLOR.tileDark);
+      centered(ctx, `SEASON ${champion.season}`, center, y + 8, hovered ? COLOR.selected : COLOR.muted);
+      centered(ctx, champion.name, center, y + 22, MEDALS[0], 2);
+      drawCarPortrait(ctx, champion.car, center, y + 40);
+      centered(ctx, `DESEMPENHO ${champion.rating.toFixed(1)}`, center, y + 152, COLOR.text);
+      centered(ctx, `${champion.wins} VITORIAS EM ${champion.races} CORRIDAS`, center, y + 165, COLOR.text);
+      centered(ctx, `${shortDay(champion.start)} A ${shortDay(champion.end)}`, center, y + 178, COLOR.muted);
+    }
+    const season = net.season;
+    if (champions.length) centered(ctx, 'CLIQUE NUMA SEASON PARA VER O PODIO', middle, CHAMPION_CARD.y + CHAMPION_CARD.height + 7, COLOR.muted);
+    if (season) centered(ctx, `SEASON ${season.number} EM ANDAMENTO   ${season.day} DE ${season.days} DIAS JOGADOS`, middle, CHAMPION_PREV.y + 5, COLOR.selected);
+    if (championPages() > 1) {
+      drawButton(ctx, CHAMPION_PREV, '<', inside(CHAMPION_PREV, pointer.x, pointer.y), { style: 'arrow' });
+      drawButton(ctx, CHAMPION_NEXT, '>', inside(CHAMPION_NEXT, pointer.x, pointer.y), { style: 'arrow' });
+    }
+  }
+
+  // Os três primeiros de uma season encerrada; só o campeão aparece com o carro.
+  function drawSeasonPodium(ctx, champion) {
+    centered(ctx, `SEASON ${champion.season}   ${shortDay(champion.start)} A ${shortDay(champion.end)}`, VIEW.width / 2, RANKING_PANEL.y + 40, COLOR.selected);
+    champion.podium.forEach((entry, place) => {
+      const { x, height } = PODIUM_STEPS[place], top = PODIUM_BASE - height, medal = MEDALS[place];
+      ctx.fillStyle = COLOR.tileDark;
+      ctx.fillRect(x - PODIUM_STEP_WIDTH / 2, top, PODIUM_STEP_WIDTH, height);
+      ctx.fillStyle = medal;
+      ctx.fillRect(x - PODIUM_STEP_WIDTH / 2, top, PODIUM_STEP_WIDTH, 3);
+      centered(ctx, String(place + 1), x, top + 7, medal, 3);
+      centered(ctx, `DESEMPENHO ${entry.rating.toFixed(1)}`, x, top + 31, COLOR.text);
+      centered(ctx, `${entry.wins} VITORIAS EM ${entry.races} CORRIDAS`, x, top + 41, COLOR.muted);
+      centered(ctx, entry.name, x, top - (place ? 20 : 104), medal, 2);
+      if (!place) drawCarPortrait(ctx, champion.car, x, top - 90);
+    });
+  }
+
   function drawRanking(ctx) {
-    if (view === 'history') drawHistory(ctx);
+    if (view === 'champions') drawChampions(ctx);
+    else if (view === 'history') drawHistory(ctx);
     else if (view === 'stats') drawStats(ctx);
     else {
       panelBox(ctx, RANKING_PANEL);
-      drawPlayerTable(ctx, RANKING_COLUMNS, sortedRanking(), row => [row.rating.toFixed(1), row.races, row.wins, `${row.podiumRate}%`, row.average.toFixed(1), row.kills ?? '-', row.matches], 'NENHUMA CORRIDA RANKEADA AINDA');
+      drawPlayerTable(ctx, RANKING_COLUMNS, sortedRanking(), row => [row.rating.toFixed(1), row.races, row.wins, `${row.podiumRate}%`, row.average.toFixed(1), row.kills ?? '-', row.matches], rankingWeek || rankingSeason === 'all' ? 'NENHUMA CORRIDA RANKEADA AINDA' : `NENHUMA CORRIDA RANKEADA NA ${seasonLabel(rankingSeason)}`);
       drawRankingFilter(ctx);
     }
-    drawHeading(ctx, view === 'history' ? (viewingMatch ? 'PARTIDA' : selectedRace ? 'CORRIDA' : 'HISTORICO') : RANKING_TITLES[view], RANKING_PANEL.x + 22, RANKING_PANEL.y + 12, { align: 'left' });
+    drawHeading(ctx, view === 'history' ? (viewingMatch ? 'PARTIDA' : selectedRace ? 'CORRIDA' : 'HISTORICO') : view === 'champions' && podiumSeason ? 'PODIO' : RANKING_TITLES[view], RANKING_PANEL.x + 22, RANKING_PANEL.y + 12, { align: 'left' });
     for (const tab of RANKING_TABS) drawButton(ctx, tab, tab.label, inside(tab, pointer.x, pointer.y), { style: 'tab', active: tab.view === view });
     drawButton(ctx, RANKING_BACK, '< VOLTAR', inside(RANKING_BACK, pointer.x, pointer.y));
     if (view === 'ranking') drawHelp(ctx);

@@ -50,7 +50,8 @@ import { createHands } from './ui/hands.js';
 import { createScope } from './ui/scope.js';
 import { createPauseMenu } from './ui/pauseMenu.js';
 import { createHud } from './ui/hud.js';
-import { createMainMenu } from './ui/mainMenu.js';
+import { CHAMPION_PORTRAIT, createMainMenu } from './ui/mainMenu.js';
+import { createCarPortraits } from './ui/carPortrait.js';
 import { createMultiplayerScreen } from './ui/multiplayerScreen.js';
 import { createChatBox } from './ui/chatBox.js';
 import { createPodiumScreen } from './ui/podiumScreen.js';
@@ -398,6 +399,8 @@ const mainMenu = createMainMenu({
   settings,
   net,
   getName: () => playerName,
+  carPortrait: createCarPortraits(renderer, CHAMPION_PORTRAIT.width, CHAMPION_PORTRAIT.height),
+  onRankingOpen: () => introduce(),
   onSingleplayer: () => matchSetup.open(),
   onMultiplayer: () => multiplayer.open(),
   onGarage: () => garage.openFromMenu(),
@@ -700,7 +703,14 @@ online = createOnlineMatch({ onRopeTripped: announceRopeTrip,
   getBiome: () => biome,
   beginRace,
 });
-net.connect(() => net.setName(playerName));            // o chat é global: conecta já na abertura do jogo
+// Conecta (se preciso) e se apresenta ao servidor: o nome e o carro atual.
+function introduce() {
+  net.connect(() => {
+    net.setName(playerName);
+    net.sendCar(garage.carSpec());
+  });
+}
+introduce();                                         // o chat é global: conecta já na abertura do jogo
 net.onChat = message => { if (message.name !== playerName && message.name !== race.field[0]?.name) audio.playMessage(); };   // mensagem dos outros
 net.onStarted = room => {
   multiplayer.close();

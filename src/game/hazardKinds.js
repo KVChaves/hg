@@ -43,5 +43,20 @@ export const HAZARD_KINDS = {
   // de `apex` m até a mira em `time` s; enquanto avisa, a mira pisca no chão (obstacles.js).
   cannonFire: { obstacle: 'cannonball', motion: 'drop', height: 24, lanes: [-5, 5], warning: 1.6, range: 75, arc: { from: 14.5, muzzle: 2.2, apex: 7, time: 0.8 } },
   barrelRoll: { obstacle: 'rollingBarrel', motion: 'cross', speed: 8, warning: 0.8, range: 68, opening: true },
+  // Vale dos Dinossauros
+  raptorCrossing: { obstacle: 'raptor', motion: 'cross', speed: 11, warning: 0.7, range: 66, opening: true },
+  triceratopsCrossing: { obstacle: 'triceratops', motion: 'cross', speed: 3.6, warning: 1.3, range: 85, opening: true },
+  lavaBombs: { obstacle: 'lavaBomb', motion: 'drop', height: 24, lanes: [0.5, 5], warning: 1.4, range: 68 },
+  eggNest: { obstacle: 'dinoEggs', motion: 'static', lanes: [4, 6], idle: true },
+  // Vila Assombrada
+  ghostCrossing: { obstacle: 'ghost', motion: 'cross', speed: 6, warning: 1, range: 74, opening: true },
+  pumpkinRoll: { obstacle: 'pumpkin', motion: 'cross', speed: 9, warning: 0.8, range: 68, opening: true },
+  graveyardPatch: { obstacle: 'tombstones', motion: 'static', lanes: [4, 6], idle: true },
+  deadTreeFall: { obstacle: 'deadTree', motion: 'topple', warning: 1.1, range: 58, idle: true },
+  // Mundo dos Doces
+  donutRoll: { obstacle: 'donut', motion: 'cross', speed: 10, warning: 0.8, range: 70, opening: true },
+  gingerbreadCrossing: { obstacle: 'gingerbread', motion: 'cross', speed: 5, warning: 0.9, range: 72, opening: true },
+  candyCaneFall: { obstacle: 'candyCane', motion: 'topple', warning: 1.1, range: 58, idle: true },
+  gumdropPatch: { obstacle: 'gumdrops', motion: 'static', lanes: [4, 6], idle: true },
   kaijuCrossing: { obstacle: 'kaiju', motion: 'cross', speed: 3.2, warning: 1.5, range: 95, opening: true },
 };

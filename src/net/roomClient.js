@@ -39,10 +39,10 @@ export function createRoomClient() {
   const waiting = [];                                // pedidos à espera da conexão (rodam no `welcome`)
 
   const client = {
-    status: 'offline', id: null, rooms: [], room: null, notice: '', ranking: null, rankingWeeks: [], history: null, historyPlayers: [], matchRaces: null, stats: null, statsPlayers: null, token: null, chat: [],
+    status: 'offline', id: null, rooms: [], room: null, notice: '', ranking: null, rankingWeeks: [], season: null, champions: null, history: null, historyPlayers: [], matchRaces: null, stats: null, statsPlayers: null, token: null, chat: [],
     online: null,                                    // jogadores conectados ao servidor (contando este); nulo sem conexão
     onStarted: () => {}, onEnded: () => {}, onGame: () => {}, onRoomChange: () => {}, onLeft: () => {},
-    connect, setName, create, join, leave, kick, configure, start, endRace, endMatch, requestRanking, requestHistory, requestMatch, requestStats, sendCombat, sendChat, relay,
+    connect, setName, create, join, leave, kick, configure, start, endRace, endMatch, requestRanking, requestHistory, requestMatch, requestStats, sendCombat, sendCar, sendChat, relay,
     get isAdmin() { return client.room?.hostId === client.id; },
   };
 
@@ -59,7 +59,12 @@ export function createRoomClient() {
     },
     rooms(message) { client.rooms = message.rooms; },
     online(message) { client.online = message.count; },
-    ranking(message) { client.ranking = message.players; client.rankingWeeks = message.weeks ?? []; },
+    ranking(message) {
+      client.ranking = message.players;
+      client.rankingWeeks = message.weeks ?? [];
+      client.season = message.season ?? null;
+      client.champions = message.champions ?? [];
+    },
     history(message) {
       if (message.match) client.matchRaces = message.races;
       else { client.history = message.races; client.historyPlayers = message.players ?? []; }
@@ -165,10 +170,12 @@ export function createRoomClient() {
   function endRace(biome, results) { send({ t: 'race', biome, results }); }
   // `results` traz o que cada jogador humano fez na partida, para o histórico do servidor.
   function endMatch(results) { send({ t: 'end', results }); }
-  // `week` é a segunda-feira ("AAAA-MM-DD") de uma semana; vazio pede o ranking geral.
-  function requestRanking(week = '') { client.ranking = null; connect(() => send({ t: 'ranking', week })); }
+  // `week` é a segunda-feira ("AAAA-MM-DD") de uma semana. Sem ela vale `season`: um número, 'all' (geral) ou nada (a atual).
+  function requestRanking(week = '', season = null) { client.ranking = null; connect(() => send({ t: 'ranking', week, season })); }
   function sendCombat(stats) { send({ t: 'combat', stats }); }
-  function requestStats(player = '') { client.stats = null; connect(() => send({ t: 'stats', player })); }
+  // O carro atual do jogador: o servidor usa se ele for campeão de uma season que ficou sem a imagem do carro.
+  function sendCar(car) { send({ t: 'car', car }); }
+  function requestStats(player = '', season = null) { client.stats = null; connect(() => send({ t: 'stats', player, season })); }
   function requestHistory(player = '') { client.history = null; connect(() => send({ t: 'history', player })); }
   function requestMatch(match) { client.matchRaces = null; connect(() => send({ t: 'history', match })); }
   function sendChat(text) { send({ t: 'chat', text }); }

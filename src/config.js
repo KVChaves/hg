@@ -6,9 +6,12 @@ export const SKY_COLOR = 0x2a120c;
 // Mesma velocidade máxima e aceleração para TODOS os carros. Só o nitro passa desse limite.
 export const MAX_SPEED = 120 / 3.6;         // m/s
 export const NITRO_MAX_SPEED = 160 / 3.6;   // m/s
-export const ACCEL = 18;
+// Aceleração do motor (m/s²) em cada marcha: forte na saída e mais fraca a cada troca. Subindo de marcha com o pé
+// embaixo, o motor para de empurrar por SHIFT_CUT segundos (o nitro não para).
+export const GEAR_ACCEL = [16, 13, 9, 7, 6];
+export const SHIFT_CUT = 0.15;
 export const SLIPSTREAM_KMH = 8;            // velocidade máxima extra no vácuo total
-export const NITRO_ACCEL = 16;              // m/s² somados à aceleração
+export const NITRO_ACCEL = 12;              // m/s² somados à aceleração
 // Nitro azul (ajuda para o último colocado, ver roadsideHelp.js): enche o tanque e, por `time` segundos de nitro aberto, o tanque não gasta,
 // a velocidade máxima do nitro sobe `top` vezes e a aceleração extra `accel` vezes.
 export const BLUE_NITRO = { time: 6, top: 1.2, accel: 1.6 };

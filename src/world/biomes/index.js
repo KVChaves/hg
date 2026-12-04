@@ -1,20 +1,24 @@
 import { BEACH } from './beach.js';
+import { CANDY_LAND } from './candyLand.js';
 import { DESERT } from './desert.js';
+import { DINO_VALLEY } from './dinoValley.js';
 import { FIRE_FACTORY } from './fireFactory.js';
-import { FOREST } from './forest.js';
-import { JUNGLE } from './jungle.js';
+import { HAUNTED_VILLAGE } from './hauntedVillage.js';
 import { KINGS_ROAD } from './kingsRoad.js';
 import { NEON_TOKYO } from './neonTokyo.js';
 import { PIRATE_PORT } from './piratePort.js';
 import { SPACE } from './space.js';
-import { SALT_FLATS } from './saltFlats.js';
 import { STADIUM } from './stadium.js';
 import { STORM_SWAMP } from './stormSwamp.js';
 import { WIND_CANYON } from './windCanyon.js';
 import { WINTER_MOUNTAIN } from './winterMountain.js';
 
 // Para criar um bioma novo, basta um arquivo como estes e uma entrada aqui.
-export const BIOMES = [JUNGLE, FOREST, FIRE_FACTORY, NEON_TOKYO, STADIUM, WINTER_MOUNTAIN, DESERT, BEACH, SPACE, WIND_CANYON, SALT_FLATS, STORM_SWAMP, KINGS_ROAD, PIRATE_PORT];
+export const BIOMES = [DINO_VALLEY, HAUNTED_VILLAGE, FIRE_FACTORY, NEON_TOKYO, STADIUM, WINTER_MOUNTAIN, DESERT, BEACH, SPACE, WIND_CANYON, CANDY_LAND, STORM_SWAMP, KINGS_ROAD, PIRATE_PORT];
+
+// Mapas que saíram do jogo: o histórico e as estatísticas ainda citam esses ids.
+const RETIRED_NAMES = { jungle: 'SELVA', forest: 'FLORESTA', saltFlats: 'SALAR DO RECORDE' };
+export const biomeLabel = id => BIOMES.find(biome => biome.id === id)?.name ?? RETIRED_NAMES[id] ?? String(id || '-').toUpperCase();
 
 // Opções da votação do próximo mapa (multiplayer): até `count` biomas ainda não jogados nesta rodada, sorteados.
 // Mesma regra de pickMatchBiome, mas nada é marcado como jogado: isso só acontece quando a votação termina.

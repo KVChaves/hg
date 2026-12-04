@@ -31,6 +31,18 @@ export const OBSTACLE_TYPES = {
   boar: { id: 'boar', keep: 0.55, spin: 1.0, hitText: 'NO JAVALI', halfLength: 1.2, halfWidth: 0.8, damage: 0.18, hp: 70, debris: [0x4a3a2e, 0x2a201a] },
   deer: { id: 'deer', keep: 0.6, spin: 0.8, hitText: 'NO CERVO', halfLength: 1.5, halfWidth: 0.9, damage: 0.15, hp: 60, debris: [0x9a6a3a, 0xe8dcc8, 0x3a2a1a] },
   carriage: { id: 'carriage', solid: true, keep: 0.3, spin: 1.4, hitText: 'NA CARRUAGEM', halfLength: 3.6, halfWidth: 1.4, damage: 0.25, hp: 140, debris: [0x7a4a24, 0xc8a040, 0x5a3a20, 0x8a2a2a] },
+  raptor: { id: 'raptor', keep: 0.6, spin: 0.9, hitText: 'NO RAPTOR', halfLength: 1.1, halfWidth: 1.5, damage: 0.16, hp: 60, debris: [0xc8642c, 0x4a2a1a] },
+  triceratops: { id: 'triceratops', keep: 0.2, spin: 1.8, hitText: 'NO TRICERATOPO', halfLength: 1.5, halfWidth: 2.6, damage: 0.32, hp: 190, debris: [0x5a8a7a, 0xd8b070, 0xf0e8d0] },
+  lavaBomb: { id: 'lavaBomb', keep: 0.25, spin: 1.8, hitText: 'NA BOMBA DE LAVA', halfLength: 1.4, halfWidth: 1.4, damage: 0.28, hp: 130, debris: [0x3a2a24, 0xff7a28, 0xffc050] },
+  dinoEggs: { id: 'dinoEggs', keep: 0.75, spin: 0.4, hitText: 'NOS OVOS', halfLength: 1.1, halfWidth: 1.4, damage: 0.1, hp: 35, debris: [0xf0e4c0, 0xf8c830, 0x8aa870] },
+  ghost: { id: 'ghost', keep: 0.75, spin: 1.4, hitText: 'NO FANTASMA', halfLength: 1.0, halfWidth: 1.0, damage: 0.12, hp: 40, debris: [0xd8fff0, 0x70f090] },
+  pumpkin: { id: 'pumpkin', keep: 0.6, spin: 0.8, hitText: 'NA ABOBORA', halfLength: 1.4, halfWidth: 1.4, damage: 0.16, hp: 55, radius: 1.4, debris: [0xe8701c, 0xffb040, 0x4a6a2a] },
+  tombstones: { id: 'tombstones', keep: 0.4, spin: 1.0, hitText: 'NA LAPIDE', halfLength: 0.8, halfWidth: 1.7, damage: 0.2, hp: 90, debris: [0x8a849a, 0x5a5468] },
+  deadTree: { id: 'deadTree', keep: 0.25, spin: 1.4, hitText: 'NA ARVORE SECA', halfLength: 1.0, length: 9, damage: 0.28, hp: 120, debris: [0x4a3c54, 0x2e2436] },
+  donut: { id: 'donut', keep: 0.65, spin: 0.8, hitText: 'NA ROSQUINHA', halfLength: 0.8, halfWidth: 1.6, damage: 0.15, hp: 60, radius: 1.6, debris: [0xd89850, 0xf0508c, 0xffffff] },
+  gingerbread: { id: 'gingerbread', keep: 0.7, spin: 0.6, hitText: 'NO BISCOITO', halfLength: 0.9, halfWidth: 0.8, damage: 0.12, hp: 45, debris: [0xb87440, 0xffffff, 0xe83048] },
+  candyCane: { id: 'candyCane', keep: 0.3, spin: 1.3, hitText: 'NA BENGALA DOCE', halfLength: 1.0, length: 9, damage: 0.26, hp: 120, debris: [0xe83048, 0xfff4e4] },
+  gumdrops: { id: 'gumdrops', keep: 0.75, spin: 0.5, hitText: 'NAS BALAS', halfLength: 1.1, halfWidth: 1.5, damage: 0.1, hp: 45, debris: [0xf0508c, 0x40b8f0, 0xf8c830] },
   // Barreira inflável (item do bagageiro, game/traps.js): não vem de ponto de perigo. Larga como um carro; só bloqueia depois de cheia. `life` são
   // os segundos até murchar sozinha e `inflate` o tempo que leva para encher depois de cair.
   barrier: { id: 'barrier', keep: 0.3, spin: 0.6, hitText: 'NA BARREIRA', halfLength: 0.6, halfWidth: 1.1, damage: 0.04, hp: 90, life: 25, inflate: 1, debris: [0xd02820, 0xf0ece4, 0x7a1810] },

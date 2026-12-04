@@ -98,13 +98,13 @@ export const PHASE_MUSIC = {
 
 // Ambiente de cada bioma (o nome é o mesmo de PHASE_MUSIC): [som, volume]. Toca por baixo da música durante a corrida.
 // Biomas que não aparecem aqui ficam só com a música. O cânion de vento empresta o vento do deserto, e a chuva
-// cobre os três biomas em que cai chuva (os de `weather.streak`).
+// cobre os biomas em que cai chuva (os de `weather.streak`).
 export const PHASE_AMBIENCE = {
   beach: [['ambBeach', 0.8]],
   piratePort: [['ambBeach', 0.7]],
   desert: [['ambDesert', 0.8]],
   windCanyon: [['ambDesert', 1]],
-  jungle: [['ambRain', 0.7]],
+  forestField: [['ambDesert', 0.5]],                 // vento na Vila Assombrada
   neonTokyo: [['ambRain', 0.55]],
   stormSwamp: [['ambRain', 1]],
 };

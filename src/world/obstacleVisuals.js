@@ -256,6 +256,111 @@ const BUILDERS = {
     add(body, box(1.1, 1.1, 1.1), 0x9a7038, 0.75, 0.55, 0.2);
     add(body, box(0.9, 0.9, 0.9), 0x7a5028, -0.7, 1.75, 0);
   },
+  raptor(body) {                                     // de frente para +x: corpo deitado, rabo esticado, duas patas
+    const skin = 0xc8642c, dark = 0x4a2a1a;
+    add(body, box(1.6, 0.75, 0.7), skin, 0, 1.45, 0);
+    add(body, box(0.4, 1.0, 0.4), skin, 0.85, 2.0, 0).rotation.z = -0.45;
+    add(body, box(0.95, 0.42, 0.44), skin, 1.35, 2.5, 0);
+    add(body, box(0.5, 0.1, 0.46), 0xf8f0e0, 1.55, 2.28, 0);       // dentes
+    add(body, box(1.7, 0.32, 0.3), skin, -1.5, 1.6, 0).rotation.z = -0.12;
+    for (const x of [-0.5, 0, 0.5]) add(body, box(0.2, 0.12, 0.74), dark, x, 1.82, 0);   // listras
+    for (const z of [0.24, -0.24]) {
+      add(body, box(0.12, 0.12, 0.06), 0xffe040, 1.4, 2.6, z);
+      add(body, box(0.34, 0.8, 0.28), skin, -0.1, 0.95, z);
+      add(body, box(0.18, 0.6, 0.18), dark, -0.25, 0.4, z);
+      add(body, box(0.5, 0.12, 0.26), dark, -0.05, 0.06, z);
+      add(body, box(0.4, 0.12, 0.12), skin, 0.8, 1.2, z * 1.2);
+    }
+  },
+  triceratops(body) {                                // de frente para +x
+    const skin = 0x5a8a7a, dark = 0x44695e, horn = 0xf0e8d0;
+    add(body, ball(1.5), skin, -0.3, 1.8, 0).scale.set(1.35, 0.9, 0.9);
+    add(body, box(1.7, 0.6, 0.6), skin, -2.5, 1.6, 0).rotation.z = 0.2;
+    add(body, cylinder(1.5, 1.2, 0.3, 9).rotateZ(Math.PI / 2), 0xd87a40, 1.4, 2.4, 0);   // gola
+    add(body, box(1.4, 1.0, 1.1), skin, 2.1, 1.8, 0);
+    add(body, box(0.5, 0.6, 0.6), dark, 2.9, 1.6, 0);
+    add(body, cone(0.18, 0.7), horn, 2.7, 2.4, 0).rotation.z = -0.5;
+    for (const z of [0.42, -0.42]) {
+      add(body, cone(0.2, 1.6), horn, 2.4, 2.8, z).rotation.z = -1;
+      add(body, box(0.16, 0.16, 0.06), 0x1a1208, 2.4, 2.0, z * 1.34);
+    }
+    for (const [x, z] of [[0.8, 0.65], [0.8, -0.65], [-1.2, 0.65], [-1.2, -0.65]]) add(body, cylinder(0.36, 0.4, 1.3, 7), dark, x, 0.65, z);
+  },
+  lavaBomb(body) {
+    add(body, new THREE.DodecahedronGeometry(1.3, 0), 0x3a2a24, 0, 1.2, 0);
+    for (const [x, y, z] of [[0.8, 1.7, 0.5], [-0.7, 1.5, 0.7], [0.1, 2.1, -0.4], [-0.5, 1.0, -0.9], [0.9, 0.9, -0.6]]) add(body, ball(0.42, 0), 0xff7a28, x, y, z, { fog: false });
+  },
+  dinoEggs(body) {
+    for (const [x, z, size] of [[-0.8, 0, 0.75], [0.7, 0.2, 0.85], [0, -0.7, 0.65]]) {
+      add(body, ball(size), 0xf0e4c0, x, size * 1.25, z).scale.y = 1.35;
+      for (const s of [-1, 1]) add(body, ball(size * 0.3, 0), 0x8aa870, x + s * size * 0.5, size * 1.5, z + s * size * 0.65);
+    }
+  },
+  ghost(body) {                                      // flutua atravessando, com rosto para os dois sentidos da pista; aceso para ser visto de longe
+    const sheet = 0xd8fff0, lit = { fog: false, transparent: true, opacity: 0.85 };
+    add(body, ball(1.0), sheet, 0, 2.6, 0, lit);
+    add(body, cylinder(0.98, 1.25, 1.7, 9), sheet, 0, 1.6, 0, lit);
+    add(body, box(0.9, 0.3, 0.3), sheet, 1.2, 1.9, 0, lit);        // braço esticado para onde vai
+    for (const side of [1, -1]) {
+      for (const x of [-0.1, 0.5]) add(body, box(0.28, 0.42, 0.16), 0x1a1030, x, 2.7, side * 0.9, { fog: false });
+      add(body, box(0.34, 0.4, 0.16), 0x1a1030, 0.2, 2.1, side * 0.98, { fog: false });
+    }
+  },
+  pumpkin(body) {                                    // rola em volta do próprio centro
+    body.position.y = 1.4;
+    add(body, ball(1.4), 0xe8701c);
+    for (const turn of [0, Math.PI / 3, Math.PI * 2 / 3]) add(body, new THREE.TorusGeometry(1.38, 0.1, 4, 14), 0xc05010).rotation.y = turn;   // gomos
+    add(body, cylinder(0.14, 0.2, 0.5, 5), 0x4a6a2a, 0, 1.5, 0);
+    for (const side of [1, -1]) {                    // cara acesa dos dois lados da pista
+      for (const x of [-0.5, 0.5]) add(body, box(0.4, 0.4, 0.16), 0xffe060, x, 0.4, side * 1.22, { fog: false });
+      add(body, box(1.1, 0.25, 0.16), 0xffe060, 0, -0.35, side * 1.28, { fog: false });
+    }
+  },
+  tombstones(body) {
+    for (const [x, z, h, tilt] of [[-1.1, 0, 1.7, 0.12], [0.15, 0.3, 2.1, -0.06], [1.2, -0.1, 1.5, -0.16]]) {
+      add(body, box(0.95, h, 0.32), 0x8a849a, x, h / 2, z).rotation.z = tilt;
+      add(body, cylinder(0.47, 0.47, 0.32, 10).rotateX(Math.PI / 2), 0x8a849a, x - tilt * h / 2, h, z);
+      add(body, box(0.5, 0.1, 0.4), 0x4a4458, x, h * 0.72, z);
+    }
+  },
+  deadTree(body) {                                   // base na origem, tronco para cima (tomba girando em z)
+    add(body, cylinder(0.2, 0.55, 9, 6), 0x4a3c54, 0, 4.5, 0);
+    for (const [y, side, depth] of [[4, 1, 0.4], [5.2, -1, -0.3], [6.4, 1, -0.5], [7.4, -1, 0.4]]) add(body, cylinder(0.05, 0.18, 2.6, 5), 0x3a2e44, side * 0.9, y + 0.8, depth).rotation.z = -side * 0.8;
+  },
+  donut(body) {                                      // em pé, girando em volta do furo (z)
+    body.position.y = 1.6;
+    add(body, new THREE.TorusGeometry(1.05, 0.55, 8, 16), 0xd89850);
+    for (const side of [1, -1]) {
+      add(body, new THREE.TorusGeometry(1.05, 0.46, 6, 16), 0xf0508c, 0, 0, side * 0.16);
+      for (let i = 0; i < 8; i++) add(body, box(0.3, 0.1, 0.08), [0xffffff, 0xf8c830, 0x40b8f0][i % 3], Math.cos(i * 0.785) * 1.05, Math.sin(i * 0.785) * 1.05, side * 0.62).rotation.z = i * 1.3;
+    }
+  },
+  gingerbread(body) {                                // homem-biscoito achatado, com a frente para os dois sentidos da pista
+    const dough = 0xb87440, icing = 0xffffff;
+    add(body, cylinder(0.65, 0.65, 0.36, 12).rotateX(Math.PI / 2), dough, 0, 2.6, 0);
+    add(body, box(1.0, 1.3, 0.36), dough, 0, 1.5, 0);
+    add(body, box(2.2, 0.4, 0.34), dough, 0, 1.8, 0);
+    for (const x of [0.3, -0.3]) add(body, box(0.44, 0.95, 0.36), dough, x, 0.48, 0);
+    for (const z of [0.2, -0.2]) {
+      for (const x of [0.3, -0.3]) {
+        add(body, box(0.14, 0.14, 0.08), 0x2a1408, x * 0.8, 2.75, z);
+        add(body, box(0.46, 0.1, 0.08), icing, x, 0.3, z);
+        add(body, box(0.1, 0.42, 0.08), icing, x * 2.9, 1.8, z);
+      }
+      add(body, box(0.5, 0.1, 0.08), icing, 0, 2.4, z);
+      for (const y of [1.2, 1.7]) add(body, ball(0.12, 0), 0xe83048, 0, y, z);
+    }
+  },
+  candyCane(body) {                                  // base na origem, para cima (tomba girando em z)
+    for (let i = 0; i < 9; i++) add(body, cylinder(0.45, 0.45, 0.9, 8), i % 2 ? 0xfff4e4 : 0xe83048, 0, 0.45 + i * 0.9, 0);
+    add(body, new THREE.TorusGeometry(0.95, 0.45, 6, 10, Math.PI).rotateY(Math.PI / 2), 0xe83048, 0, 8.1, 0.95);
+  },
+  gumdrops(body) {
+    for (const [x, z, size, color] of [[-0.9, 0, 0.9, 0xf0508c], [0.8, 0.2, 1.0, 0x40b8f0], [0, -0.7, 0.75, 0xf8c830]]) {
+      add(body, new THREE.SphereGeometry(size, 9, 5, 0, Math.PI * 2, 0, Math.PI / 2), color, x, 0, z).scale.y = 1.35;
+      add(body, ball(size * 0.22, 0), 0xffffff, x - size * 0.35, size * 1.05, z + size * 0.35);
+    }
+  },
   kaiju(body) {                                      // de frente para +x
     add(body, box(2.0, 3.0, 1.6), 0x3a9a4a, 0, 2.1, 0);
     add(body, box(1.2, 1.8, 0.1), 0x8ad07a, 0.2, 1.9, 0.82);

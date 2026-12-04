@@ -1,7 +1,8 @@
-import { ACCEL, BLUE_NITRO, MAX_SPEED, NITRO_ACCEL, NITRO_DRAIN, NITRO_MAX_SPEED, SLIPSTREAM_KMH, TRACK_WIDTH, WHEELBASE } from '../config.js';
+import { BLUE_NITRO, MAX_SPEED, NITRO_ACCEL, NITRO_DRAIN, NITRO_MAX_SPEED, SLIPSTREAM_KMH, TRACK_WIDTH, WHEELBASE } from '../config.js';
 import { createRig } from './carRoll.js';
 import { NEUTRAL_STATS } from './carUpgrades.js';
 import { createEffects, STEERING_EFFECTS, tickEffects } from './effects.js';
+import { engineAccel, shiftGear } from './gearbox.js';
 import { absorbShield } from './shield.js';
 import { surface } from './surface.js';
 
@@ -12,7 +13,7 @@ const PUNCTURE_SPEED_FACTOR = 0.875, PUNCTURE_PULL = 0.16, OIL_WOBBLE = 0.5, OIL
 const ENCLOSED_GRIP = 1.5, ENCLOSED_SIDE_GRIP = 13;   // em túnel e tubo o carro cola na pista (sem girar sozinho)
 const GRIP_ACCEL = 18, GRIP_MIN_SPEED = 8;           // aceleração lateral máxima sem derrapar: curva fechada em alta não dá
 const DRIFT_YAW_RATE = 2.3, DRIFT_FOLLOW = 0.55;     // no drift o bico gira mais rápido e a trajetória acompanha só parte do giro
-// Placa de turbo (salar): joga o carro a BOOST_SPEED e deixa passar da velocidade máxima por BOOST_TIME segundos.
+// Placa de turbo (doces): joga o carro a BOOST_SPEED e deixa passar da velocidade máxima por BOOST_TIME segundos.
 export const BOOST_SPEED = 152 / 3.6, BOOST_TIME = 2.2;
 const ICE_SIDE_GRIP = 1.8;                           // na ponte de gelo o carro escorrega de lado
 const OIL_SPIN = 1.4, OIL_SWING_RATE = 5.5, OIL_SPIN_FULL_SPEED = 15;      // rabeada: giro em rad/s e ritmo do vaivém
@@ -23,7 +24,7 @@ export function createCar() {
     // O tanque de nitro larga vazio e enche depois da largada (race.js).
     steer: 0, speed: 0, nitro: 0, nitroToFill: 1, health: 1, roll: 0, bob: 0,
     trackIndex: -1, offTrack: 0, lateral: 0, nitroActive: false, nitroLocked: false, blueNitro: 0,
-    visualSteer: 0, effects: createEffects(), wrecked: 0, flip: null, invulnerable: 0, destroyed: 0, slipping: false,
+    gear: 1, shiftCut: 0, visualSteer: 0, effects: createEffects(), wrecked: 0, flip: null, invulnerable: 0, destroyed: 0, slipping: false,
     capsizes: 0, uprightFor: Infinity, rig: createRig(), overturned: false, spin: 0, drifting: false, slipstream: 0, armor: 1, wx: 0, wy: 0, wz: 0, twist: 0, twistHeading: 0, twistYaw: 0, twistPitch: 0, enclosed: false, roadTurn: 0, nitroCapacity: 1, parts: { ...NEUTRAL_STATS },   // efeitos das peças (carUpgrades.js)
     nitroBoost: 1, driftBoost: 0, guard: null, shakeScale: 1,      // poderes das peças (partPowers.js): aceleração extra do nitro, impulso de drift e o filtro do dano recebido
     vy: 0, airborne: false, sunk: 0, jump: null, tube: false, impact: 0, icy: false, boost: 0, boostPad: null, boostKick: false, gust: 0, destroyedBy: null,   // voo nas rampas e queda no rio (flight.js)
@@ -81,6 +82,7 @@ function coastWithoutGrip(car, dt, forward) {
   car.x += car.vx * dt;
   car.z += car.vz * dt;
   car.speed = forward * drag;
+  shiftGear(car, car.speed, false, dt);
   car.nitroActive = car.drifting = car.slipping = false;
   car.visualSteer = car.steer;
   car.bob += Math.abs(car.speed) * dt * 1.1;
@@ -124,7 +126,9 @@ export function updateCar(car, dt, keys, canAccelerate, nitroHandReady) {
   let top = (useNitro || launching ? NITRO_MAX_SPEED * (blue ? BLUE_NITRO.top : 1) : (MAX_SPEED + car.slipstream * SLIPSTREAM_KMH / 3.6) * surface.top) * punctureFactor;
   if (car.boost > 0) { car.boost = Math.max(0, car.boost - dt); top = Math.max(top, BOOST_SPEED); }
   let accel = 0;
-  if (throttle || useNitro || launching) accel += forward < 0 ? 30 : ACCEL * surface.accel * Math.max(0, Math.min(1, (top - forward) / 8));
+  const pushing = Boolean(throttle || useNitro || launching);
+  shiftGear(car, forward, pushing, dt);
+  if (pushing) accel += forward < 0 ? 30 : engineAccel(car, forward, top) * surface.accel;
   if (launching) accel += NITRO_ACCEL * Math.max(0, Math.min(1, (top - forward) / 8));
   if (useNitro) {
     accel += NITRO_ACCEL * parts.nitroAccel * car.nitroBoost * (blue ? BLUE_NITRO.accel : 1) * Math.max(0, Math.min(1, (top - forward) / 8));

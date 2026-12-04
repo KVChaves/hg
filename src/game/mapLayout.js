@@ -130,7 +130,7 @@ function fixRiverSlopes({ start, length, river }) {
 
 // Rampa única sobre um rio que cruza a pista. O leito (`track.bed`) afunda só sob o vão: como o terreno segue o
 // ponto mais próximo da pista, vira uma faixa de rio atravessando a estrada, sem invadir outros trechos.
-// `plan.gap` alarga o vão (o salto do recorde no salar pede turbo ou nitro); `plan.boost` põe uma placa de turbo
+// `plan.gap` alarga o vão (acima de ~65 m só se passa de turbo ou nitro); `plan.boost` põe uma placa de turbo
 // no meio da pista logo antes da rampa.
 function placeRiverJump(plan, placer, layout) {
   const river = { ...RIVER, gap: plan.gap ?? RIVER.gap };

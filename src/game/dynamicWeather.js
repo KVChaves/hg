@@ -23,7 +23,7 @@ const FADE_TIME = 7;                                  // segundos para chegar ao
 const BY_BIOME = {
   space: [], fireFactory: [],
   winterMountain: ['snow', 'fog'],
-  jungle: ['fog'], neonTokyo: ['fog'], stormSwamp: ['fog'],     // já chove o tempo todo
+  neonTokyo: ['fog'], stormSwamp: ['fog'],     // já chove o tempo todo
 };
 const DEFAULT_TYPES = ['rain', 'fog'];
 

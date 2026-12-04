@@ -44,7 +44,7 @@ A primeira corrida só larga quando todos clicarem em Pronto na tela de ajustes.
 ## Organização
 
 ```
-server/server.py    entrega o jogo, cuida das salas do multiplayer e guarda o ranking em server/ranking.json
+server/server.py    entrega o jogo, cuida das salas do multiplayer e guarda o ranking (por season) em server/
 index.html          página e mapa de importação
 assets/audio/       sons: car/, effects/, music/, traps/ e weapons/
 css/                estilo da página
