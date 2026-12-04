@@ -12,7 +12,7 @@ export const GEAR_ACCEL = [16, 13, 9, 7, 6];
 export const SHIFT_CUT = 0.15;
 export const SLIPSTREAM_KMH = 8;            // velocidade máxima extra no vácuo total
 export const NITRO_ACCEL = 12;              // m/s² somados à aceleração
-// Nitro azul (ajuda para o último colocado, ver roadsideHelp.js): enche o tanque e, por `time` segundos de nitro aberto, o tanque não gasta,
+// Nitro azul (ajuda para quem não é o líder, ver roadsideHelp.js): completo, enche o tanque e, por `time` segundos de nitro aberto, o tanque não gasta,
 // a velocidade máxima do nitro sobe `top` vezes e a aceleração extra `accel` vezes.
 export const BLUE_NITRO = { time: 6, top: 1.2, accel: 1.6 };
 export const NITRO_DRAIN = 0.25;            // fração do tanque por segundo

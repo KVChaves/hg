@@ -1,7 +1,7 @@
-import { BLUE_NITRO, TRACK_WIDTH } from '../config.js';
+import { BLUE_NITRO, LAPS, TRACK_WIDTH } from '../config.js';
 import { EXTINGUISHER_LIFE, TRAP_TYPES } from './trapTypes.js';
-import { isEpic } from '../world/track.js';
-import { HELP_FROM, TARGET_FAR, gapToLeader, helpStrength } from './deficit.js';
+import { isEpic, track } from '../world/track.js';
+import { HELP_FROM, gapToLeader, helpStrength } from './deficit.js';
 import { styleOf } from './botStyles.js';
 
 // Ajuda de beira de estrada para equilibrar a corrida. Quem ficou muito longe do líder recebe
@@ -14,7 +14,9 @@ const GAP_FOR_HELP = HELP_FROM;                      // metros até o líder a p
 export const PICKUP_WINDOW = 3, PICKUP_REACH = 5;   // metros ao longo da pista e de lado até o NPC
 const EPIC_SKIP = 6, SPAWN_AHEAD = 220, REMOVE_BEHIND = 40;
 const FIRST_OFFER_DELAY = 12, COOLDOWN = 11, MESSAGE_TIME = 1.8;
-const BLUE_GAP = TARGET_FAR, BLUE_COOLDOWN = 40;           // último colocado a mais de BLUE_GAP m do penúltimo ganha um nitro azul; no mínimo BLUE_COOLDOWN s entre um e outro
+// Nitro azul: uma oferta por volta para cada piloto que não é o líder, a partir do ponto BLUE_LAP_POINT da volta (no começo
+// o pelotão ainda está junto). A quantidade cresce com a distância até o líder, em degraus, e é completa a partir de BLUE_FULL_GAP m.
+const BLUE_LAP_POINT = 0.5, BLUE_FULL_GAP = 250, BLUE_STEP = 0.05;
 const ERRAND_BASE_NEED = 0.2;                        // o bot também quer o que não está faltando, só que menos
 const CHOICE_VARIATION = 0.15;                       // evita que a oferta seja sempre a mesma
 
@@ -31,6 +33,14 @@ function nitroGiftFor(gap) {
   const { min, max, step } = NITRO_GIFT;
   const t = helpStrength(gap);
   return Math.round((min + (max - min) * t) / step) * step;
+}
+
+const blueGiftFor = gap => Math.max(BLUE_STEP, Math.floor(Math.min(1, gap / BLUE_FULL_GAP) / BLUE_STEP) * BLUE_STEP);
+
+// `amount` é a fração do nitro azul completo. O tanque amarelo sobe pelo menos até a mesma fração, e o que já havia de azul não diminui.
+function giveBlueNitro(racer, amount) {
+  racer.nitro = Math.max(racer.nitro, amount);
+  racer.blueNitro = Math.max(racer.blueNitro, BLUE_NITRO.time * amount);
 }
 
 export const HELP_ITEMS = { ammo: 'MUNICAO', nitro: 'NITRO', blueNitro: 'NITRO AZUL', extinguisher: TRAP_TYPES.extinguisher.label };
@@ -76,7 +86,7 @@ function playerSupplies(car, weapon, traps) {
       life(item) { car.health = Math.min(lifeCap(), car.health + item.amount * (car.parts.pact ? 2 : 1)); },   // Pacto de Sangue: cura em dobro
       ammo(item) { weapon.reserve = Math.min(weapon.maxReserve, weapon.reserve + Math.ceil(weapon.type.reserve * (item.amount ?? AMMO_GIFT))); },
       nitro(item) { car.nitro = Math.min(1, car.nitro + item.amount / car.nitroCapacity); },
-      blueNitro() { car.nitro = 1; car.nitroToFill = 0; car.blueNitro = BLUE_NITRO.time; },
+      blueNitro(item) { giveBlueNitro(car, item.amount); },
       trap(item) { item.slot.charges++; },
       trapOfType(item) { addTrapOfType(traps.slots, item.type); },
       extinguisher() { addExtinguisher(traps.slots); },
@@ -102,7 +112,7 @@ function opponentSupplies(op) {
       life(item) { op.hp = Math.min(lifeCap(), op.hp + op.maxHp * item.amount); },
       ammo(item) { arsenal.reserve = Math.min(arsenal.maxReserve, arsenal.reserve + Math.ceil(arsenal.type.reserve * (item.amount ?? AMMO_GIFT))); },
       nitro(item) { op.nitro = Math.min(1, op.nitro + item.amount / op.nitroCapacity); },
-      blueNitro() { op.nitro = 1; op.nitroToFill = 0; op.blueNitro = BLUE_NITRO.time; },
+      blueNitro(item) { giveBlueNitro(op, item.amount); },
       trap(item) { item.slot.charges++; },
       trapOfType(item) { addTrapOfType(arsenal.traps, item.type); },
       extinguisher() { addExtinguisher(arsenal.traps); },
@@ -128,7 +138,7 @@ function chooseItems(supplies) {
 export function createRoadsideHelp({ race, car, weapon, traps, onPlayerOffer, onPlayerPickup }) {
   const states = new Map(race.field.map(racer => [racer, {
     offer: null,
-    cooldown: FIRST_OFFER_DELAY, blueCooldown: FIRST_OFFER_DELAY,
+    cooldown: FIRST_OFFER_DELAY, blueLap: 0,       // última volta em que o nitro azul foi oferecido
     supplies: racer.isPlayer ? playerSupplies(car, weapon, traps) : opponentSupplies(racer),
   }]));
   const help = {
@@ -146,7 +156,8 @@ export function createRoadsideHelp({ race, car, weapon, traps, onPlayerOffer, on
     help.messageTime = 0;
     for (const [racer, state] of states) {
       setOffer(racer, state, null);
-      state.cooldown = state.blueCooldown = FIRST_OFFER_DELAY;
+      state.cooldown = FIRST_OFFER_DELAY;
+      state.blueLap = 0;
       racer.blueNitro = 0;
     }
   }
@@ -186,12 +197,18 @@ export function createRoadsideHelp({ race, car, weapon, traps, onPlayerOffer, on
     setOffer(racer, state, { dist, taken: false, items: [{ ...describe(first), side }, { ...describe(second), side: -side }] });
   }
 
-  // O último colocado muito longe do penúltimo ganha um nitro azul: os dois NPCs seguram o mesmo item, um de cada lado.
-  function createBlueOffer(racer, state) {
+  // Nitro azul: os dois NPCs seguram o mesmo item, um de cada lado.
+  function createBlueOffer(racer, state, gap) {
     let dist = racer.dist + SPAWN_AHEAD;
     while (isEpic(dist)) dist += EPIC_SKIP;
-    setOffer(racer, state, { dist, taken: false, blue: true, items: [{ id: 'blueNitro', side: -1 }, { id: 'blueNitro', side: 1 }] });
-    state.blueCooldown = BLUE_COOLDOWN;
+    const amount = blueGiftFor(gap);
+    setOffer(racer, state, { dist, taken: false, items: [{ id: 'blueNitro', amount, side: -1 }, { id: 'blueNitro', amount, side: 1 }] });
+  }
+
+  // Volta em que o piloto pode receber o nitro azul agora; 0 se ainda não chegou ao ponto da volta ou já terminou.
+  function blueLapOf(racer) {
+    const progress = racer.dist / track.length, lap = Math.floor(progress);   // antes de cruzar a largada é a volta 0
+    return lap <= LAPS && progress - lap >= BLUE_LAP_POINT ? lap : 0;
   }
 
   const canPickUp = racer => racer.dead <= 0 && !(racer.isPlayer ? car.overturned : racer.overturned);
@@ -229,13 +246,14 @@ export function createRoadsideHelp({ race, car, weapon, traps, onPlayerOffer, on
         if (state.offer) endOffer(racer, state);
         return;
       }
-      const gapAhead = ordered[position - 1].dist - racer.dist;
-      state.blueCooldown -= dt;
-      const needsBlue = position === ordered.length - 1 && gapAhead > BLUE_GAP && state.blueCooldown <= 0 && racer.dead <= 0 && !(racer.blueNitro > 0);
-      if (needsBlue && !state.offer?.blue && !state.offer?.taken) createBlueOffer(racer, state);
       if (state.offer) { updateOffer(racer, state); return; }
-      const gap = gapToLeader(racer, race.field);
-      if ((state.cooldown -= dt) <= 0 && gap >= GAP_FOR_HELP && racer.dead <= 0) createOffer(racer, state, gap);
+      if (racer.dead > 0) { state.cooldown -= dt; return; }
+      const gap = gapToLeader(racer, race.field), lap = blueLapOf(racer);
+      state.cooldown -= dt;
+      if (lap > state.blueLap) {                     // o azul não espera o intervalo das outras ofertas, só a estrada livre
+        state.blueLap = lap;
+        createBlueOffer(racer, state, gap);
+      } else if (state.cooldown <= 0 && gap >= GAP_FOR_HELP) createOffer(racer, state, gap);
     });
   }
 
