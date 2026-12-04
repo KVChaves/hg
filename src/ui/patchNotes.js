@@ -4,6 +4,12 @@
 
 export const PATCH_NOTES = [
   {
+    title: 'SÍMBOLOS DAS PEÇAS',
+    items: [
+      'Os avisos das peças do carro, como o vidro de impacto pronto, agora são símbolos no alto da tela. O número no canto é o tempo que resta, a carga ou a contagem.',
+    ],
+  },
+  {
     title: 'MENOS QUEDA DE FPS',
     items: [
       'O texto da tela ficou muito mais leve de desenhar, principalmente quando as mensagens grandes de um abate aparecem.',

@@ -1,5 +1,6 @@
 import { SLIPSTREAM_KMH, VIEW } from '../config.js';
 import { drawCrosshair } from './crosshair.js';
+import { drawPowerIcons } from './powerIcons.js';
 import { ctxText, textWidth } from '../art/font.js';
 import { bayer, hash } from '../art/shade.js';
 import { clearClickable } from './panelKit.js';
@@ -123,9 +124,12 @@ export function createHud(canvas, { chat, matchTable, isTableHeld, killFeed, pau
     else drawBand.right();
   }
 
-  // Escudo, EMP e mina grudada: uma linha de estado para cada, logo abaixo do topo.
+  // Escudo, EMP e mina grudada: uma linha de estado para cada, logo abaixo do topo. As peças do carro vêm com `icon`
+  // e viram símbolos no teto.
   function drawPowerStatus() {
-    powerStatus().forEach(({ text, color }, i) => centered(ctx, text, 40 + i * 14, color, 1));
+    const status = powerStatus();
+    status.filter(entry => !entry.icon).forEach(({ text, color }, i) => centered(ctx, text, 40 + i * 14, color, 1));
+    if (!spectator.active) drawPowerIcons(ctx, status.filter(entry => entry.icon));
   }
 
   // Carro em chamas: línguas de fogo em pixel subindo do pé da tela, mais altas quanto mais fogo resta.

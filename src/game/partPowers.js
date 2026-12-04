@@ -371,21 +371,22 @@ export function createPartPowers({ car, race, traps, getWeapon, onDestroyed, onS
   // Visão prejudicada: quem tem o visor de caçador vê as marcas.
   powers.huntsInDark = () => Boolean(parts().hunterSight);
 
-  // Linhas de estado para o HUD (main.js powerStatus).
+  // Estado das peças para o HUD (main.js powerStatus): cada um vira um símbolo (ui/powerIcons.js), com `value` no canto.
   powers.status = () => {
-    const p = parts(), lines = [];
-    if (!life || !alive()) return lines;
-    if (life.lastBreathLeft > 0) lines.push({ text: `ULTIMO SUSPIRO ${life.lastBreathLeft.toFixed(1)}S`, color: '#ff8a8a' });
-    if (p.burnNitro && car.nitroActive && car.nitro <= 0) lines.push({ text: 'COMBUSTAO VIVA: QUEIMANDO VIDA', color: '#ff5030' });
-    if (p.staticCharge && life.staticCharge >= 1) lines.push({ text: `CARGA ESTATICA ${Math.round(life.staticCharge)}`, color: '#a8d8ff' });
-    if (p.driftRam && life.driftArmedUntil > clock) lines.push({ text: 'DRIFT CARREGADO', color: '#ffd060' });
-    if (car.driftBoost > 0) lines.push({ text: 'IMPULSO', color: '#30f0ff' });
-    if (life.activeLeft > 0) lines.push({ text: `SUSPENSAO ATIVA ${life.activeLeft.toFixed(1)}S`, color: '#9ad0a0' });
-    if (p.impactGlass && clock >= life.glassAt) lines.push({ text: 'VIDRO DE IMPACTO PRONTO', color: '#a8d8ff' });
-    if (life.predator > 0) lines.push({ text: `PREDADOR x${life.predator}`, color: '#ff9a40' });
-    if (car.effects.veil > 0) lines.push({ text: 'NA FUMACA', color: '#c8c0b0' });
-    if (p.carapace && clock >= life.carapaceAt) lines.push({ text: 'CARAPACA PRONTA', color: '#9ad0a0' });
-    return lines;
+    const p = parts(), badges = [];
+    if (!life || !alive()) return badges;
+    const add = (icon, color, value) => badges.push({ icon, color, value });
+    if (life.lastBreathLeft > 0) add('heart', '#ff8a8a', life.lastBreathLeft.toFixed(1));
+    if (p.burnNitro && car.nitroActive && car.nitro <= 0) add('flame', '#ff5030');
+    if (p.staticCharge && life.staticCharge >= 1) add('bolt', '#a8d8ff', Math.round(life.staticCharge));
+    if (p.driftRam && life.driftArmedUntil > clock) add('drift', '#ffd060');
+    if (car.driftBoost > 0) add('boost', '#30f0ff');
+    if (life.activeLeft > 0) add('spring', '#9ad0a0', life.activeLeft.toFixed(1));
+    if (p.impactGlass && clock >= life.glassAt) add('glass', '#a8d8ff');
+    if (life.predator > 0) add('claws', '#ff9a40', life.predator);
+    if (car.effects.veil > 0) add('smoke', '#c8c0b0');
+    if (p.carapace && clock >= life.carapaceAt) add('shell', '#9ad0a0');
+    return badges;
   };
 
   return powers;
