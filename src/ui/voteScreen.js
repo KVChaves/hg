@@ -1,4 +1,5 @@
 import { VIEW } from '../config.js';
+import { drawMapIcon } from './uiArt.js';
 import { ctxText, textWidth } from '../art/font.js';
 import { BIOMES } from '../world/biomes/index.js';
 import { clamp, COLOR, drawHeading, inside, markClickable, outline, panelBox, pointerOnStage, toCss } from './panelKit.js';
@@ -73,6 +74,7 @@ export function createVoteScreen({ stage, onVote, onVeto = () => {} }) {
       ctx.fillRect(box.x + 1, box.y + 1 + half, box.width - 2, box.height - 2 - half);
       ctx.fillStyle = 'rgba(0,0,0,.55)';
       ctx.fillRect(box.x + 1, box.y + box.height - 15, box.width - 2, 14);
+      drawMapIcon(ctx, biome.id, Math.round(center.x) - 11, box.y + 2, 2);
       ctxText(ctx, biome.name, Math.round(center.x - textWidth(biome.name) / 2), box.y + box.height - 12, '#ffffff');
       if (dim || excluded) { ctx.fillStyle = 'rgba(24,10,5,.55)'; ctx.fillRect(box.x + 1, box.y + 1, box.width - 2, box.height - 2); }
       if (excluded) {                                 // riscado em X, com o aviso no meio

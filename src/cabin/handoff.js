@@ -4,7 +4,7 @@ import { LAYOUT } from './layout.js';
 import { Sprite } from './sprite.js';
 
 // Entrega do NPC de beira de pista: o braço dele entra pela janela do lado em que ele estava,
-// solta o item e o item cai no lugar dele no painel (cilindro de nitro, munição ou bagageiro).
+// solta o item e o item cai no lugar dele no painel (cilindro de nitro, tanque do extintor, munição ou bagageiro).
 
 const ARM_LENGTH = 190, ARM_HEIGHT = 48, MID = ARM_HEIGHT / 2;
 const ICON = 26;
@@ -15,14 +15,15 @@ const WINDOWS = {
   right: { from: [740, 250], to: [540, 204] },
 };
 
-// Para onde cada item vai.
+// Para onde cada item vai. Lido na hora da entrega: o layout muda com o estilo da cabine.
 const TARGETS = {
-  nitro: [LAYOUT.nitro.x + 19, LAYOUT.nitro.y + 40],
-  blueNitro: [LAYOUT.nitro.x + 19, LAYOUT.nitro.y + 40],
-  ammo: [LAYOUT.ammo.x + 22, LAYOUT.ammo.y + 10],
-  trap: [LAYOUT.trapDisplay.x + 20, LAYOUT.trapDisplay.y + 10],
+  nitro: () => [LAYOUT.nitro.x + 19, LAYOUT.nitro.y + 40],
+  blueNitro: () => [LAYOUT.nitro.x + 19, LAYOUT.nitro.y + 40],
+  ammo: () => [LAYOUT.ammo.x + 22, LAYOUT.ammo.y + 10],
+  trap: () => [LAYOUT.trapDisplay.x + 20, LAYOUT.trapDisplay.y + 10],
+  extinguisher: () => [LAYOUT.extinguisher.x + 11, LAYOUT.extinguisher.y + 36],
 };
-const targetFor = item => TARGETS[item.slot || item.type || item.id === 'extinguisher' ? 'trap' : item.id];
+const targetFor = item => TARGETS[item.slot || item.type ? 'trap' : item.id]?.();
 
 const REACH = 0.2, RELEASE = 0.28, RETRACT = 0.42, GONE = 0.68;   // segundos desde o começo
 const FLIGHT = 0.42, ARC = 46, SPIN = Math.PI * 2;

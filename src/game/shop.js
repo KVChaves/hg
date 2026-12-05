@@ -9,13 +9,18 @@ import { weaponPartsCost, weaponPartsWithTag } from './weaponParts.js';
 
 export const BUDGET = 1350;
 
+// Cada melhoria tem 5 níveis além do original. `factor` multiplica a vida, o tanque de nitro, a munição da corrida ou o
+// tanque do extintor (game/extinguisher.js).
+const levels = (prices, factors) => [{ price: 0, factor: 1 }, ...prices.map((price, i) => ({ price, factor: factors[i] }))];
+
 export const UPGRADES = {
-  life: { label: 'VIDA', levels: [{ price: 0, factor: 1 }, { price: 140, factor: 1.2 }, { price: 290, factor: 1.4 }, { price: 480, factor: 1.65 }] },
-  nitro: { label: 'NITRO', levels: [{ price: 0, factor: 1 }, { price: 70, factor: 1.3 }, { price: 140, factor: 1.6 }, { price: 230, factor: 2 }] },
-  ammo: { label: 'MUNICAO', levels: [{ price: 0, factor: 1 }, { price: 70, factor: 1.2 }, { price: 150, factor: 1.4 }, { price: 250, factor: 1.8 }] },
+  life: { label: 'VIDA', levels: levels([90, 180, 280, 380, 480], [1.13, 1.26, 1.39, 1.52, 1.65]) },
+  nitro: { label: 'NITRO', levels: levels([45, 90, 135, 180, 230], [1.2, 1.4, 1.6, 1.8, 2]) },
+  ammo: { label: 'MUNICAO', levels: levels([45, 95, 145, 195, 250], [1.16, 1.32, 1.48, 1.64, 1.8]) },
+  extinguisher: { label: 'EXTINTOR', levels: levels([35, 75, 115, 155, 200], [1.2, 1.4, 1.6, 1.8, 2]) },
 };
 
-export const NO_UPGRADES = { life: 0, nitro: 0, ammo: 0 };
+export const NO_UPGRADES = { life: 0, nitro: 0, ammo: 0, extinguisher: 0 };
 export const maxUpgradeLevel = id => UPGRADES[id].levels.length - 1;
 export const upgradeFactor = (id, level) => UPGRADES[id].levels[level].factor;
 export const upgradePrice = (id, level) => UPGRADES[id].levels[level].price;

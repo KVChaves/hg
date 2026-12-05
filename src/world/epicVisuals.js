@@ -3,7 +3,7 @@ import { enableCulling } from './instancing.js';
 import { TRACK_WIDTH } from '../config.js';
 import { JUMP_WALL } from '../game/mapLayout.js';
 import { CLIFF_EDGE, nearestIndex, track, trackAt, TWIST_RADIUS } from './track.js';
-import { pixelTexture } from './textures.js';
+import { pixelTexture, imageCanvas, useImage } from './textures.js';
 import { wallTexture } from './tunnels.js';
 
 // Aparência dos trechos épicos: o salto (rampa e plataformas de pedra sobre água ou abismo) e o tubo em que a estrada gira.
@@ -180,7 +180,14 @@ function addRiver(group, { start, length }, y, color, glow, onUpdate) {
 // Ponte de gelo: uma laje translúcida da largura da estrada, sem mureta, com pingentes por baixo e pilares de gelo
 // até o lago congelado.
 const BRIDGE_THICKNESS = 1.4, PILLAR_EVERY = 45, ICICLES = 70;
+const ICE = useImage('assets/tex/ice-tile.png');
 function iceTexture() {
+  const tile = imageCanvas(ICE, 64, 1.12);
+  if (tile) {
+    const texture = pixelTexture(tile);
+    texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+    return texture;
+  }
   const size = 32, canvas = document.createElement('canvas');
   canvas.width = canvas.height = size;
   const ctx = canvas.getContext('2d');

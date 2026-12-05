@@ -32,6 +32,7 @@ const DRIVING = [
   button('handbrake', 'DRIFT', 444, 296, 66, 58, { action: 'handbrake' }),
   button('nitro', 'NITRO', 444, 232, 66, 58, { action: 'nitro' }),
   button('aim', 'MIRA', 388, 306, 50, 48),
+  button('extinguisher', 'EXTINTOR', 384, 254, 54, 46, { action: 'extinguisher' }),
   button('reload', 'RECARGA', 582, 178, 52, 46, { action: 'reload' }),
   button('trap', 'ITEM', 526, 178, 50, 46, { action: 'trap' }),
   button('cycle', 'TROCAR', 470, 178, 50, 46, { visible: 'hasItems' }),

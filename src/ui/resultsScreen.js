@@ -3,11 +3,15 @@ import { ctxText, textWidth } from '../art/font.js';
 import { COLOR, drawButton, drawHeading, drawRule, inside, panelBox, pointerOnStage } from './panelKit.js';
 import { drawCount, drawMedal, drawMove, drawPlaceBadge, drawSkull, drawStandingRow, nameColor } from './standingsKit.js';
 
-// Depois de cada corrida: a ordem de chegada (com a diferença para o vencedor e os abates da corrida) e a classificação
-// da partida (medalhas, abates na partida, pontos e quantas posições cada um ganhou ou perdeu nesta corrida).
+// Depois de cada corrida, em duas páginas. Primeiro a corrida: a ordem de chegada (com a diferença para o vencedor e os
+// abates), o carro do vencedor e o rei dos abates. Depois a classificação da partida, sozinha (medalhas, abates na
+// partida, pontos e quantas posições cada um ganhou ou perdeu nesta corrida).
 
-const FINISH = { x: 16, y: 50, width: 214, height: 228 };
-const TABLE = { x: 238, y: 50, width: 386, height: 228 };
+const FINISH = { x: 16, y: 50, width: 300, height: 228 };
+const WINNER = { x: 324, y: 50, width: 300, height: 228 };
+const TABLE = { x: 127, y: 50, width: 386, height: 228 };
+export const WINNER_PORTRAIT = { width: 276, height: 138 };
+const RACE_PAGE_TIME = 8000;                         // ms na página da corrida quando quem avança é o admin (online)
 const BUTTON = { x: 220, y: 322, width: 200, height: 28 };
 const HEAD = 12, RULE = 24, FIRST_ROW = 30, ROW_HEIGHT = 24;
 // Centro de cada coluna da classificação (o nome começa em `name`).
@@ -20,23 +24,27 @@ const formatTime = seconds => {
 // Diferença para o vencedor: segundos com centésimos e, passando de um minuto, minutos também.
 const formatGap = seconds => `+${seconds >= 60 ? formatTime(seconds) : seconds.toFixed(2)}`;
 
-const centered = (ctx, text, y, color, scale = 1) => ctxText(ctx, text, Math.round(VIEW.width / 2 - textWidth(text, scale) / 2), y, color, scale);
+const centered = (ctx, text, y, color, scale = 1, middle = VIEW.width / 2) => ctxText(ctx, text, Math.round(middle - textWidth(text, scale) / 2), y, color, scale);
 const rowTop = (panel, i) => panel.y + FIRST_ROW + i * ROW_HEIGHT;
 
-export function createResultsScreen({ stage, onNext, onFinished, localName, getUpcomingBiome = () => null, getRaceKills = () => new Map(), getMatchKills = () => 0 }) {
+export function createResultsScreen({ stage, onNext, onFinished, localName, getUpcomingBiome = () => null, getRaceKills = () => new Map(), getMatchKills = () => 0, getCarSpec = () => null, carPortrait = () => null }) {
   const screen = { isOpen: false };
   let pointer = { x: -1, y: -1 }, match = null, finish = [], queued = null, waitsForHost = false;
+  let page = 'race', openedAt = 0, winnerSpec = null;
 
   addEventListener('mousemove', e => { if (screen.isOpen) pointer = pointerOnStage(e, stage); });
   stage.addEventListener('click', e => {
-    if (!screen.isOpen || waitsForHost) return;
+    if (!screen.isOpen) return;
     const { x, y } = pointerOnStage(e, stage);
     if (!inside(BUTTON, x, y) || queued) return;
+    if (page === 'race') { page = 'table'; return; }  // online também dá para ir logo à classificação
+    if (waitsForHost) return;
     // Trocar de tela só no próximo quadro evita que este clique acione também a tela seguinte.
     queued = () => { screen.isOpen = false; (match.isOver ? onFinished : onNext)(); };
   });
 
   screen.update = () => {
+    if (screen.isOpen && waitsForHost && page === 'race' && performance.now() - openedAt >= RACE_PAGE_TIME) page = 'table';
     if (!queued) return;
     queued();
     queued = null;
@@ -48,6 +56,9 @@ export function createResultsScreen({ stage, onNext, onFinished, localName, getU
     match = currentMatch;
     finish = finishResults;
     waitsForHost = Boolean(options.waitsForHost);
+    page = 'race';
+    openedAt = performance.now();
+    winnerSpec = finish[0] ? getCarSpec(finish[0].name) : null;
     screen.isOpen = true;
   };
   screen.close = () => { screen.isOpen = false; };
@@ -63,7 +74,7 @@ export function createResultsScreen({ stage, onNext, onFinished, localName, getU
   // Chegada: posição, piloto, abates nesta corrida e tempo (o vencedor com o tempo, os outros com a diferença para ele).
   function drawFinish(ctx) {
     drawPanelHeader(ctx, FINISH, 'CHEGADA');
-    const right = FINISH.x + FINISH.width - 10, killsX = FINISH.x + 122;
+    const right = FINISH.x + FINISH.width - 10, killsX = FINISH.x + 178;
     drawSkull(ctx, killsX, FINISH.y + HEAD, COLOR.muted);
     ctxText(ctx, 'TEMPO', right - textWidth('TEMPO'), FINISH.y + HEAD, COLOR.muted);
     const kills = getRaceKills(), winnerTime = finish[0]?.time ?? 0;
@@ -112,23 +123,32 @@ export function createResultsScreen({ stage, onNext, onFinished, localName, getU
     return { names: entries.filter(([, kills]) => kills === most).map(([name]) => name), kills: most };
   }
 
-  // Rei dos abates da corrida, embaixo da classificação, entre duas caveiras.
-  function drawKillKing(ctx, king) {
-    const text = `REI DOS ABATES: ${king.names.join(' E ')} - ${king.kills} ${king.kills === 1 ? 'ABATE' : 'ABATES'}`;
-    const x = Math.round(TABLE.x + TABLE.width / 2 - textWidth(text) / 2), y = TABLE.y + TABLE.height + 6;
-    drawSkull(ctx, x - 12, y, COLOR.gold);
-    ctxText(ctx, text, x, y, COLOR.gold);
-    drawSkull(ctx, x + textWidth(text) + 4, y, COLOR.gold);
+  // Carro do vencedor em destaque, com o nome dele e, embaixo, o rei dos abates da corrida.
+  function drawWinner(ctx) {
+    drawPanelHeader(ctx, WINNER, 'VENCEDOR');
+    const middle = WINNER.x + WINNER.width / 2, winner = finish[0]?.name;
+    if (!winner) return;
+    const portrait = winnerSpec && carPortrait(winnerSpec);
+    if (portrait) ctx.drawImage(portrait, Math.round(middle - WINNER_PORTRAIT.width / 2), WINNER.y + 28);
+    centered(ctx, winner, WINNER.y + 168, COLOR.gold, 2, middle);
+    drawRule(ctx, WINNER.x + 8, WINNER.y + 188, WINNER.width - 16);
+    drawKillKing(ctx, killKing(), middle);
   }
 
-  screen.draw = ctx => {
-    ctx.fillStyle = COLOR.backdrop;
-    ctx.fillRect(0, 0, VIEW.width, VIEW.height);
-    drawHeading(ctx, `CORRIDA ${match.racesDone} DE ${match.raceCount}`, VIEW.width / 2, 24);
-    drawFinish(ctx);
-    drawTable(ctx);
-    const king = killKing();
-    if (king) drawKillKing(ctx, king);
+  // Rei dos abates entre duas caveiras; empate lista todos (ou o primeiro e quantos mais, se não couber).
+  function drawKillKing(ctx, king, middle) {
+    const title = 'REI DOS ABATES', top = WINNER.y + 195, half = Math.round(textWidth(title) / 2);
+    drawSkull(ctx, middle - half - 12, top, COLOR.gold);
+    centered(ctx, title, top, COLOR.muted, 1, middle);
+    drawSkull(ctx, middle + half + 4, top, COLOR.gold);
+    if (!king) { centered(ctx, 'NINGUEM ABATEU', top + 14, COLOR.muted, 1, middle); return; }
+    let names = king.names.join(' E ');
+    if (textWidth(names) > WINNER.width - 16) names = `${king.names[0]} E MAIS ${king.names.length - 1}`;
+    centered(ctx, names, top + 13, COLOR.gold, 1, middle);
+    centered(ctx, `${king.kills} ${king.kills === 1 ? 'ABATE' : 'ABATES'}`, top + 24, COLOR.text, 1, middle);
+  }
+
+  function drawStandingsFooter(ctx) {
     if (match.isOver) {
       const champion = match.standings()[0].name;
       centered(ctx, champion === localName() ? 'VOCE VENCEU A PARTIDA!' : `CAMPEAO: ${champion}`, 300, '#f0d060', 2);
@@ -137,6 +157,20 @@ export function createResultsScreen({ stage, onNext, onFinished, localName, getU
     if (upcoming) centered(ctx, `PROXIMO MAPA: ${upcoming}`, 300, '#f0d060', 2);
     if (waitsForHost) centered(ctx, match.isOver ? 'O PODIO ABRE EM INSTANTES' : 'A GARAGEM ABRE EM INSTANTES', BUTTON.y + 10, COLOR.muted);
     else drawButton(ctx, BUTTON, match.isOver ? 'VER PODIO >' : 'PROXIMA CORRIDA >', inside(BUTTON, pointer.x, pointer.y), 'primary');
+  }
+
+  screen.draw = ctx => {
+    ctx.fillStyle = COLOR.backdrop;
+    ctx.fillRect(0, 0, VIEW.width, VIEW.height);
+    drawHeading(ctx, `CORRIDA ${match.racesDone} DE ${match.raceCount}`, VIEW.width / 2, 24);
+    if (page === 'race') {
+      drawFinish(ctx);
+      drawWinner(ctx);
+      drawButton(ctx, BUTTON, 'CLASSIFICACAO >', inside(BUTTON, pointer.x, pointer.y), 'primary');
+    } else {
+      drawTable(ctx);
+      drawStandingsFooter(ctx);
+    }
   };
   return screen;
 }

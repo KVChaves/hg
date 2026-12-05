@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { addFlora } from './flora.js';
 import { paintGradient } from '../atmosphere.js';
 import { paintBlocks, speckle } from './wallPaint.js';
 import { acrossRoad, archFrame, EDGE, nearRoad, pickFrom, scatter, solid } from './propKit.js';
@@ -91,6 +92,7 @@ export const WIND_CANYON = {
   },
 
   addProps(ctx) {
+    addFlora(ctx, { kind: 'wheat', count: 240, from: EDGE + 1, to: EDGE + 18, height: 1.1, stretch: 2, tint: 0xf0b878 });
     // Torres de rocha (hoodoos): blocos empilhados que afinam, com uma pedra larga no topo.
     const column = new THREE.CylinderGeometry(1.6, 3.2, 18, 6);
     column.translate(0, 9, 0);

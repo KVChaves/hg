@@ -3,16 +3,18 @@ import { fitsBudget, maxUpgradeLevel, UPGRADES, upgradeFactor, upgradePrice } fr
 import { COLOR, inside, markClickable, panelBox } from '../panelKit.js';
 
 // Painel das melhorias, com um menos e um mais por linha. Vale para a garagem e para a tela de ajustes entre as corridas.
+// Cada linha tem o nome e, logo abaixo dele, um tracinho por nível (aceso até o nível comprado).
 
-const ROW_HEIGHT = 12;
+const HEADER = 12, ROW_HEIGHT = 12;
+const DASH = { width: 5, gap: 2, height: 2, below: 9 };
 
 const upgradePercent = (id, level) => Math.round((upgradeFactor(id, level) - 1) * 100);
 
 // `x`, `y` e `width` posicionam o painel; as colunas ficam presas à borda direita.
 export function createUpgradesPanel({ x, y, width, equipment, onChange }) {
-  const box = { x, y, width, height: 14 + Object.keys(UPGRADES).length * ROW_HEIGHT };
+  const box = { x, y, width, height: HEADER + Object.keys(UPGRADES).length * ROW_HEIGHT };
   const rows = Object.keys(UPGRADES).map((id, i) => {
-    const top = y + 14 + i * ROW_HEIGHT, right = x + width;
+    const top = y + HEADER + i * ROW_HEIGHT, right = x + width;
     return { id, y: top, minus: { x: right - 34, y: top, width: 11, height: 10 }, plus: { x: right - 18, y: top, width: 11, height: 10 } };
   });
 
@@ -34,13 +36,13 @@ export function createUpgradesPanel({ x, y, width, equipment, onChange }) {
     },
     draw(ctx, pointer) {
       panelBox(ctx, box);
-      ctxText(ctx, 'MELHORIAS', x + 6, y + 4, COLOR.selected);
+      ctxText(ctx, 'MELHORIAS', x + 6, y + 3, COLOR.selected);
       for (const row of rows) {
         const level = equipment.upgrades[row.id], next = { ...equipment, upgrades: { ...equipment.upgrades, [row.id]: level + 1 } };
-        ctxText(ctx, UPGRADES[row.id].label, x + 6, row.y + 2, COLOR.text);
-        for (let pip = 0; pip < maxUpgradeLevel(row.id); pip++) {
-          ctx.fillStyle = pip < level ? COLOR.selected : COLOR.tileDark;
-          ctx.fillRect(row.minus.x - 20 + pip * 6, row.y + 2, 4, 6);
+        ctxText(ctx, UPGRADES[row.id].label, x + 6, row.y, COLOR.text);
+        for (let dash = 0; dash < maxUpgradeLevel(row.id); dash++) {
+          ctx.fillStyle = dash < level ? COLOR.selected : COLOR.tileDark;
+          ctx.fillRect(x + 6 + dash * (DASH.width + DASH.gap), row.y + DASH.below, DASH.width, DASH.height);
         }
         stepper(ctx, row.minus, '-', level > 0, pointer);
         stepper(ctx, row.plus, '+', level < maxUpgradeLevel(row.id) && fitsBudget(next), pointer);

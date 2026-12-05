@@ -1,5 +1,5 @@
 import { BLUE_NITRO, LAPS, TRACK_WIDTH } from '../config.js';
-import { EXTINGUISHER_LIFE, TRAP_TYPES } from './trapTypes.js';
+import { extinguisherLevel, refillExtinguisher } from './extinguisher.js';
 import { isEpic, track } from '../world/track.js';
 import { HELP_FROM, gapToLeader, helpStrength } from './deficit.js';
 import { styleOf } from './botStyles.js';
@@ -23,6 +23,8 @@ const CHOICE_VARIATION = 0.15;                       // evita que a oferta seja 
 const AMMO_GIFT = 0.5;                               // usado quando o item não traz quantidade (abate etc.)
 const AMMO_OFFER = { min: 0.25, max: 0.4 };         // munição do NPC: quase plana, com pouco acréscimo pelo atraso
 const NITRO_GIFT = { min: 0.15, max: 1, step: 0.05 };   // fração do tanque padrão: acompanha helpStrength (mais longe do líder, mais nitro)
+const EXTINGUISHER_GIFT = 0.6;                       // fração do tanque padrão de extintor que o NPC entrega
+const EXTINGUISHER_DEFAULT = 0.4;                    // recarga quando o item não traz quantidade (abate)
 
 function ammoGiftFor(gap) {
   const t = helpStrength(gap);
@@ -43,16 +45,10 @@ function giveBlueNitro(racer, amount) {
   racer.blueNitro = Math.max(racer.blueNitro, BLUE_NITRO.time * amount);
 }
 
-export const HELP_ITEMS = { ammo: 'MUNICAO', nitro: 'NITRO', blueNitro: 'NITRO AZUL', extinguisher: TRAP_TYPES.extinguisher.label };
+export const HELP_ITEMS = { ammo: 'MUNICAO', nitro: 'NITRO', blueNitro: 'NITRO AZUL', extinguisher: 'EXTINTOR' };
 
 const fill = slots => slots.reduce((sum, s) => sum + s.charges, 0) / Math.max(1, slots.reduce((sum, s) => sum + s.capacity, 0));
 const emptiest = slots => [...slots].sort((a, b) => a.charges / a.capacity - b.charges / b.capacity)[0];
-const isExtinguisher = slot => slot.type.id === 'extinguisher';
-// O extintor tem oferta própria; assim os dois NPCs não aparecem com o mesmo item.
-const pickThrowable = slots => emptiest(slots.filter(slot => !isExtinguisher(slot))) ?? emptiest(slots);
-
-// Quanto mais vida faltando e menos extintores na mala, maior a necessidade (1 = não precisa).
-const extinguisherLevel = (slots, life) => Math.min(1, life + EXTINGUISHER_LIFE * (slots.find(isExtinguisher)?.charges ?? 0));
 
 // Item de um tipo que o piloto talvez não tenha levado: usa o compartimento dele ou abre um novo.
 function addTrapOfType(slots, type) {
@@ -61,25 +57,19 @@ function addTrapOfType(slots, type) {
   else slots.push({ type, charges: 1, capacity: 1, gifted: true });   // `gifted`: não veio da compra inicial
 }
 
-function addExtinguisher(slots) {
-  const slot = slots.find(isExtinguisher);
-  if (slot) slot.charges++;
-  else slots.push({ type: TRAP_TYPES.extinguisher, charges: 1, capacity: 1, gifted: true });
-}
-
 // O que cada piloto tem e como receber. `levels` vão de 0 (acabou) a 1 (cheio); ausente = não usa aquilo.
 function playerSupplies(car, weapon, traps) {
   const lifeCap = () => 1;
   return {
     slots: () => traps.slots,
     hasTraps: () => traps.slots.length > 0,
-    pickTrap: () => pickThrowable(traps.slots),
+    pickTrap: () => emptiest(traps.slots),
     ammoSpace: () => ({ total: weapon.type.magazine + weapon.maxReserve, standard: weapon.type.reserve }),
     levels: () => ({
       ammo: (weapon.ammo + weapon.reserve) / (weapon.type.magazine + weapon.maxReserve),
       nitro: car.nitro,
       trap: traps.slots.length ? fill(traps.slots) : 1,
-      extinguisher: extinguisherLevel(traps.slots, car.health / lifeCap()),
+      extinguisher: extinguisherLevel(car, car.health / lifeCap()),   // tanque do extintor: quanto mais vida faltando e menos carga, maior a necessidade
     }),
     life: () => car.health / lifeCap(),           // fora de `levels`: vida não é item que o NPC oferece
     give: {
@@ -89,7 +79,7 @@ function playerSupplies(car, weapon, traps) {
       blueNitro(item) { giveBlueNitro(car, item.amount); },
       trap(item) { item.slot.charges++; },
       trapOfType(item) { addTrapOfType(traps.slots, item.type); },
-      extinguisher() { addExtinguisher(traps.slots); },
+      extinguisher(item) { refillExtinguisher(car, item.amount ?? EXTINGUISHER_DEFAULT); },
     },
   };
 }
@@ -99,13 +89,13 @@ function opponentSupplies(op) {
   return {
     slots: () => arsenal.traps,
     hasTraps: () => arsenal.traps.length > 0,
-    pickTrap: () => pickThrowable(arsenal.traps),
+    pickTrap: () => emptiest(arsenal.traps),
     ammoSpace: () => ({ total: arsenal.type.magazine + arsenal.maxReserve, standard: arsenal.type.reserve }),
     levels: () => ({
       ammo: (arsenal.ammo + arsenal.reserve) / (arsenal.type.magazine + arsenal.maxReserve),
       nitro: op.nitro,
       trap: fill(arsenal.traps),
-      extinguisher: extinguisherLevel(arsenal.traps, op.hp / lifeCap()),
+      extinguisher: extinguisherLevel(op, op.hp / lifeCap()),
     }),
     life: () => op.hp / lifeCap(),
     give: {
@@ -115,7 +105,7 @@ function opponentSupplies(op) {
       blueNitro(item) { giveBlueNitro(op, item.amount); },
       trap(item) { item.slot.charges++; },
       trapOfType(item) { addTrapOfType(arsenal.traps, item.type); },
-      extinguisher() { addExtinguisher(arsenal.traps); },
+      extinguisher(item) { refillExtinguisher(op, item.amount ?? EXTINGUISHER_DEFAULT); },
     },
   };
 }
@@ -190,6 +180,7 @@ export function createRoadsideHelp({ race, car, weapon, traps, onPlayerOffer, on
     const describe = id => {
       if (id === 'trap') return { id, slot: state.supplies.pickTrap() };
       if (id === 'nitro') return { id, amount: nitroGiftFor(gap) };
+      if (id === 'extinguisher') return { id, amount: EXTINGUISHER_GIFT };
       return id === 'ammo' ? { id, amount: ammoGiftFor(gap) } : { id };
     };
     let dist = racer.dist + SPAWN_AHEAD;

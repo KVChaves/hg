@@ -7,7 +7,7 @@ import { createGunRig } from './guns/gunRig.js';
 import { drawHandImage, paintHandSet } from './handArt.js';
 
 // Mãos do piloto e arma. A esquerda fica sempre no volante; a direita segue a ação:
-// volante (parado), alavanca (trocando marcha), registro do nitro, botão da armadilha,
+// volante (parado), alavanca (trocando marcha), registro do nitro, gatilho do extintor, botão da armadilha,
 // arma (atirando) ou munição (recarregando).
 
 // Posição no aro em radianos: 120 graus entre as mãos, simétricas em relação ao topo.
@@ -23,6 +23,8 @@ const HOLD_AFTER_SHOT = 1.6, SHIFT_DURATION = 0.4, JUST_SHOT_TIME = 0.25;
 const REQUEST_LIFETIME = 0.6, BUTTON_PRESS_TIME = 0.16, BUTTON_PRESS_DEPTH = 2, BUTTON_REACH = 14;
 const GUN_BLEND_SPEED = 26, RELOAD_BLEND_SPEED = 10, HAND_TRAVEL_TIME = 0.13;
 const NITRO_HAND_TWIST = -0.35, NITRO_SHAKE_SPEED = 40;
+// Extintor: os dedos (topo da imagem do punho) ficam no gatilho e apertam em pulsos enquanto o jato sai.
+const EXTINGUISHER_REACH = 12, EXTINGUISHER_SQUEEZE = 2, EXTINGUISHER_SQUEEZE_SPEED = 18, EXTINGUISHER_HAND_TWIST = 0.15;
 
 // Recuo como mola: o tiro empurra e a arma volta balançando. Cada arma tem o seu jeito (art.recoil).
 const RECOIL_IMPULSE = 11, SHAKE_TIME = 0.1;
@@ -33,7 +35,7 @@ const BOLT_GRAB = 6;                               // o punho fechado segura o f
 const lerp = (a, b, t) => a + (b - a) * t;
 const ease = (current, target, speed, dt) => current + (target - current) * (1 - Math.exp(-speed * dt));
 
-export function createHands({ weapon, traps, look, cabin, customs, isAiming, wantsFire, wantsNitro, onGunSound }) {
+export function createHands({ weapon, traps, look, cabin, customs, isAiming, wantsFire, wantsNitro, wantsExtinguisher = () => false, isSpraying = () => false, onGunSound }) {
   // Estilo das mãos escolhido na garagem (peça `hands` da cabine); cada estilo é pintado uma vez só.
   const handSets = {};
   const handSet = () => (handSets[cabin.loadout.hands] ??= paintHandSet(cabin.loadout.hands));
@@ -65,6 +67,7 @@ export function createHands({ weapon, traps, look, cabin, customs, isAiming, wan
     if (weapon.isReloading) return 'reload';
     if (isAiming() || wantsFire() || fireRequest > 0 || weapon.sinceShot < JUST_SHOT_TIME || handOnAction()) return 'gun';
     if (trapRequest > 0 || buttonPress > 0) return 'trap';
+    if (wantsExtinguisher()) return 'extinguisher';
     if (wantsNitro()) return 'nitro';
     if (weapon.sinceShot < HOLD_AFTER_SHOT) return 'gun';
     return shiftTimer > 0 ? 'shifter' : 'wheel';
@@ -76,6 +79,7 @@ export function createHands({ weapon, traps, look, cabin, customs, isAiming, wan
   const isHoldingGun = () => state === 'gun' || state === 'reload';
   const isGunReady = () => state === 'gun' && arrived();
   const isNitroReady = () => state === 'nitro' && arrived();
+  const isExtinguisherReady = () => state === 'extinguisher' && arrived();
 
   // Pedidos ficam guardados por um instante; se a mão seguir ocupada, são descartados.
   function requestFire() { fireRequest = REQUEST_LIFETIME; }
@@ -205,6 +209,10 @@ export function createHands({ weapon, traps, look, cabin, customs, isAiming, wan
         const shake = Math.round(Math.sin(nitroClock * NITRO_SHAKE_SPEED));
         return { ...projectCabinPixel(grips.nitro.x + shake, grips.nitro.y, look), angle: NITRO_HAND_TWIST };
       }
+      case 'extinguisher': {
+        const squeeze = isSpraying() ? EXTINGUISHER_SQUEEZE * (0.6 + 0.4 * Math.sin(nitroClock * EXTINGUISHER_SQUEEZE_SPEED)) : 0;
+        return { ...projectCabinPixel(grips.extinguisher.x, grips.extinguisher.y + EXTINGUISHER_REACH + Math.round(squeeze), look), angle: EXTINGUISHER_HAND_TWIST };
+      }
       case 'trap': {
         // Os dedos ficam no topo da imagem do punho: desce o centro para eles tocarem o botão.
         const push = buttonPress > 0 ? BUTTON_PRESS_DEPTH : 0;
@@ -292,5 +300,5 @@ export function createHands({ weapon, traps, look, cabin, customs, isAiming, wan
   // Refaz a arma depois de uma mudança na oficina.
   function rebuildGun(id) { for (const key of Object.keys(rigs)) if (key.startsWith(`${id}{`) || key === `${id}null`) delete rigs[key]; }
 
-  return { update, draw, isHoldingGun, isGunReady, isNitroReady, requestFire, requestTrap, rebuildGun };
+  return { update, draw, isHoldingGun, isGunReady, isNitroReady, isExtinguisherReady, requestFire, requestTrap, rebuildGun };
 }

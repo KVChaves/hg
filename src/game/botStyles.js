@@ -15,6 +15,7 @@ import { WEAPON_TYPES } from './weaponTypes.js';
 //            curveTraps: prefere soltar óleo e espinhos na entrada das curvas fechadas.
 //  empCrowd  quantos rivais perto pedem um pulso EMP; shieldAt / extinguishAt: vida (0 a 1) em que usa escudo e extintor.
 //  swarm     não se importa de atacar quem já está sendo atacado.
+//  backShots vontade (0 a 1) de pôr a cabeça para fora da janela e atirar em quem vem atrás, como os jogadores fazem.
 //  items     preferência no NPC de estrada (multiplica o quanto falta de cada coisa).
 export const BOT_STYLES = {
   hunter: {
@@ -24,7 +25,7 @@ export const BOT_STYLES = {
     keepAt: [14, 55], patience: 0, chaseNitro: true, escapeNitro: false, defendNitro: false,
     ram: 0.25, block: 0.15, jink: 0.4, draft: 0.8,
     dodge: 0.85, trapLane: false, curveTraps: false, trapPause: [16, 30], powerupPause: [2, 4],
-    empCrowd: 1, shieldAt: 0.6, extinguishAt: 0.5, swarm: true,
+    empCrowd: 1, shieldAt: 0.6, extinguishAt: 0.5, swarm: true, backShots: 0.35,
     items: { ammo: 1.2, nitro: 1.3, trap: 0.8, extinguisher: 0.8 },
   },
   tick: {
@@ -34,7 +35,7 @@ export const BOT_STYLES = {
     keepAt: [6, 28], patience: 4, chaseNitro: true, escapeNitro: false, defendNitro: false,
     ram: 0.3, block: 0, jink: 0.6, draft: 1,
     dodge: 0.8, trapLane: false, curveTraps: false, trapPause: [12, 24], powerupPause: [2, 4],
-    empCrowd: 1, shieldAt: 0.5, extinguishAt: 0.45, swarm: true,
+    empCrowd: 1, shieldAt: 0.5, extinguishAt: 0.45, swarm: true, backShots: 0.25,
     items: { ammo: 1.5, nitro: 1, trap: 0.7, extinguisher: 0.8 },
   },
   brawler: {
@@ -44,7 +45,7 @@ export const BOT_STYLES = {
     keepAt: [0, 12], patience: 0, chaseNitro: true, escapeNitro: false, defendNitro: false,
     ram: 1, block: 0.4, jink: 0, draft: 0.6,
     dodge: 0.6, trapLane: true, curveTraps: false, trapPause: [14, 26], powerupPause: [1.5, 3],
-    empCrowd: 2, shieldAt: 0.75, extinguishAt: 0.5, swarm: true,
+    empCrowd: 2, shieldAt: 0.75, extinguishAt: 0.5, swarm: true, backShots: 0.45,
     items: { ammo: 1, nitro: 1.3, trap: 0.9, extinguisher: 1.1 },
   },
   marksman: {
@@ -54,7 +55,7 @@ export const BOT_STYLES = {
     keepAt: [45, 150], patience: 7, chaseNitro: false, escapeNitro: true, defendNitro: false,
     ram: 0, block: 0, jink: 0.8, draft: 0,
     dodge: 0.95, trapLane: false, curveTraps: true, trapPause: [18, 32], powerupPause: [2, 4],
-    empCrowd: 1, shieldAt: 0.65, extinguishAt: 0.5, swarm: false,
+    empCrowd: 1, shieldAt: 0.65, extinguishAt: 0.5, swarm: false, backShots: 0.5,
     items: { ammo: 1.6, nitro: 0.8, trap: 0.9, extinguisher: 0.9 },
   },
   blocker: {
@@ -64,7 +65,7 @@ export const BOT_STYLES = {
     keepAt: null, patience: 0, chaseNitro: false, escapeNitro: false, defendNitro: true,
     ram: 0.6, block: 1, jink: 0, draft: 0,
     dodge: 0.8, trapLane: true, curveTraps: false, trapPause: [10, 18], powerupPause: [2, 4],
-    empCrowd: 1, shieldAt: 0.6, extinguishAt: 0.55, swarm: true,
+    empCrowd: 1, shieldAt: 0.6, extinguishAt: 0.55, swarm: true, backShots: 0.8,
     items: { ammo: 1, nitro: 0.8, trap: 1.4, extinguisher: 1 },
   },
   vulture: {
@@ -74,7 +75,7 @@ export const BOT_STYLES = {
     keepAt: [10, 40], patience: 3, chaseNitro: true, escapeNitro: true, defendNitro: false,
     ram: 0.3, block: 0, jink: 0.5, draft: 0.5,
     dodge: 0.85, trapLane: false, curveTraps: false, trapPause: [16, 30], powerupPause: [2, 4],
-    empCrowd: 2, shieldAt: 0.6, extinguishAt: 0.5, swarm: true,
+    empCrowd: 2, shieldAt: 0.6, extinguishAt: 0.5, swarm: true, backShots: 0.4,
     items: { ammo: 1.3, nitro: 1, trap: 0.8, extinguisher: 1 },
   },
   trapper: {
@@ -84,12 +85,18 @@ export const BOT_STYLES = {
     keepAt: null, patience: 0, chaseNitro: false, escapeNitro: true, defendNitro: false,
     ram: 0, block: 0.5, jink: 0.4, draft: 0,
     dodge: 1, trapLane: true, curveTraps: true, trapPause: [6, 14], powerupPause: [2, 4],
-    empCrowd: 2, shieldAt: 0.6, extinguishAt: 0.5, swarm: false,
+    empCrowd: 2, shieldAt: 0.6, extinguishAt: 0.5, swarm: false, backShots: 0.6,
     items: { ammo: 0.8, nitro: 0.9, trap: 1.8, extinguisher: 0.9 },
   },
 };
 
-export const styleOf = racer => BOT_STYLES[racer.profile?.style] ?? BOT_STYLES.hunter;
+// O estilo do bot com os ajustes do jogador do ranking que ele imita (`profile.tweaks`, ver rankedPlay.js).
+export function styleOf(racer) {
+  const profile = racer.profile, base = BOT_STYLES[profile?.style] ?? BOT_STYLES.hunter;
+  if (!profile?.tweaks) return base;
+  if (profile.mergedStyle?.base !== base) profile.mergedStyle = { base, style: { ...base, ...profile.tweaks } };
+  return profile.mergedStyle.style;
+}
 
 // A arma de qualquer piloto: a do bot vem do arsenal; a do jogador e a de quem é simulado em outro navegador vêm de
 // `weaponId` (o jogador local ao equipar, os remotos ao serem vistos atirando). Nulo enquanto ninguém sabe.

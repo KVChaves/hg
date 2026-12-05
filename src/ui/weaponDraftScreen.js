@@ -1,4 +1,5 @@
 import { VIEW } from '../config.js';
+import { drawAmmoLock, drawCardBack } from './uiArt.js';
 import { ctxText, textWidth } from '../art/font.js';
 import { DRAFT_TIMING, duelTime, pairWinner, roundTime, stageTime } from '../game/weaponDraft.js';
 import { WEAPON_TYPES } from '../game/weaponTypes.js';
@@ -16,6 +17,7 @@ const HAND = { tipX: 7, tipY: 30 }, REST_Y = 316, HAND_EASE = 0.35;      // pont
 const KICK_AFTER = 20000, KICK = { y: 343, width: 84, height: 14, gap: 4 };   // ms até o admin poder tirar quem não escolhe
 const DUEL = { x: 40, y: 112, width: 560, height: 190 };
 const OK_BUTTON = { x: 240, y: 142, width: 160, height: 30 }, ROSTER_TOP = 190;
+const LOCK_OPENING = 0.7, LOCK_SHOWN = 1.4;            // segundos: o cadeado abrindo e quanto ele ainda fica na carta
 const SKIN = '#e8b48a', SKIN_SHADE = '#c08060', INK = COLOR.ink;
 const PLAYER_COLORS = ['#e83030', '#3080f0', '#40c040', '#f0c020', '#c050e0', '#30d0d0', '#f08030', '#e8e4dc'];
 const COUNT_WORDS = ['PEDRA...', 'PAPEL...', 'TESOURA!'];
@@ -221,6 +223,8 @@ export function createWeaponDraftScreen({ stage, thumbOf, onPick, onPoint = () =
     ctx.fillRect(x, y, width, height);
     ctx.fillStyle = hovered ? COLOR.tileHover : COLOR.tile;
     ctx.fillRect(x + 1, y + 1, width - 2, height - 2);
+    drawCardBack(ctx, card, owned ? 'card-locked' : mine || hovered ? 'card-selected' : 'card');
+    if (mine || hovered) { ctx.fillStyle = 'rgba(176, 96, 40, .22)'; ctx.fillRect(x + 1, y + 1, width - 2, height - 2); }
     ctx.fillStyle = COLOR.tileBevel;
     ctx.fillRect(x + 1, y + 1, width - 2, 1);
     ctx.fillStyle = COLOR.tileDark;
@@ -435,6 +439,11 @@ export function createWeaponDraftScreen({ stage, thumbOf, onPick, onPoint = () =
       if (clickable) markClickable(card);
       drawCard(ctx, card, { hovered: clickable && inside(card, pointer.x, pointer.y), mine, owned: Boolean(winner) });
       if (owner) { ctx.fillStyle = 'rgba(24,10,5,.5)'; ctx.fillRect(card.x + 1, card.y + 1, card.width - 2, card.height - 2); }   // de rodada anterior: fora da disputa
+      // Cadeado: fechado na arma que já tem dono ou em disputa; decidido o duelo, ele se abre.
+      const duel = result?.segments.find(segment => segment.duel.w === card.id);
+      const since = duel ? state.elapsed - duel.end : 0;
+      if (owner) drawAmmoLock(ctx, card.x + card.width / 2, card.y + 10, 0);
+      else if (duel && since < LOCK_SHOWN) drawAmmoLock(ctx, card.x + card.width / 2, card.y + 10, since / LOCK_OPENING);
       drawDocked(ctx, card, players);
       if (result && !decided && result.contested.has(card.id)) centered(ctx, 'DISPUTA!', card.x + card.width / 2, card.y + card.height + 4, Math.floor(state.elapsed * 4) % 2 ? COLOR.danger : COLOR.gold);
     }

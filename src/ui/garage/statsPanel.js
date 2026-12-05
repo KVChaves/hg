@@ -2,6 +2,7 @@ import { ctxText, textWidth } from '../../art/font.js';
 import { CAR_MAX_HP, CAR_TOUGHNESS, NITRO_DRAIN } from '../../config.js';
 import { partStats } from '../../game/carUpgrades.js';
 import { upgradeFactor } from '../../game/shop.js';
+import { EXTINGUISHER_LIFE } from '../../game/extinguisher.js';
 import { bandFactor, buildWeapon, RANGE_BANDS } from '../../game/weaponParts.js';
 import { WEAPON_TYPES } from '../../game/weaponTypes.js';
 import { clearClickable, COLOR, drawButton, drawHeading, inside, panelBox } from '../panelKit.js';
@@ -28,6 +29,9 @@ function carSection({ upgrades, parts }) {
   const baseLife = CAR_MAX_HP * CAR_TOUGHNESS;
   const life = baseLife * upgradeFactor('life', upgrades.life);
   const nitroTime = upgradeFactor('nitro', upgrades.nitro) * stats.nitroTank / (NITRO_DRAIN * stats.nitroDrain);
+  // Vida que o tanque cheio do extintor devolve, em pontos (o Pacto de Sangue dobra).
+  const heal = share => share * life * (stats.pact ? 2 : 1);
+  const extinguisherHeal = heal(EXTINGUISHER_LIFE * upgradeFactor('extinguisher', upgrades.extinguisher));
   const rows = [
     row('VIDA (HP)', String(Math.round(life)), life - baseLife),
     bonus('DEFESA EM BATIDA', 1 - stats.crash * stats.taken),
@@ -36,6 +40,7 @@ function carSection({ upgrades, parts }) {
     bonus('DANO CAUSADO', stats.dealt - 1),
     row('DURACAO DO NITRO', `${round(nitroTime, 1)}S`, nitroTime - 1 / NITRO_DRAIN),
     bonus('ACELERACAO DO NITRO', stats.nitroAccel - 1),
+    row('CURA DO EXTINTOR (TANQUE)', String(Math.round(extinguisherHeal)), extinguisherHeal - heal(EXTINGUISHER_LIFE)),
   ];
   return { title: 'CARRO', rows };
 }

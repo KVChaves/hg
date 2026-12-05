@@ -1,4 +1,3 @@
-import { raiseShield, RESPAWN_SHIELD_TIME } from './shield.js';
 import { surface } from './surface.js';
 import { shakeOpponent } from './shake.js';
 import { BLUE_NITRO, CAR_MAX_HP, CAR_TOUGHNESS, MAX_SPEED, NITRO_ACCEL, NITRO_DRAIN, NITRO_MAX_SPEED, SLIPSTREAM_KMH } from '../config.js';
@@ -50,6 +49,16 @@ function createArsenal(profile) {
   };
 }
 
+// Troca o perfil do bot (arma, itens, melhorias e estilo; ver rankedPlay.js). Vale a partir da próxima largada,
+// quando resetOpponent monta o arsenal de novo.
+export function assignProfile(op, profile) {
+  op.profile = profile;
+  op.maxHp = CAR_MAX_HP * CAR_TOUGHNESS * upgradeFactor('life', profile.upgrades.life);
+  op.hp = Math.min(op.hp, op.maxHp);
+  op.nitroCapacity = upgradeFactor('nitro', profile.upgrades.nitro);
+  op.extinguisherCapacity = upgradeFactor('extinguisher', profile.upgrades.extinguisher);
+}
+
 // Volta o adversário ao estado de largada, para uma nova corrida.
 export function resetOpponent(op) {
   Object.assign(op.arsenal, createArsenal(op.profile));
@@ -63,6 +72,7 @@ export function resetOpponent(op) {
   resetRig(op.rig);
   for (const name in op.effects) op.effects[name] = 0;
   Object.assign(op, { nitro: 0, nitroToFill: 1, nitroActive: false, nitroBurst: 0, nitroWait: between(NITRO_FIRST_WAIT), driftAngle: 0, blueNitro: 0 });
+  Object.assign(op, { extinguisher: 1, spraying: false, puffIn: 0, soundIn: 0, extinguishing: false });
   op.model.setNitro(false);
   op.model.setFlash(false);
   op.group.visible = true;
@@ -85,6 +95,7 @@ function createOpponent(scene, index) {
     hp: maxHp, maxHp, nitroCapacity: upgradeFactor('nitro', profile.upgrades.nitro), destroyed: 0, protectedFor: 0, grudge: 0, grudgeTarget: null,
     flip: null, rig: createRig(), overturned: false, spin: 0, nose: 0, knock: 0, laneRate: 0, exploded: false, dead: 0, flash: 0, effects: createEffects(), dodgeTime: 0,
     nitro: 0, nitroToFill: 1, nitroActive: false, nitroBurst: 0, nitroWait: between(NITRO_FIRST_WAIT), driftAngle: 0, blueNitro: 0,
+    extinguisher: 1, extinguisherCapacity: upgradeFactor('extinguisher', profile.upgrades.extinguisher), spraying: false, puffIn: 0, soundIn: 0, extinguishing: false,   // extinguisher.js
     vy: 0, airborne: false, flying: false, sunk: 0, jump: null, impact: 0,   // voo nas rampas e queda no rio (flight.js)
     tactics: createTactics(), quarry: null, errand: null, blocker: null, nitroUrge: false,   // estilo de jogo (botTactics.js)
   };
@@ -342,7 +353,6 @@ function revive(op) {
   op.flip = null;
   op.nose = op.spin = op.knock = 0;
   op.protectedFor = RESPAWN_PROTECTION;
-  raiseShield(op, op.maxHp / CAR_TOUGHNESS, RESPAWN_SHIELD_TIME);       // volta com escudo por 5 s
 }
 
 // Carro simulado em outro navegador: segue a última posição recebida, com um pouco de previsão entre os pacotes.

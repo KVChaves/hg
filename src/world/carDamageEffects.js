@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { TRACK_WIDTH } from '../config.js';
+import { nearestIndex, track } from './track.js';
 
 // Fumaça e chamas são quadrados virados para a câmera com as texturas do jogo original.
 
@@ -6,7 +8,10 @@ import * as THREE from 'three';
 // Cada `racer` é { x, z, yaw, vx, vz, health (0 a 1), burning (em chamas pela besta), elevation (metros, ao capotar), visible,
 // cloaked (camuflado: some a fumaça e o fogo do dano, mas o fogo da besta continua) }.
 
-const SMOKE_POOL = 280, FIRE_POOL = 260;
+const SMOKE_POOL = 280, FIRE_POOL = 260, MUD_POOL = 160;
+// Barro: nos mapas com `mud`, o carro fora do asfalto e andando joga torrões pelas rodas de trás.
+const MUD_RATE = 16, MUD_MIN_SPEED = 8, MUD_EDGE = TRACK_WIDTH / 2 + 1.2, MUD_LIFE = [0.35, 0.7], MUD_RISE = [1.2, 2.8], MUD_SIZE = 0.34;
+const REAR_WHEELS = [{ x: -0.85, y: 0.3, z: 1.4 }, { x: 0.85, y: 0.3, z: 1.4 }];
 const QUAD_PER_SIZE = 2.2;                                        // lado do quadrado em relação ao tamanho da partícula
 const FIRE_TINTS = [0xff6a50, 0xffc080, 0xffffff];               // do fim para o começo da chama; a textura já é laranja
 
@@ -62,11 +67,12 @@ function createPool(scene, size, material) {
 export function createCarDamageEffects(scene, racerCount, getCamera) {
   const smoke = createPool(scene, SMOKE_POOL, spriteMaterial('assets/fx/smoke.png'));
   const fire = createPool(scene, FIRE_POOL, spriteMaterial('assets/fx/fire.png', { fog: false }));
+  const mud = createPool(scene, MUD_POOL, spriteMaterial('assets/fx/mud-puff.png'));
   const unit0 = new THREE.Quaternion(), facing = new THREE.Quaternion(), spin = new THREE.Quaternion(), unit = new THREE.Vector3(), place = new THREE.Vector3(), scaleVec = new THREE.Vector3();
   const Z_AXIS = new THREE.Vector3(0, 0, 1);
   const matrix = new THREE.Matrix4();
   const emitters = Array.from({ length: racerCount }, (_, index) => ({
-    smoke: 0, fire: 0,
+    smoke: 0, fire: 0, mud: 0, near: -1,
     // Cada carro pega fogo em lugares diferentes.
     firePoints: Array.from({ length: FIRE_POINTS_PER_CAR }, (__, k) => FIRE_POINTS[(index * 2 + k * 2) % FIRE_POINTS.length]),
   }));
@@ -88,7 +94,24 @@ export function createCarDamageEffects(scene, racerCount, getCamera) {
     return pool.next === 0 ? pool.particles.length - 1 : pool.next - 1;
   }
 
+  function splash(racer, emitter, dt) {
+    if (!track.mud || Math.hypot(racer.vx, racer.vz) < MUD_MIN_SPEED) return;
+    const away = k => Math.hypot(racer.x - track.px[k], racer.z - track.pz[k]);
+    let k = nearestIndex(racer.x, racer.z, emitter.near < track.count ? emitter.near : -1);
+    if (away(k) > 60) k = nearestIndex(racer.x, racer.z, -1);       // voltou à pista ou mudou de mapa
+    emitter.near = k;
+    const lateral = Math.abs(-(racer.x - track.px[k]) * track.tz[k] + (racer.z - track.pz[k]) * track.tx[k]);
+    if (lateral < MUD_EDGE || track.roll[k] !== 0 || track.gap[k]) return;
+    emitter.mud += MUD_RATE * dt;
+    for (; emitter.mud >= 1; emitter.mud--) {
+      const index = spawn(mud, racer, REAR_WHEELS[Math.random() < 0.5 ? 0 : 1], 0.7, MUD_LIFE, MUD_RISE, MUD_SIZE);
+      mud.mesh.setColorAt(index, mud.color.setHex(0xffffff));
+      mud.mesh.instanceColor.needsUpdate = true;
+    }
+  }
+
   function emit(racer, emitter, dt) {
+    splash(racer, emitter, dt);
     const stage = racer.cloaked ? STAGES[0] : STAGES.find(candidate => racer.health > candidate.above);
     emitter.smoke += stage.smokeRate * dt;
     for (; emitter.smoke >= 1; emitter.smoke--) {
@@ -151,12 +174,14 @@ export function createCarDamageEffects(scene, racerCount, getCamera) {
     reset() {
       clearPool(smoke);
       clearPool(fire);
+      clearPool(mud);
     },
     update(dt, racers) {
       if (dt <= 0) return;
       getCamera().getWorldQuaternion(facing);
       racers.forEach((racer, i) => { if (racer.visible) emit(racer, emitters[i], dt); });
       step(smoke, dt, smokeSize);
+      step(mud, dt, smokeSize);
       step(fire, dt, fireSize, fireColor);
     },
   };

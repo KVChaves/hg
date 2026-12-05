@@ -13,6 +13,8 @@ import { enableCulling } from './instancing.js';
 import { collectSolids, createShotBlock } from './shotBlock.js';
 import { flushProps } from './biomes/propKit.js';
 import { pngNow } from '../cabin/pngPixels.js';
+import { buildRoadside } from './roadside.js';
+import { useImage } from './textures.js';
 
 const pngReady = path => Boolean(pngNow(path));
 
@@ -81,8 +83,8 @@ function addGround(group, biome, bounds, groundMaterial) {
 
 // `paint` só desenha quando não há imagem; `overlay` vai por cima de qualquer um dos dois (folhas, pedrinhas).
 // `edge` e `center` são as faixas pintadas; em piso natural ficam de fora (null).
-function roadTexture({ base, variation, edge, center, paint, overlay, image, shade }) {
-  const asphalt = surfaceTexture({ base, variation, image, shade });
+function roadTexture({ base, variation, edge, center, paint, overlay, image, shade, tint }) {
+  const asphalt = surfaceTexture({ base, variation, image, shade, tint });
   const ctx = asphalt.image.getContext('2d');
   if (!image || !pngReady(image)) paint?.(ctx);
   overlay?.(ctx);
@@ -252,6 +254,8 @@ function addPier(group, deckMaterial, outer, isGap) {
   group.add(mesh);
 }
 
+const FINISH = useImage('assets/road/finish.png');
+
 function addStartLine(group, biome) {
   const canvas = document.createElement('canvas');
   canvas.width = 16; canvas.height = 4;
@@ -263,7 +267,7 @@ function addStartLine(group, biome) {
 
   const t = trackAt(0), yaw = Math.atan2(-t.tx, -t.tz);
   const line = new THREE.Mesh(new THREE.PlaneGeometry(TRACK_WIDTH, 2.4),
-    new THREE.MeshBasicMaterial({ map: pixelTexture(canvas), polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }));
+    new THREE.MeshBasicMaterial({ map: pixelTexture(pngNow(FINISH) ?? canvas), polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }));
   line.position.set(t.x, t.y + 0.02, t.z);
   line.rotation.set(-Math.PI / 2, 0, yaw);
   group.add(line);
@@ -342,6 +346,7 @@ export function createWorldScene() {
     scene.add(content);
 
     currentBiome = biome;
+    track.mud = biome.mud ?? false;                  // carro fora da estrada levanta barro (carDamageEffects.js)
     scene.background = new THREE.Color(biome.sky);
     scene.fog.color.setHex(biome.sky);
     [scene.fog.near, scene.fog.far] = biome.fog;
@@ -349,7 +354,15 @@ export function createWorldScene() {
 
     atmosphere.setBiome(biome);
     const texture = surfaceTexture(biome.ground);
-    if (!biome.ground.image || !pngReady(biome.ground.image)) biome.ground.paint?.(texture.image.getContext('2d'));
+    const { image, keepPaint, paint } = biome.ground;
+    if (!image || !pngReady(image) || keepPaint) {   // `keepPaint`: os detalhes pintados vão por cima da imagem
+      const ctx = texture.image.getContext('2d');
+      ctx.save();
+      ctx.scale(texture.image.width / 64, texture.image.height / 64);
+      paint?.(ctx);
+      ctx.restore();
+      texture.needsUpdate = true;
+    }
     const groundMaterial = new THREE.MeshBasicMaterial({ map: texture, side: THREE.DoubleSide });
     const bounds = trackBounds();
     shotBlock.setGround(addGround(content, biome, bounds, groundMaterial));
@@ -375,6 +388,7 @@ export function createWorldScene() {
       pending: new Map(),
       onUpdate: animation => biomeAnimations.push(animation), group: content, random: createRandom(seed + 2), bounds, heightAt: track.heightAt, spotIsClear: (() => { const isClear = spotChecker(), inCastle = castleFootprint(layout); return (x, z, distance) => isClear(x, z, distance) && !isOverChasm(x, z) && !inCastle(x, z); })(), isOpen: openCheck(layout),
     };
+    buildRoadside(content, biome, props.isOpen);
     biome.addProps(props);
     flushProps(props);
     return layout;

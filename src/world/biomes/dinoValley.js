@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { paintTreeLine } from './horizon.js';
+import { addFlora } from './flora.js';
 import { paintGradient, paintSilhouette } from '../atmosphere.js';
 import { pixelTexture, useImage } from '../textures.js';
 import { acrossRoad, billboard, nearRoad, pickFrom, scatter, solid } from './propKit.js';
@@ -58,6 +60,7 @@ export const DINO_VALLEY = {
     storm: { length: 170, label: 'PICHE', color: 0x8a7444, fog: [20, 150], wind: 4, grip: 0.66, flooded: true, waterColor: '#17120e' },
     tunnels: { count: 0, length: [0, 0] },           // vale aberto: só as ossadas passam por cima da pista
   },
+  mud: true,                                         // fora da estrada levanta barro
   ground: {
     base: [126, 140, 58], variation: 20,
     paint(ctx) { for (const color of ['#98a844', '#6a8030', '#b8a850']) { ctx.fillStyle = color; for (let i = 0; i < 34; i++) ctx.fillRect(Math.random() * 64, Math.random() * 64, 1 + Math.random() * 2, 1); } },
@@ -91,6 +94,7 @@ export const DINO_VALLEY = {
       for (let y = 0; y < height * 0.6; y++) ctx.fillRect(x + Math.sin(y * 0.5) * 1.5, horizon - height + y, 1, 1);
     }
     paintSilhouette(ctx, w, h, '#a8a058', 13, 4, 2);
+    paintTreeLine(ctx, w, h, { far: ['#c8c488', 0.6], near: ['#8a9a50', 0.45] });
   },
 
   addProps(ctx) {
@@ -107,6 +111,10 @@ export const DINO_VALLEY = {
 
     // Samambaias nas encostas: o carro passa por elas.
     nearRoad(ctx, { count: 800, from: 15, to: RIM + 6, sizeOf: random => 0.7 + random() * 1.1, parts: [billboard(paintFern(FERN_GREENS), 4.4, 3)] });
+
+    addFlora(ctx, { kind: 'vine', count: 150, from: 16, to: RIM + 8, height: 2.4, tint: 0xd8ffc0 });
+    addFlora(ctx, { kind: 'bush', count: 90, from: RIM - 4, to: RIM + 12, height: 4, tint: 0xc8e8a0 });
+    addFlora(ctx, { kind: 'grass', count: 380, from: 13, to: RIM, height: 1.1, tint: 0xffe8a0 });
 
     const rock = new THREE.DodecahedronGeometry(2, 0);
     nearRoad(ctx, { count: 70, from: RIM, to: RIM + 12, sizeOf: random => [0.6 + random(), 0.5 + random() * 0.8, 0.6 + random()], parts: [{ geometry: rock, material: solid(0xffffff), colorOf: pickFrom([0x8a7a5e, 0x9a8a68, 0x75664e]) }] });

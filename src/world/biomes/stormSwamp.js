@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { addFlora } from './flora.js';
+import { paintTreeLine } from './horizon.js';
 import { paintGradient, paintSilhouette } from '../atmosphere.js';
 import { alongRoad, EDGE, nearRoad, overRoad, scatter, solid } from './propKit.js';
 import { reedClump, swampCypress } from './plants.js';
@@ -27,6 +29,7 @@ export const STORM_SWAMP = {
     storm: { length: 240, label: 'ATOLEIRO', color: 0x1e2a22, fog: [3, 30], wind: 6, grip: 0.58, flooded: true, waterColor: '#2a4a32' },
     tunnels: { count: 3, length: [70, 110], open: true },   // copas de ciprestes: abrigo dos raios
   },
+  mud: true,                                         // fora da estrada levanta barro
   ground: {
     base: [38, 48, 34], variation: 16,
     paint(ctx) {
@@ -75,9 +78,13 @@ export const STORM_SWAMP = {
       while (y < h * 0.78) { const nx = x + (Math.random() * 10 - 5), ny = y + 4 + Math.random() * 6; for (let k = 0; k < 6; k++) ctx.fillRect(x + (nx - x) * k / 6, y + (ny - y) * k / 6, 1, 1); x = nx; y = ny; }
     }
     paintSilhouette(ctx, w, h, '#0a0e0c', 14, 12, 4);          // mata do pântano no horizonte
+    paintTreeLine(ctx, w, h, { far: ['#121824', 0.8], near: ['#080c0a', 0.78] });
   },
 
   addProps(ctx) {
+    addFlora(ctx, { kind: 'vine', count: 180, from: SIDE + 1, to: SIDE + 20, height: 3, tint: 0x88b090 });
+    addFlora(ctx, { kind: 'bush', count: 110, from: SIDE + 5, to: SIDE + 26, height: 4.5, tint: 0x607860 });
+    addFlora(ctx, { kind: 'grass', count: 280, from: SIDE, to: SIDE + 12, height: 0.9, tint: 0x90a878 });
     // Ciprestes mortos: tronco que alarga no pé, galhos secos e barba-de-velho pendurada.
     const CYPRESS = [0x24321e, 0x2a3a24, 0x1e2a1a, 0x30402a];
     const cypresses = [swampCypress({ colors: CYPRESS }), swampCypress({ height: 14, colors: CYPRESS }), swampCypress({ height: 10, colors: CYPRESS })];

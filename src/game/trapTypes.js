@@ -5,7 +5,7 @@
 // A barreira (`barrier`) cai atrás como as armadilhas, mas é um obstáculo sólido (game/obstacles.js, tipo `barrier`).
 // Os power-ups (`powerup`) fazem efeito na hora. Os itens de ataque e controle só podem ser usados depois de TRAPS_UNLOCK_TIME; os de defesa, desde a largada.
 
-// `category`: como o item é usado. defense protege quem leva (extintor, escudo) ou desarma o ataque dos outros (EMP); control atrapalha o rival
+// `category`: como o item é usado. defense protege quem leva (escudo, camuflagem) ou desarma o ataque dos outros (EMP); control atrapalha o rival
 // (pneu, aderência, visão, direção, barreira); attack machuca (dinamite, mina, arpão). Só organiza a garagem e não muda o jogo, então não afeta o online.
 // `damage` (dinamite): vida (escala de CAR_MAX_HP) que a explosão tira de quem pisou; quem está em volta leva menos, até 40% nas bordas (game/traps.js).
 export const ITEM_CATEGORIES = [
@@ -20,7 +20,6 @@ export const TRAP_TYPES = {
   paint: { id: 'paint', category: 'control', label: 'TINTA', caughtText: 'NA TINTA', price: 40, maxCharges: 3, summary: 'COBRE O PARA-BRISA', charges: 1, halfLength: 1.6, halfWidth: 2.4, life: 20, effect: 'paint', duration: 7 },
   dynamite: { id: 'dynamite', category: 'attack', label: 'DINAMITE', caughtText: 'NA DINAMITE', price: 75, maxCharges: 4, summary: 'DANO 50 (20 NA BORDA) EM AREA', charges: 2, halfLength: 1.0, halfWidth: 1.3, life: 90, radius: 8, damage: 50 },
   smoke: { id: 'smoke', category: 'control', label: 'FUMACA', caughtText: 'NA FUMACA', price: 50, maxCharges: 3, summary: 'ESCONDE A PISTA', charges: 1, halfLength: 8, halfWidth: 6.5, life: 9, effect: 'smoke', duration: 3 },
-  extinguisher: { id: 'extinguisher', category: 'defense', label: 'EXTINTOR', price: 75, maxCharges: 3, summary: 'RECUPERA 20% DA VIDA', charges: 1, powerup: true },
   shield: { id: 'shield', category: 'defense', label: 'ESCUDO', price: 90, maxCharges: 2, summary: 'ABSORVE 80% DA VIDA POR 8 S', charges: 1, powerup: true },
   emp: { id: 'emp', category: 'defense', label: 'PULSO EMP', price: 100, maxCharges: 3, summary: 'SEM NITRO, TIRO E ITENS POR 5 S, A 80 M', charges: 1, powerup: true },
   mine: { id: 'mine', category: 'attack', label: 'MINA TELEGUIADA', price: 135, maxCharges: 3, summary: 'DANO 75. PERSEGUE, GRUDA', charges: 1, powerup: true },
@@ -52,5 +51,4 @@ export const NET_RANGE = 60, NET_CONE = 0.8, NET_SPEED = 70, NET_FLIGHT_MAX = 2,
 // Camuflagem: segundos para sumir (da frente para trás), invisível e para reaparecer (game/cloak.js).
 export const CLOAK_FADE = 0.8, CLOAK_TIME = 6, CLOAK_REVEAL = 0.5;
 
-export const EXTINGUISHER_LIFE = 0.2;                // fração da vida total que o extintor devolve
 export const TRAPS_UNLOCK_TIME = 7;                  // segundos de corrida até o bagageiro liberar

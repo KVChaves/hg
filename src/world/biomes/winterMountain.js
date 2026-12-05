@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { paintTreeLine } from './horizon.js';
+import { addFlora } from './flora.js';
 import { paintGradient, paintSilhouette } from '../atmosphere.js';
 import { cutTop, paintBlocks, speckle } from './wallPaint.js';
 import { acrossRoad, archFrame, EDGE, nearRoad, pickFrom, scatter, solid } from './propKit.js';
@@ -25,9 +27,10 @@ export const WINTER_MOUNTAIN = {
     paint(ctx) { ctx.fillStyle = 'rgba(150,180,215,.35)'; for (let i = 0; i < 24; i++) ctx.fillRect(Math.random() * 64, Math.random() * 64, 2 + Math.random() * 8, 1); },
   },
   road: {
-    base: [196, 206, 220], variation: 10, edge: '#f4f8fc', center: '#6aa0d0',
+    base: [196, 206, 220], variation: 10, edge: '#f4f8fc', center: '#6aa0d0', image: useImage('assets/tex/snow.png'), tint: '#d4deee',
     // Neve batida: trilhas de pneu cinzentas e placas de gelo azulado.
-    paint(ctx) {
+    overlay(ctx) {
+      ctx.globalCompositeOperation = 'source-over';
       ctx.fillStyle = 'rgba(110,126,150,.5)'; ctx.fillRect(14, 0, 4, 64); ctx.fillRect(46, 0, 4, 64);
       ctx.fillStyle = 'rgba(120,190,230,.45)'; for (let i = 0; i < 7; i++) ctx.fillRect(Math.random() * 56, Math.random() * 64, 4 + Math.random() * 8, 2);
       ctx.fillStyle = 'rgba(250,252,255,.85)'; for (let i = 0; i < 30; i++) ctx.fillRect(Math.random() * 64, Math.random() * 64, 1 + Math.random() * 5, 1);
@@ -74,6 +77,7 @@ export const WINTER_MOUNTAIN = {
     paintSilhouette(ctx, w, h, '#7c8ea8', 5, 34, 8);
     paintSilhouette(ctx, w, h, '#e8eef6', 5, 12, 26);
     paintSilhouette(ctx, w, h, '#92a4bc', 9, 18, 2);
+    paintTreeLine(ctx, w, h, { far: ['#a4b8cc', 0.7], near: ['#c4d4e4', 0.42] });
   },
 
   addProps(ctx) {
@@ -94,6 +98,11 @@ export const WINTER_MOUNTAIN = {
         { geometry: snow, material: solid(0xf0f4f8) },
       ],
     });
+
+    addFlora(ctx, { kind: 'snowPine', count: 260, clearance: 14, height: 12 });
+    addFlora(ctx, { kind: 'snowPine', count: 90, from: EDGE + 4, to: EDGE + 20, height: 9 });
+    addFlora(ctx, { kind: 'snowBush', count: 110, from: EDGE, to: EDGE + 12, height: 2.6 });
+    addFlora(ctx, { kind: 'snowGrass', count: 260, from: EDGE - 1, to: EDGE + 9, height: 0.8 });
 
     const crystal = new THREE.OctahedronGeometry(2, 0);
     crystal.scale(0.7, 2.6, 0.7);

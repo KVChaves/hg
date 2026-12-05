@@ -40,10 +40,11 @@ export function createRoomClient() {
 
   const client = {
     status: 'offline', id: null, rooms: [], room: null, notice: '', ranking: null, rankingWeeks: [], season: null, champions: null, history: null, historyPlayers: [], matchRaces: null, stats: null, statsPlayers: null, token: null, chat: [],
+    playstyles: null,                                // como jogam os jogadores do ranking, para os bots imitarem (game/rankedPlay.js)
     online: null,                                    // jogadores conectados ao servidor (contando este); nulo sem conexão
     ping: null,                                      // ida e volta até o servidor em ms, medida dentro de uma sala
     onStarted: () => {}, onEnded: () => {}, onGame: () => {}, onRoomChange: () => {}, onLeft: () => {},
-    connect, setName, create, join, leave, kick, configure, start, endRace, endMatch, requestRanking, requestHistory, requestMatch, requestStats, sendCombat, sendCar, sendChat, relay,
+    connect, setName, create, join, leave, kick, configure, start, endRace, endMatch, requestRanking, requestHistory, requestMatch, requestStats, requestPlaystyles, sendCombat, sendCar, sendChat, relay,
     get isAdmin() { return client.room?.hostId === client.id; },
   };
 
@@ -86,6 +87,7 @@ export function createRoomClient() {
     },
     resume_failed() { giveUp(); },
     stats(message) { client.statsPlayers = message.players; client.stats = message.stats; },
+    playstyles(message) { client.playstyles = message.styles; },
     room(message) {
       const created = client.room === null && message.room.hostId === client.id;
       client.room = message.room;
@@ -183,6 +185,7 @@ export function createRoomClient() {
   // O carro atual do jogador: o servidor usa se ele for campeão de uma season que ficou sem a imagem do carro.
   function sendCar(car) { send({ t: 'car', car }); }
   function requestStats(player = '', season = null) { client.stats = null; connect(() => send({ t: 'stats', player, season })); }
+  function requestPlaystyles() { connect(() => send({ t: 'playstyles' })); }
   function requestHistory(player = '') { client.history = null; connect(() => send({ t: 'history', player })); }
   function requestMatch(match) { client.matchRaces = null; connect(() => send({ t: 'history', match })); }
   function sendChat(text) { send({ t: 'chat', text }); }

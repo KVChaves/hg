@@ -1,7 +1,7 @@
 // Sequência do carro destruído: quica, rola perdendo força, para de lado, tomba sobre as rodas e assenta.
 // A regra é a mesma para qualquer piloto; a pose só depende do tempo decorrido.
 
-export const RESPAWN_PROTECTION = 2.5;              // segundos sem levar dano depois de voltar
+export const RESPAWN_PROTECTION = 3.2;              // segundos sem levar dano depois de voltar
 
 const LIFE_LOST_PER_DESTRUCTION = 0.165, MIN_LIFE = 0.5;
 

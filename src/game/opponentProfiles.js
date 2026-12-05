@@ -1,33 +1,34 @@
-// Quem corre contra o jogador: arma, três itens e melhorias, tudo dentro do mesmo orçamento do jogador.
+// Quem corre contra o jogador: arma, três itens e melhorias (níveis de 0 a 5, shop.js), tudo dentro do mesmo orçamento do jogador.
 // Os ids vêm de weaponTypes.js e trapTypes.js; munição e cargas seguem as regras do jogador.
 // `weaponParts`: peças de combate da arma (weaponParts.js), as que faltam ficam no original.
 // `style` é a estratégia do piloto (botStyles.js), escolhida para combinar com o que ele leva.
 
 export const OPPONENT_PROFILES = [
   // Caçadora: vai atrás de quem lidera, fecha com nitro e arpoa e prende na rede; o escudo segura a troca de tiros.
-  { name: 'Ema', style: 'hunter', weapon: 'deagle', weaponParts: { barrel: 'duel' }, traps: ['net', 'shield', 'harpoon'], upgrades: { life: 2, nitro: 1, ammo: 1 } },
+  { name: 'ShadowFox', style: 'hunter', weapon: 'deagle', weaponParts: { barrel: 'duel' }, traps: ['net', 'shield', 'harpoon'], upgrades: { life: 3, nitro: 2, ammo: 2, extinguisher: 1 } },
   // Carrapato: cola na traseira de quem está logo à frente e não solta o gatilho da M249; tinta cega quem vem
-  // atrás, EMP corta o revide.
-  { name: 'Waka', style: 'tick', weapon: 'm249', weaponParts: { barrel: 'suppressor', magazine: 'armoredBox' }, traps: ['paint', 'emp', 'extinguisher'], upgrades: { life: 1, nitro: 1, ammo: 1 } },
-  // Brutamontes: encosta, joga o carro em cima e descarrega a Nova de perto; arpão puxa quem tenta fugir.
-  { name: 'UnclePecos', style: 'brawler', weapon: 'nova', weaponParts: { ammo: 'buck' }, traps: ['dynamite', 'extinguisher', 'harpoon'], upgrades: { life: 1, nitro: 2, ammo: 0 } },
+  // atrás, fumaça esconde a pista e EMP corta o revide.
+  { name: 'Pwnz0r', style: 'tick', weapon: 'm249', weaponParts: { barrel: 'suppressor', magazine: 'armoredBox' }, traps: ['paint', 'emp', 'smoke'], upgrades: { life: 2, nitro: 2, ammo: 2, extinguisher: 2 } },
+  // Brutamontes: encosta, joga o carro em cima e descarrega a Nova de perto; escudo aguenta a troca e arpão puxa quem tenta fugir.
+  { name: 'xXReaperXx', style: 'brawler', weapon: 'nova', weaponParts: { ammo: 'buck' }, traps: ['dynamite', 'shield', 'harpoon'], upgrades: { life: 2, nitro: 3, ammo: 0, extinguisher: 2 } },
   // Atiradora: segura distância e mira com calma; óleo nas curvas, mina em quem foge, camuflagem se a caçarem.
-  { name: 'Ruiva', style: 'marksman', weapon: 'awp', weaponParts: { barrel: 'long' }, traps: ['oil', 'mine', 'cloak'], upgrades: { life: 2, nitro: 1, ammo: 0 } },
-  // Muralha: fecha a faixa de quem vem atrás, dinamite e barreira inflável na cara dele, MAG-7 em quem emparelha.
-  { name: 'Dino', style: 'blocker', weapon: 'mag7', weaponParts: { ammo: 'ember' }, traps: ['dynamite', 'barrier', 'extinguisher'], upgrades: { life: 2, nitro: 0, ammo: 1 } },
+  { name: 'NoScope', style: 'marksman', weapon: 'awp', weaponParts: { barrel: 'long' }, traps: ['oil', 'mine', 'cloak'], upgrades: { life: 3, nitro: 2, ammo: 0, extinguisher: 1 } },
+  // Muralha: fecha a faixa de quem vem atrás, dinamite, espinhos e barreira inflável na cara dele, MAG-7 em quem emparelha.
+  { name: 'TankMode', style: 'blocker', weapon: 'mag7', weaponParts: { ammo: 'ember' }, traps: ['dynamite', 'barrier', 'spikes'], upgrades: { life: 3, nitro: 0, ammo: 2, extinguisher: 2 } },
   // Abutre: escolhe quem está ferido, pegando fogo ou sem itens; mina e arpão para terminar o serviço.
-  { name: 'Kiko', style: 'vulture', weapon: 'p90', weaponParts: { barrel: 'assault' }, traps: ['mine', 'net', 'harpoon'], upgrades: { life: 1, nitro: 1, ammo: 0 } },
+  { name: 'Vulture99', style: 'vulture', weapon: 'p90', weaponParts: { barrel: 'assault' }, traps: ['mine', 'net', 'harpoon'], upgrades: { life: 2, nitro: 2, ammo: 0, extinguisher: 1 } },
   // Trapaceiro: arma a pista na entrada das curvas fechadas e na faixa de quem o segue; o R8 faz o resto.
-  { name: 'Zeca', style: 'trapper', weapon: 'r8', weaponParts: { ammo: 'heavyLoad' }, traps: ['oil', 'dynamite', 'harpoon'], upgrades: { life: 2, nitro: 1, ammo: 0 } },
+  { name: 'TrapLord', style: 'trapper', weapon: 'r8', weaponParts: { ammo: 'heavyLoad' }, traps: ['oil', 'dynamite', 'harpoon'], upgrades: { life: 3, nitro: 2, ammo: 0, extinguisher: 1 } },
 ];
 
-// Nomes dos bots: sorteados a cada partida, sem repetir e sem pegar nome de quem já está na pista.
+// Nomes dos bots: nicks comuns de jogo online em inglês, sorteados a cada partida, sem repetir e sem pegar nome de quem
+// já está na pista. Só letras e números (a fonte não tem sublinhado) e no máximo 12 letras, como o nome dos jogadores.
 const BOT_NAMES = [
-  'Ema', 'Waka', 'UnclePecos', 'Ruiva', 'Dino', 'Kiko', 'Zeca',
-  'Bira', 'Tonha', 'Juca', 'Dona Cida', 'Biscoito', 'Marreta', 'Faísca', 'Tatu', 'Lagartixa',
-  'Chumbinho', 'Gambá', 'Pipoca', 'Baixinho', 'Gaúcho', 'Cabeça', 'Fumaça', 'Vovó Neusa',
-  'Bigode', 'Toco', 'Ferrugem', 'Paçoca', 'Cascudo', 'Tião', 'Lambari', 'Pé de Pano',
-  'Xerife', 'Coruja', 'Zé Graxa', 'Nina', 'Brasa', 'Mosca', 'Jacaré', 'Tchuca',
+  'ShadowFox', 'Pwnz0r', 'xXReaperXx', 'NoScope', 'TankMode', 'Vulture99', 'TrapLord',
+  'NoobMaster', 'xXSlayerXx', 'GhostRider', 'DarkViper', 'FragMachine', 'TryHard99', 'KillJoy', 'Sn1per',
+  'RageQuit', 'GGEZ', 'LagSwitch', 'OneTap', 'Headsh0t', 'L33tRacer', 'SpeedDemon', 'Phantom',
+  'WarMachine', 'GodMode', 'KillStreak', 'HeadHunter', 'MadMax', 'IceCold', 'ApexWolf', 'Bl4ze',
+  'BigBoss', 'Nitr0', 'Toxic', 'LowPing', 'Camper', 'RektYou', 'TurboNinja', 'DeathRow', 'Nightmare',
 ];
 
 // Gerador com semente: no online todos sorteiam os mesmos nomes a partir do id da partida.

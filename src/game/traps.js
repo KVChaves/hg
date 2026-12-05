@@ -6,7 +6,7 @@ import { shockedByLightning } from './effects.js';
 import { damageOpponent } from './opponents.js';
 import { raiseShield } from './shield.js';
 import { raiseCloak } from './cloak.js';
-import { EXTINGUISHER_LIFE, GROUND_FIRE, hazardType, TRAP_TYPES, TRAPS_UNLOCK_TIME } from './trapTypes.js';
+import { GROUND_FIRE, hazardType, TRAP_TYPES, TRAPS_UNLOCK_TIME } from './trapTypes.js';
 
 const NOTICE_TIME = 1.4;
 const GAP_BACKOFF = 3;
@@ -18,7 +18,7 @@ const BLAST_PUSH = 8, BOT_BLAST_KNOCK = 12, BLAST_FALLOFF = 0.6;   // m/s; o bot
 
 // O bagageiro: armadilhas e power-ups, usados com a tecla E.
 // `deployBarrier(dist, lane, racer)`: põe a barreira inflável na pista (game/obstacles.js).
-export function createTraps({ scene, car, race, harpoon, burning, mines, nets, emp, deployBarrier, onSound, onExtinguisher, onPlaced, onCaught, onDetonated = () => {}, onDestroyed = () => {} }) {
+export function createTraps({ scene, car, race, harpoon, burning, mines, nets, emp, deployBarrier, onSound, onPlaced, onCaught, onDetonated = () => {}, onDestroyed = () => {} }) {
   const traps = { slots: [], selected: 0, active: [], notice: { text: '', time: 0, good: false } };
   const throws = [];
   traps.aiming = false;                               // mira de arremesso aberta (arpão, mina e rede)
@@ -47,13 +47,11 @@ export function createTraps({ scene, car, race, harpoon, burning, mines, nets, e
   // O botão do painel acende só quando o item selecionado pode ser usado.
   traps.isReady = () => Boolean(traps.current) && traps.isUnlocked(traps.current.type) && traps.current.charges > 0;
 
-  const lifeCap = () => 1;                           // o extintor ignora a vida reduzida por destruições
   const showNotice = (text, good = false) => Object.assign(traps.notice, { text, time: NOTICE_TIME, good });
 
   // Motivo de o item selecionado não poder ser usado agora; nulo se puder.
   function blockedBy(type) {
     if (!traps.isUnlocked(type)) return `BAGAGEIRO EM ${Math.ceil(traps.unlockIn())}`;
-    if (type.id === 'extinguisher' && car.health >= lifeCap()) return 'VIDA CHEIA';
     if (type.id === 'harpoon' && harpoon.busy) return 'ARPAO EM USO';
     if (car.effects.emp > 0) return shockedByLightning(car.effects) ? 'SEM ITENS' : 'EMP: SEM ITENS';
     if (type.id === 'shield' && car.effects.shield > 0) return 'ESCUDO ATIVO';
@@ -70,15 +68,6 @@ export function createTraps({ scene, car, race, harpoon, burning, mines, nets, e
   traps.canDrop = () => {
     const slot = traps.current;
     return Boolean(slot) && slot.charges > 0 && race.started && car.wrecked <= 0 && !car.overturned && !blockedBy(slot.type);
-  };
-
-  // Vale para qualquer piloto: devolve uma fração da vida total, até o teto atual dele.
-  traps.extinguish = racer => {
-    if (racer.isPlayer) car.health = Math.min(lifeCap(), car.health + EXTINGUISHER_LIFE * (car.parts.pact ? 2 : 1));   // Pacto de Sangue: cura em dobro
-    else racer.hp = Math.min(racer.maxHp, racer.hp + racer.maxHp * EXTINGUISHER_LIFE);
-    racer.effects.burning = 0;                       // e apaga o fogo
-    onSound('extinguisher', racer.x, racer.z);
-    onExtinguisher(racer);
   };
 
   // Vale para qualquer piloto: o escudo absorve parte do dano por um tempo (game/shield.js).
@@ -111,10 +100,6 @@ export function createTraps({ scene, car, race, harpoon, burning, mines, nets, e
   };
 
   const POWERUPS = {
-    extinguisher() {
-      traps.extinguish(race.field[0]);
-      showNotice(`+${Math.round(EXTINGUISHER_LIFE * 100)}% VIDA`, true);
-    },
     harpoon() { harpoon.fire(); },
     shield() { traps.usePower('shield', race.field[0]); },
     cloak() { traps.usePower('cloak', race.field[0]); },

@@ -14,7 +14,9 @@ import { bearingFrom, createCar, updateCar } from './game/car.js';
 import { shockedByLightning } from './game/effects.js';
 import { readGearbox } from './game/gearbox.js';
 import { createOpponentCombat } from './game/opponentCombat.js';
-import { createOpponents } from './game/opponents.js';
+import { assignProfile, createOpponents } from './game/opponents.js';
+import { rankedProfiles, setRankedPlaystyles, withWeapon } from './game/rankedPlay.js';
+import { biomeById, createSoloRounds, ME as SOLO_ME } from './game/soloRounds.js';
 import { drawBotNames } from './game/opponentProfiles.js';
 import { createRace } from './game/race.js';
 import { createTraps } from './game/traps.js';
@@ -35,8 +37,9 @@ import { armoredHood, armoredTires, partStats } from './game/carUpgrades.js';
 import { PART_DAMAGE } from './game/carParts.js';
 import { createPartPowers } from './game/partPowers.js';
 import { POWER_VALUES } from './game/weaponParts.js';
-import { loadEquipment } from './game/equipment.js';
+import { loadEquipment, releaseForcedWeapon } from './game/equipment.js';
 import { upgradeFactor } from './game/shop.js';
+import { sprayExtinguisher } from './game/extinguisher.js';
 import { createRoadsideHelp } from './game/roadsideHelp.js';
 import { loadSettings } from './game/settings.js';
 import { qualityOf, useSceneryQuality } from './game/quality.js';
@@ -62,7 +65,7 @@ import { createChatBox } from './ui/chatBox.js';
 import { createPodiumScreen } from './ui/podiumScreen.js';
 import { clickableAt, isClickable, pointerOnStage } from './ui/panelKit.js';
 import { createMatchSetupScreen } from './ui/matchSetupScreen.js';
-import { createResultsScreen } from './ui/resultsScreen.js';
+import { createResultsScreen, WINNER_PORTRAIT } from './ui/resultsScreen.js';
 import { createMatchTable } from './ui/matchTable.js';
 import { createVoteScreen } from './ui/voteScreen.js';
 import { createWeaponDraftScreen } from './ui/weaponDraftScreen.js';
@@ -279,10 +282,16 @@ function powerStatus() {
   if (weapon.type.powers.selector) lines.push({ text: weapon.burstMode ? 'SELETOR: RAJADA DE 3 (B)' : 'SELETOR: AUTOMATICO (B)', color: '#c8d0d8' });
   return lines;
 }
+// Um pulso do jato de extintor de qualquer piloto daqui (game/extinguisher.js): espuma, som e aviso aos outros navegadores.
+function extinguisherPuff(racer, sound) {
+  foam.spray(racer);
+  if (sound) playAt('extinguisher', racer.x, racer.z);
+  online.sendExtinguisher(racer, sound);
+}
 const traps = createTraps({ scene: world, car, race, harpoon, burning, mines, nets, emp, deployBarrier: (dist, lane, racer) => {
   const ob = obstacles.deployBarrier(dist, lane, racer);
   if (racer.isPlayer) combatStats.trapPlaced(ob.id);
-}, onCaught: onTrapCaught, onSound: playAt, onExtinguisher: racer => { foam.spray(racer); online.sendExtinguisher(racer); }, onPlaced: (type, dist, lane, owner, id) => { if (owner?.isPlayer && !type.burns) combatStats.trapPlaced(id); online.sendTrap(type, dist, lane, owner, id); }, onDetonated: id => online.sendTrapBoom(id), onDestroyed: onRacerDestroyed });
+}, onCaught: onTrapCaught, onSound: playAt, onPlaced: (type, dist, lane, owner, id) => { if (owner?.isPlayer && !type.burns) combatStats.trapPlaced(id); online.sendTrap(type, dist, lane, owner, id); }, onDetonated: id => online.sendTrapBoom(id), onDestroyed: onRacerDestroyed });
 // Poderes das peças do carro do jogador: o carro consulta por `car.guard` o dano que chega.
 const partPowers = createPartPowers({
   car, race, traps, getWeapon: () => weapon,
@@ -314,6 +323,8 @@ const combat = createOpponentCombat({
   onRemotePull: (target, shooter) => online.sendPull(target, shooter),
   onTetherEnd: (target, shooter) => online.sendPullEnd(target, shooter),
   onPlayerShot: () => audio.playBulletHit(),
+  onExtinguisher: extinguisherPuff,
+  allowBackShots: () => backShotsAllowed(),
   onKill: (victim, killer) => {
     announceDestruction(victim, killer);
     if (victim.isPlayer) feats.playerDestroyed(killer);
@@ -352,6 +363,7 @@ let activeConditions = racerConditions;
 const cabin = createCabin({ camera, car, loadout: loadLoadout() });
 const customs = loadWeaponCustoms();
 const equipment = loadEquipment();
+releaseForcedWeapon(equipment);                      // arma de sorteio de uma partida que acabou (ou foi largada) ao recarregar
 const hands = createHands({
   weapon,
   customs,
@@ -361,6 +373,9 @@ const hands = createHands({
   cabin,
   isAiming: () => Boolean(keys.aim),
   wantsFire: () => Boolean(keys.fire) && !traps.aiming && !outOfAction() && !shotBlocked(),
+  // A mão vai ao gatilho só quando o jato pode sair (game/extinguisher.js): sem carga, com a vida cheia ou no EMP ela fica no volante.
+  wantsExtinguisher: () => Boolean(keys.extinguisher) && car.extinguisher > 0 && car.effects.emp <= 0 && (car.effects.burning > 0 || car.health < 1) && race.started && car.sunk <= 0 && !inMenus() && !outOfAction(),
+  isSpraying: () => car.spraying,
   wantsNitro: () => Boolean(keys.nitro) && (car.nitro > 0 || car.parts.burnNitro > 0) && !car.nitroLocked && race.started && !car.airborne && car.sunk <= 0 && !inMenus() && !outOfAction(),   // no ar o registro não abre
 });
 const scope = createScope({
@@ -379,6 +394,7 @@ function applyEquipment({ weaponId, trunk, upgrades, parts, weaponParts }) {
   car.parts = partStats(parts);
   car.shakeScale = car.parts.shakeTaken * (weapon.type.powers.steady ?? 1);   // contrapeso e punho amortecido
   car.nitroCapacity = upgradeFactor('nitro', upgrades.nitro) * car.parts.nitroTank;
+  car.extinguisherCapacity = upgradeFactor('extinguisher', upgrades.extinguisher);
 }
 
 const stage = document.getElementById('stage');
@@ -434,19 +450,29 @@ const matchSetup = createMatchSetupScreen({
   stage,
   // Corrida rápida pula a garagem: corre com o carro e as compras salvos.
   onContinue: () => {
-    if (matchSetup.config.mode !== 'quick') { garage.open(); return; }
+    prepareSoloMatch(matchSetup.matchConfig());
+    if (matchSetup.config.mode !== 'quick') { soloIntermission(() => garage.open()); return; }   // como online: mapa e armas antes da garagem
     windowView.applySpec(garage.carSpec());
     startMatch(matchSetup.matchConfig());
   },
   onBack: () => mainMenu.open(),
 });
-const voteScreen = createVoteScreen({ stage, onVote: biomeId => online?.castVote(biomeId), onVeto: biomeId => online?.castVeto(biomeId) });   // votação do próximo mapa (multiplayer)
+// Votação do próximo mapa e sorteio de armas: online quem decide é o admin (net/onlineMatch.js); no single, soloRounds.
+const voteScreen = createVoteScreen({ stage,
+  onVote: biomeId => (online?.active ? online.castVote(biomeId) : soloRounds.castVote(biomeId)),
+  onVeto: biomeId => (online?.active ? online.castVeto(biomeId) : soloRounds.castVeto(biomeId)) });
 // Sorteio de armas antes de cada garagem do multiplayer; as miniaturas usam a pintura e as peças que este jogador deu a cada arma.
-const draftScreen = createWeaponDraftScreen({ stage, thumbOf: id => weaponThumb(id, customs[id], equipment.weaponParts?.[id]), onPick: id => online?.pickWeapon(id), onPoint: (x, y) => online?.pointWeapon(x, y),
+const draftScreen = createWeaponDraftScreen({ stage, thumbOf: id => weaponThumb(id, customs[id], equipment.weaponParts?.[id]), onPick: id => (online?.active ? online.pickWeapon(id) : soloRounds.pickWeapon(id)), onPoint: (x, y) => online?.pointWeapon(x, y),
   onConfirm: () => online?.confirmDraft(), getRoster: () => online?.readyRoster() ?? null, onKick: id => net.kick(id) });
 const results = createResultsScreen({
   stage,
-  onNext: () => garage.openBetweenRaces(TIME_BETWEEN_RACES),
+  carPortrait: createCarPortraits(renderer, WINNER_PORTRAIT.width, WINNER_PORTRAIT.height),
+  getCarSpec: name => {                              // o carro de qualquer piloto: o dos humanos de fora chega pela rede
+    if (name === race.field[0].name) return garage.carSpec();
+    const racer = race.field.find(candidate => candidate.name === name);
+    return racer?.carSpec ?? racer?.livery ?? null;
+  },
+  onNext: () => (online.active ? garage.openBetweenRaces(TIME_BETWEEN_RACES) : soloNextRound()),
   onFinished: () => podium.open(match),
   localName: () => race.field[0].name,
   getUpcomingBiome: () => upcomingBiomeName(),
@@ -511,7 +537,7 @@ const garage = createGarageScreen({
       startNextRace();
     }
   },
-  onBack: () => mainMenu.open(),
+  onBack: () => { garage.lockWeapon(null); mainMenu.open(); },   // desistiu antes da largada: a arma sorteada solta
 });
 const spectator = createSpectator({ opponents, race, camera: new THREE.PerspectiveCamera(VIEW.fov, VIEW.width / VIEW.height, 0.1, 400) });
 const windowView = createWindowView({ scene: world, car, initialSpec: garage.carSpec(), seed: PLAYER_CAR_SEED });
@@ -740,6 +766,7 @@ function introduce() {
   net.connect(() => {
     net.setName(playerName);
     net.sendCar(garage.carSpec());
+    net.requestPlaystyles();                         // como jogam os do ranking: os bots imitam (game/rankedPlay.js)
   });
 }
 introduce();                                         // o chat é global: conecta já na abertura do jogo
@@ -785,14 +812,73 @@ function renameSoloDriver(name) {
 // Bioma escolhido na corrida rápida; nulo sorteia um a cada corrida.
 let matchBiome = null;
 
+// Regras do single, as mesmas da sala do multiplayer (ui/matchSetupScreen.js).
+let soloRules = { backShots: true, weaponDraft: false }, soloCycle = { seen: [], last: [] }, soloPrepared = false;
+// Tiro para trás: a sala do multiplayer ou a configuração do single pode proibir, para o jogador e para os bots.
+function backShotsAllowed() { return online?.active ? net.room?.config?.backShots !== false : soloRules.backShots; }
+
+// Pilotos do single antes da partida: nomes sorteados (únicos na tabela) e cada bot imitando um jogador do ranking.
+// Roda antes da votação e do sorteio de armas, que já precisam dos bots.
+function prepareSoloMatch(config) {
+  soloRules = { backShots: config.backShots !== false, weaponDraft: Boolean(config.weaponDraft) };
+  soloCycle = { seen: [], last: [] };
+  setRacerCount(config.cars);
+  race.setPlayerName(playerName);
+  const botNames = drawBotNames(opponents.length, new Set([playerName]));
+  setRankedPlaystyles(net.playstyles);
+  const profiles = rankedProfiles(opponents.length);
+  opponents.forEach((op, i) => { op.name = botNames[i]; assignProfile(op, profiles[i]); });
+  garage.lockWeapon(null);
+  previewedBiome = null;
+  soloPrepared = true;
+}
+
+const soloRounds = createSoloRounds({
+  voteScreen, draftScreen,
+  bots: () => race.field.filter(racer => !racer.isPlayer),
+  names: () => new Map([[SOLO_ME, playerName], ...race.field.filter(racer => !racer.isPlayer).map(racer => [racer.netId, racer.name])]),
+});
+
+// Quem passa direto no mata-mata do sorteio: o vencedor da última corrida e quem mais abateu nela (empate: ninguém).
+function soloDraftPriority() {
+  if (!match || match.racesDone === 0) return {};
+  const idOf = name => (name === race.field[0].name ? SOLO_ME : race.field.find(racer => racer.name === name)?.netId ?? null);
+  const [best, next] = [...raceKills].filter(([, kills]) => kills > 0).sort((a, b) => b[1] - a[1]);
+  return { leader: idOf(match.lastOrder?.[0]), killer: best && !(next && next[1] === best[1]) ? idOf(best[0]) : null };
+}
+
+// Antes de cada corrida do campeonato: votação do mapa e, se ligado, sorteio de armas; depois `then` (a garagem).
+function soloIntermission(then) {
+  const done = match?.racesDone ?? 0, total = match?.raceCount ?? matchSetup.matchConfig().races;
+  const played = match ? [...match.biomesPlayed] : [];
+  soloRounds.startVote({ played, number: done + 1, total, veto: done > 0, onDone: biomeId => {
+    if (biomeId && match) { match.biomesPlayed = [...played, biomeId]; match.upcomingBiome = biomeId; }
+    else if (biomeId) previewedBiome = biomeById(biomeId);
+    if (!soloRules.weaponDraft) { then(); return; }
+    soloRounds.startDraft({ number: done + 1, total, cycle: match?.weaponCycle ?? soloCycle, priority: soloDraftPriority(), onDone: assigned => {
+      garage.lockWeapon(assigned[SOLO_ME] ?? null);  // a garagem só deixa equipar a arma conquistada
+      for (const op of opponents) if (assigned[op.netId]) assignProfile(op, withWeapon(op.profile, assigned[op.netId]));
+      then();
+    } });
+  } });
+}
+
+// Fim dos resultados no single: com bioma fixo (corrida rápida) vai direto para a garagem; senão, vota antes.
+function soloNextRound() {
+  if (matchBiome) { planUpcomingBiome(); garage.openBetweenRaces(TIME_BETWEEN_RACES); return; }
+  soloIntermission(() => garage.openBetweenRaces(TIME_BETWEEN_RACES));
+}
+
 function startMatch({ cars, races, biome: biomeId = 'random' }) {
   matchBiome = BIOMES.find(candidate => candidate.id === biomeId) ?? null;
   setRacerCount(cars);
   race.setPlayerName(playerName);
-  const botNames = drawBotNames(opponents.length, new Set([playerName]));   // nomes sorteados a cada partida, únicos na tabela
-  opponents.forEach((op, i) => { op.name = botNames[i]; });
+  if (!soloPrepared) prepareSoloMatch(matchSetup.matchConfig());
+  soloPrepared = false;
+  for (const op of opponents) if (op.name === playerName) op.name = `${playerName} Bot`;   // trocou de nome na garagem para o de um bot
   match = createMatch({ racerNames: race.field.map(racer => racer.name), raceCount: races });
   partPowers.resetMatch();
+  match.weaponCycle = soloCycle;                     // o sorteio de antes da primeira corrida já andou o ciclo de armas
   if (!matchBiome && previewedBiome) {               // o aviso da garagem vale para a primeira corrida
     match.biomesPlayed.push(previewedBiome.id);
     match.upcomingBiome = previewedBiome.id;
@@ -885,7 +971,7 @@ function finishRaceFlow(frameTime) {
     raceRecorded = true;
     match.recordRace(race.finishOrder);
     saveRaceKills();
-    if (!online.active) planUpcomingBiome();
+    if (!online.active && matchBiome) planUpcomingBiome();   // sem bioma fixo, o próximo sai da votação (soloNextRound)
   }
   if ((sinceFinish += frameTime) < RESULTS_DELAY) return;
   if (!online.active && !skipSpectate && spectator.hasTargets()) return;   // offline: espera o ESPACO do espectador
@@ -898,7 +984,7 @@ function finishRaceFlow(frameTime) {
 
 // A sala pode proibir tiro para trás: com o olhar virado além de 90° (só possível com a cabeça para fora da janela) nada dispara nem é arremessado.
 function aimsBackward() { return Math.abs(look.yaw) > Math.PI / 2; }
-function shotBlocked() { return Boolean(online?.active) && net.room?.config?.backShots === false && aimsBackward(); }
+function shotBlocked() { return !backShotsAllowed() && aimsBackward(); }
 
 // Virar demais para a esquerda (além do limite da cabine) coloca a cabeça para fora da janela: dá para olhar e atirar para trás
 // sem perder velocidade. Voltar o olhar para perto da frente da cabine recolhe a cabeça sozinho.
@@ -928,6 +1014,7 @@ function step(frameTime) {
   multiplayer.update();
   matchSetup.update();
   results.update();
+  soloRounds.update(frameTime);
   touch?.update();
   updateKeyboard();
   const left = pressed('ArrowLeft'), right = pressed('ArrowRight'), enter = pressed('Space');
@@ -945,6 +1032,11 @@ function step(frameTime) {
   const dt = inMenus() && !(online.active && (pause.isOpen || earlyGarage())) ? 0 : frameTime;
   const driving = outOfAction() || spectator.active || pause.isOpen || earlyGarage() ? NO_KEYS : keys;
   updateCar(car, dt, driving, race.started, hands.isNitroReady());
+  sprayExtinguisher(car, dt, Boolean(driving.extinguisher) && race.started && hands.isExtinguisherReady(), {   // a mão precisa estar no gatilho
+    life: () => car.health,
+    heal: share => { car.health = Math.min(1, car.health + share * (car.parts.pact ? 2 : 1)); },   // Pacto de Sangue: cura em dobro
+    onPuff: sound => extinguisherPuff(race.field[0], sound),
+  });
   race.update(dt, traps.active);
   driftTracker.update(dt);
   lapSupplies.update();

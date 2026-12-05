@@ -1,7 +1,8 @@
 import { CAR_MAX_HP } from '../config.js';
 import { bearingFrom, damagePlayer } from '../game/car.js';
 import { createMatch } from '../game/championship.js';
-import { damageOpponent } from '../game/opponents.js';
+import { assignProfile, damageOpponent } from '../game/opponents.js';
+import { rankedProfiles, setRankedPlaystyles } from '../game/rankedPlay.js';
 import { drawBotNames, seededRandom } from '../game/opponentProfiles.js';
 import { bulletArmorAt } from '../game/carUpgrades.js';
 import { shakeCar } from '../game/shake.js';
@@ -18,7 +19,7 @@ import { createHarpoonVisual } from '../world/harpoonVisual.js';
 const SNAPSHOT_INTERVAL = 1 / 15;
 const VOTE_TIME = 10, VOTE_RESULT_TIME = 1.8, VOTE_CHOICES = 3, VETO_TIME = 4;   // com alguém podendo excluir um mapa, a votação dura um pouco mais
 const DRAFT_SETTLE = 1.5, CURSOR_INTERVAL = 1 / 15;   // sorteio de armas: com todos apontando, espera antes de revelar; envio da mão
-const GARAGE_TIME = 45, GARAGE_GRACE = 1, RESULTS_TIME = 12, FINISH_GRACE = 30;
+const GARAGE_TIME = 45, GARAGE_GRACE = 1, RESULTS_TIME = 16, FINISH_GRACE = 30;
 const HIT_FLASH_TIME = 0.3, HARPOON_HEIGHT = 0.62, NOSE_FORWARD = 2.3;
 const BOT_PREFIX = 'bot';
 
@@ -63,13 +64,17 @@ export function createOnlineMatch({ onRopeTripped = () => {}, onPlayerKilledBy =
 
     const taken = new Set(room.players.map(player => player.name));
     const botNames = drawBotNames(botCount, taken, seededRandom(room.matchId || room.id));   // mesma semente, mesmos nomes em todos os clientes
+    setRankedPlaystyles(net.playstyles);             // cada bot imita um jogador do ranking (quem simula é o admin)
+    const profiles = rankedProfiles(botCount, seededRandom(`${room.matchId || room.id}:bots`));
     opponents.forEach((op, i) => {
       const bot = i < botCount;
       op.netId = bot ? `${BOT_PREFIX}${i}` : others[i - botCount].id;
       op.remote = bot ? !isHost : true;
       op.reportsFinish = !bot;                         // humano mede o próprio tempo de chegada (game/race.js)
       op.heightKind = op.tireKind = op.bumperKind = null;              // os dos humanos chegam com a aparência deles (k: 'spec')
+      op.carSpec = null;
       op.name = bot ? botNames[i] : others[i - botCount].name;
+      if (bot) assignProfile(op, profiles[i]);
       op.onRemoteDamage = (amount, attacker, shake, ammo, fromShot) => sendHit(op, amount, attacker, shake, ammo, fromShot);
       op.onRemoteIgnite = (seconds, attacker) => net.relay({ k: 'burn', t: op.netId, s: seconds, by: attacker?.netId ?? null }, ownerOf(op));
       byId.set(op.netId, op);
@@ -544,7 +549,7 @@ export function createOnlineMatch({ onRopeTripped = () => {}, onPlayerKilledBy =
       const racer = byId.get(data.r);
       if (!racer) return;
       foam.spray(racer);
-      playAt('extinguisher', racer.x, racer.z);
+      if (data.s !== 0) playAt('extinguisher', racer.x, racer.z);   // o jato manda vários pulsos; o som vem só em alguns
     },
     mine: data => {                                  // outro navegador grudou uma mina: aqui só o aviso e a explosão
       const owner = byId.get(data.o), target = byId.get(data.t);
@@ -576,6 +581,7 @@ export function createOnlineMatch({ onRopeTripped = () => {}, onPlayerKilledBy =
       const racer = byId.get(from);
       if (!racer) return;
       racer.model?.apply(data.s);
+      racer.carSpec = data.s;                        // para o retrato do vencedor nos resultados
       // Das peças dele, o que muda a conta daqui: o peso do chassi nas batidas e o pneu de aço nos tiros.
       racer.heightKind = data.s.heightKind;
       racer.tireKind = data.s.tireKind;
@@ -633,6 +639,7 @@ export function createOnlineMatch({ onRopeTripped = () => {}, onPlayerKilledBy =
       op.lifeMax = 0;
       op.name = op.profile.name;
       op.model.apply(op.livery);
+      op.carSpec = null;
     }
     podium.close();
     results.close();
@@ -786,8 +793,8 @@ export function createOnlineMatch({ onRopeTripped = () => {}, onPlayerKilledBy =
   function sendObstacleBreak(ob) {
     if (online.active) net.relay({ k: 'obx', n: ob.id });
   }
-  function sendExtinguisher(racer) {
-    if (online.active) net.relay({ k: 'ext', r: racer.netId });
+  function sendExtinguisher(racer, sound) {
+    if (online.active) net.relay({ k: 'ext', r: racer.netId, s: sound ? 1 : 0 });
   }
   function sendMine(mine) {
     if (online.active) net.relay({ k: 'mine', o: mine.owner.netId, t: mine.target.netId, f: round(mine.fuse), n: mine.id });

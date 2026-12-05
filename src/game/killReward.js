@@ -7,6 +7,7 @@ const NITRO_FAR_BEHIND = 0.2, NITRO_LEADER_KILL = 0.3;
 // Sequência de abates sem morrer: cada abate seguido soma este bônus (até STREAK_CAP abates seguidos).
 const STREAK_AMMO = 0.1, STREAK_LIFE = 0.05, STREAK_NITRO = 0.1, STREAK_CAP = 6, LEADER_NITRO_SHARE = 0.25;   // quem lidera recebe só esta parte do nitro da sequência
 const LIFE_BASE = 0.1, LIFE_BEHIND = 0.15;         // fração da vida total devolvida a quem abateu
+const EXTINGUISHER_REFILL = 0.4;                   // fração do tanque padrão de extintor para quem está muito atrás
 
 // `supplies` é o que roadsideHelp.suppliesFor(piloto) devolve; `deficit` é o atraso de quem abateu para o líder;
 // `victimLeads` diz se a vítima era o líder. Entrega os itens e devolve os nomes.
@@ -35,8 +36,8 @@ export function giveKillReward(supplies, { deficit, victimLeads, streak = 1 }) {
     labels.push(`NITRO ${Math.round(nitro * 100)}%`);
   }
   if (deficit >= FAR_BEHIND_FROM && supplies.levels().extinguisher < 1) {
-    supplies.give.extinguisher();
-    labels.push('EXTINTOR');
+    supplies.give.extinguisher({ amount: EXTINGUISHER_REFILL });
+    labels.push(`EXTINTOR ${Math.round(EXTINGUISHER_REFILL * 100)}%`);
   }
   return labels;
 }

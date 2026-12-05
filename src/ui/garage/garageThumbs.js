@@ -5,6 +5,7 @@ import { paintFinishSample, PATTERNS, paintRim } from '../../world/car/carLivery
 import { paintTrapIcon } from '../../art/trapIcons.js';
 import { createGunRig } from '../guns/gunRig.js';
 import { paintNitroBottle, NITRO_SIZE } from '../../cabin/dashboard.js';
+import { EXTINGUISHER_SIZE, paintExtinguisherTank } from '../../cabin/extinguisherTank.js';
 import { CAR_SHAPES } from '../../world/car/carShapes.js';
 
 // Miniaturas das opções da garagem.
@@ -410,6 +411,12 @@ function headlightThumb(shape) {
   return r.commit();
 }
 
+function extinguisherThumb(option) {
+  const r = new Raster(EXTINGUISHER_SIZE.width, EXTINGUISHER_SIZE.height);
+  paintExtinguisherTank(r, option.palette, option.style);
+  return r.commit();
+}
+
 function nitroThumb(option) {
   const r = new Raster(NITRO_SIZE.width, NITRO_SIZE.height);
   paintNitroBottle(r, option.palette, option.style);
@@ -563,11 +570,14 @@ const resolveImage = option => {
 };
 
 const INTERIOR = {
+  style: resolveImage,
+  sides: resolveImage,
   wheel: resolveImage,
   shifter: resolveImage,
   charm: resolveImage,
   hands: resolveImage,
   nitro: nitroThumb,
+  extinguisher: extinguisherThumb,
   health: option => {
     const meter = option.create(null);
     meter.draw(1);

@@ -1,16 +1,17 @@
 import { LAPS, MAX_RACERS, VIEW } from '../config.js';
+import { drawMapIcon } from './uiArt.js';
 import { ctxText, textWidth } from '../art/font.js';
 import { BIOMES } from '../world/biomes/index.js';
 import { COLOR, drawButton, drawHeading, inside, panelBox, pointerOnStage } from './panelKit.js';
 
 // Configuração da partida do singleplayer. Campeonato: quantos carros e quantas corridas, depois a garagem.
 // Corrida rápida: quantos carros e em qual bioma; vai direto para a pista com o carro e as compras salvos.
+// As mesmas regras da sala do multiplayer: tiro para trás (nos dois modos) e sorteio de armas (no campeonato).
 
 const PANEL = { x: 110, y: 46, width: 420, height: 268 };
-const ROW_Y = [100, 144, 188], ARROW = 30, VALUE_WIDTH = 176, ROW_X = 268;
+const ROW_Y = [88, 118, 148, 178, 208], ARROW = 30, VALUE_WIDTH = 176, ROW_X = 268;
 const CONTINUE = { x: 330, y: 274, width: 170, height: 28 };
 const BACK = { x: 140, y: 274, width: 170, height: 28 };
-const SWATCH = { width: 18, height: 14 };
 
 const MODES = [
   { id: 'championship', name: 'CAMPEONATO', note: `CADA CORRIDA TEM ${LAPS} VOLTAS. QUEM VENCER MAIS CORRIDAS GANHA.` },
@@ -25,14 +26,16 @@ const FIELD = {
   cars: { key: 'cars', label: 'CARROS', min: 2, max: MAX_RACERS },
   races: { key: 'races', label: 'CORRIDAS', min: 1, max: 10 },
   biome: { key: 'biome', label: 'BIOMA', choices: BIOME_CHOICES, show: biomeName },
+  backShots: { key: 'backShots', label: 'TIRO TRAS', choices: [true, false], show: on => (on ? 'LIGADO' : 'DESLIGADO') },
+  weaponDraft: { key: 'weaponDraft', label: 'SORTEIO', choices: [false, true], show: on => (on ? 'LIGADO' : 'DESLIGADO') },
 };
 
 export function createMatchSetupScreen({ stage, onContinue, onBack }) {
-  const config = { mode: 'championship', cars: MAX_RACERS, races: 3, biome: 'random' };
+  const config = { mode: 'championship', cars: MAX_RACERS, races: 3, biome: 'random', backShots: true, weaponDraft: false };
   const screen = { isOpen: false, config };
   let pointer = { x: -1, y: -1 }, queued = null;
 
-  const rows = () => [FIELD.mode, FIELD.cars, config.mode === 'quick' ? FIELD.biome : FIELD.races];
+  const rows = () => (config.mode === 'quick' ? [FIELD.mode, FIELD.cars, FIELD.biome, FIELD.backShots] : [FIELD.mode, FIELD.cars, FIELD.races, FIELD.backShots, FIELD.weaponDraft]);
   const arrows = () => rows().flatMap((field, row) => [
     { field, step: -1, label: '<', x: ROW_X, y: ROW_Y[row] - 6, width: ARROW, height: 24 },
     { field, step: 1, label: '>', x: ROW_X + ARROW + VALUE_WIDTH, y: ROW_Y[row] - 6, width: ARROW, height: 24 },
@@ -62,21 +65,12 @@ export function createMatchSetupScreen({ stage, onContinue, onBack }) {
     queued = null;
   };
   screen.open = () => { screen.isOpen = true; };
-  // O que vale para a partida: a corrida rápida é sempre uma corrida só.
-  screen.matchConfig = () => ({ ...config, races: config.mode === 'quick' ? 1 : config.races });
-
-  // Amostra das cores do bioma (céu e cabine), ao lado do nome.
-  function drawSwatch(ctx, id, x, y) {
-    const biome = BIOMES.find(candidate => candidate.id === id);
-    if (!biome) return;
-    const hex = c => `#${c.toString(16).padStart(6, '0')}`;
-    ctx.fillStyle = COLOR.edge;
-    ctx.fillRect(x - 1, y - 1, SWATCH.width + 2, SWATCH.height + 2);
-    ctx.fillStyle = hex(biome.sky);
-    ctx.fillRect(x, y, SWATCH.width, SWATCH.height / 2);
-    ctx.fillStyle = hex(biome.cabinTint);
-    ctx.fillRect(x, y + SWATCH.height / 2, SWATCH.width, SWATCH.height / 2);
-  }
+  // O que vale para a partida: a corrida rápida é sempre uma corrida só e não tem sorteio de armas.
+  // No campeonato o bioma de cada corrida sai da votação (o escolhido na corrida rápida não vale).
+  screen.matchConfig = () => {
+    const quick = config.mode === 'quick';
+    return { ...config, races: quick ? 1 : config.races, biome: quick ? config.biome : 'random', weaponDraft: !quick && config.weaponDraft };
+  };
 
   screen.draw = ctx => {
     panelBox(ctx, PANEL);
@@ -87,7 +81,7 @@ export function createMatchSetupScreen({ stage, onContinue, onBack }) {
       const y = ROW_Y[row], value = field.show ? field.show(config[field.key]) : String(config[field.key]);
       ctxText(ctx, field.label, PANEL.x + 24, y, COLOR.text, 2);
       ctxText(ctx, value, ROW_X + ARROW + Math.round((VALUE_WIDTH - textWidth(value, 2)) / 2), y, COLOR.selected, 2);
-      if (field === FIELD.biome) drawSwatch(ctx, config.biome, PANEL.x + 96, y - 3);
+      if (field === FIELD.biome) drawMapIcon(ctx, config.biome, PANEL.x + 98, y - 5, 2);
     });
     for (const arrow of arrows()) drawButton(ctx, arrow, arrow.label, inside(arrow, pointer.x, pointer.y));
 

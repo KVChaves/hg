@@ -172,6 +172,35 @@ def valid_car(spec):
     return spec if len(json.dumps(spec)) <= MAX_CAR_BYTES else None
 
 
+PLAYSTYLE_MIN_RACES = 5                            # corridas com combate para o jeito de jogar de alguém virar modelo de bot
+
+
+def playstyles(players):
+    """Como os jogadores do ranking jogam, sem os nomes: os bots imitam (src/game/rankedPlay.js). Um por jogador com
+    corridas de combate suficientes, do mais vitorioso ao menos."""
+    styles = []
+    for entry in merged(players).values():
+        races = entry.get("combatRaces", 0)
+        if races < PLAYSTYLE_MIN_RACES:
+            continue
+        kills, causes = max(1, entry.get("combatKills", 0)), entry.get("causes", {})
+        styles.append({
+            "weapons": entry.get("weapons", {}),
+            "accuracy": round(entry.get("hits", 0) / max(1, entry.get("shots", 0)), 3),
+            "shots": round(entry.get("shots", 0) / races, 1),
+            "kills": round(entry.get("combatKills", 0) / races, 2),
+            "deaths": round(entry.get("deaths", 0) / races, 2),
+            "back": round(entry.get("backKills", 0) / kills, 3),
+            "ram": round(causes.get("ram", 0) / kills, 3),
+            "traps": round(entry.get("trapsPlaced", 0) / races, 2),
+            "trapHit": round(entry.get("trapsScored", 0) / max(1, entry.get("trapsPlaced", 0)), 3),
+            "caught": round(entry.get("caught", 0) / races, 2),
+            "win": round(entry.get("wins", 0) / max(1, entry.get("races", 0)), 3),
+        })
+    styles.sort(key=lambda style: -style["win"])
+    return styles
+
+
 def legacy_table(players):
     """Ranking antigo: soma de pontos de medalha. Só leitura, o arquivo não é mais gravado."""
     rows = [{"name": name, **{key: value for key, value in entry.items() if key not in ("positionSum", "races")}, "average": round(entry["positionSum"] / entry["matches"], 2)}
@@ -884,6 +913,11 @@ class Lobby:
         known = next((player for player in players if player.casefold() == (name or "").casefold()), None) or (players[0] if players else None)
         client.send({"t": "stats", "players": players, "stats": self.player_stats(known, self.history_for(scope), ranking) if known else None})
 
+    def on_playstyles(self, client, _message):
+        """Jeito de jogar de quem está no ranking (todas as seasons somadas), para os bots imitarem."""
+        self.roll_season()
+        client.send({"t": "playstyles", "styles": playstyles(self.ranking_for("all").players)})
+
     def on_history(self, client, message):
         player, match = clean_text(message.get("player"), NAME_LENGTH), clean_text(message.get("match"), 12)
         reply = {"t": "history", "races": self.find_history(player or None, match or None)}
@@ -995,7 +1029,7 @@ class Lobby:
         client.send({"t": "pong", "s": message.get("s")})   # o cliente mede o tempo de ida e volta
 
     HANDLERS = {"ping": on_ping, "hello": on_hello, "create": on_create, "join": on_join, "name": on_name, "leave": on_leave,
-                "kick": on_kick, "config": on_config, "start": on_start, "race": on_race, "end": on_end_match, "ranking": on_ranking, "history": on_history, "legacy": on_legacy, "stats": on_stats, "combat": on_combat, "car": on_car, "chat": on_chat, "resume": on_resume, "g": on_game}
+                "kick": on_kick, "config": on_config, "start": on_start, "race": on_race, "end": on_end_match, "ranking": on_ranking, "history": on_history, "legacy": on_legacy, "stats": on_stats, "playstyles": on_playstyles, "combat": on_combat, "car": on_car, "chat": on_chat, "resume": on_resume, "g": on_game}
 
     def handle(self, client, text):
         try:

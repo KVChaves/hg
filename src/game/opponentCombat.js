@@ -13,9 +13,10 @@ import { PART_DAMAGE, rollPart } from './carParts.js';
 import { armoredHood, armoredTires, bulletArmorAt } from './carUpgrades.js';
 import { bulletHit, RANGE_BANDS, shotDamage } from './weaponParts.js';
 import { EMP_RADIUS } from './trapTypes.js';
+import { sprayExtinguisher } from './extinguisher.js';
 import { effectiveRange, healthOf, isAlive, isVulnerable, styleOf, weaponOf } from './botStyles.js';
 
-// Combate dos adversários: cada piloto escolhe um alvo entre todos que estão à sua frente, atira,
+// Combate dos adversários: cada piloto escolhe um alvo entre quem está à frente (e, às vezes, atrás), atira,
 // recarrega, solta armadilhas em quem vem atrás e usa os power-ups. Vale a munição limitada do jogador.
 // As decisões seguem o estilo do piloto (botStyles.js) e levam em conta o que cada rival carrega e o estado dele:
 // vida, escudo, fogo, EMP, mina grudada, arma de quem vem atrás e curvas fechadas à frente.
@@ -25,6 +26,7 @@ const CHASE_SIGHT = 260;                             // até onde procura o alvo
 const BASE_ACCURACY = 0.46, MIN_ACCURACY = 0.05, MAX_ACCURACY = 0.8;
 const DISTANCE_ACCURACY_LOSS = 0.6, GRUDGE_ACCURACY = 1.25, TARGET_IN_SMOKE_ACCURACY = 0.5;
 const DODGING_LANE_RATE = 2.5, DODGING_ACCURACY = 0.8, SHAKY_ACCURACY = 0.75;   // alvo ziguezagueando; atirador deslizando
+const EXTINGUISH_MARGIN = 0.3;                         // o bot segura o extintor até a vida passar disto acima do ponto em que abriu
 // Recuo (type.kick): os bots não miram com câmera, então o recuo acumulado (arsenal.kick, em radianos) vira chance perdida.
 // O quanto a mira saiu do lugar, em metros na distância do alvo, dividido por KICK_MISS_METERS: com a mira 3 m acima,
 // a chance cai pela metade.
@@ -46,6 +48,9 @@ const HIT_FLASH_TIME = 0.3;
 const POWERUP_RETRY = 0.3, URGENT = 2.5, EMP_BOT_REACH = 0.7;
 const HARPOON_NEAR = 4, HARPOON_FAR = 17, HARPOON_AIM = 1;   // só dispara com o alvo reto à frente
 const FIRING_ARC_COS = Math.cos(LOOK.maxYaw);         // o piloto só atira até onde a cabeça vira, como o jogador
+// Para trás o piloto põe a cabeça para fora da janela, como o jogador: mira mais devagar e acerta menos. A cada troca de
+// alvo ele decide (pela vontade `backShots` do estilo) se olha para trás; quem vem atrás mirando nele pesa mais.
+const BACK_ACCURACY = 0.75, BACK_AIM = 1.5, BACK_THREAT_BONUS = 0.6;
 
 const random = ([low, high]) => low + Math.random() * (high - low);
 
@@ -56,7 +61,7 @@ function sharpCurveIn(from, length) {
   return false;
 }
 
-export function createOpponentCombat({ scene, car, race, opponents, traps, mines, nets, burning, look, onShot, onSound, onDestroyed, onBotShot, onRemotePull, onTetherEnd, onTrip, onKill, onPlayerShot = () => {} }) {
+export function createOpponentCombat({ scene, car, race, opponents, traps, mines, nets, burning, look, onShot, onSound, onDestroyed, onBotShot, onRemotePull, onTetherEnd, onTrip, onKill, onExtinguisher = () => {}, onPlayerShot = () => {}, allowBackShots = () => true }) {
   const visuals = createCombatVisuals(scene);
   const from = new THREE.Vector3(), to = new THREE.Vector3();
   const combat = { hitFlash: 0, hitAngle: 0, update, reset, showRemoteShot, explodeAt: (x, y, z) => visuals.explode(x, y, z), harpoonTip: op => harpoons.get(op).tip };
@@ -73,6 +78,10 @@ export function createOpponentCombat({ scene, car, race, opponents, traps, mines
     const yaw = op.group.rotation.y;
     return (-Math.sin(yaw) * dx - Math.cos(yaw) * dz) / distance > FIRING_ARC_COS;
   }
+  const isBehind = (op, target) => {
+    const dx = target.x - op.x, dz = target.z - op.z;
+    return !isInFront(op, dx, dz, Math.hypot(dx, dz) || 1);
+  };
 
   // Munição fumígena: quem soltou a fumaça some para quem está além da faixa curta.
   const veiled = (op, target, distance) => target.effects?.veil > 0 && distance > RANGE_BANDS.short;
@@ -80,7 +89,8 @@ export function createOpponentCombat({ scene, car, race, opponents, traps, mines
   function canReach(op, target) {
     if (target === op || target.dead > 0 || target.protectedFor > 0 || isHidden(target) || isBlinded(op) || op.overturned) return false;
     const range = rangeOf(op), dx = target.x - op.x, dz = target.z - op.z, distance = Math.hypot(dx, dz) || 1;
-    return distance < range && !veiled(op, target, distance) && Math.abs(wrapDistance(op.dist - target.dist)) < range && isInFront(op, dx, dz, distance);
+    return distance < range && !veiled(op, target, distance) && Math.abs(wrapDistance(op.dist - target.dist)) < range
+      && (isInFront(op, dx, dz, distance) || (op.arsenal.lookBack && allowBackShots()));
   }
 
   // Quem está logo à frente de `op` na pista.
@@ -106,6 +116,7 @@ export function createOpponentCombat({ scene, car, race, opponents, traps, mines
     if (target.effects?.shield > 0) score -= SHIELDED_PENALTY;          // o escudo engole o tiro: melhor outro
     if ((type.burn || type.ignite) && target.effects?.burning > 0) score -= BURNING_PENALTY;   // já está queimando
     if (type.splash) score += SPLASH_NEIGHBOUR * neighbours(target, type.splash.radius);   // granada: quem está no meio do bolo
+    if (target.arsenal?.target === op && isBehind(op, target)) score += BACK_THREAT_BONUS;   // quem vem atrás atirando em mim
     return score;
   }
 
@@ -140,6 +151,7 @@ export function createOpponentCombat({ scene, car, race, opponents, traps, mines
     const { arsenal } = op;
     arsenal.retargetIn -= dt;
     if (arsenal.retargetIn <= 0 || (arsenal.target && !canReach(op, arsenal.target))) {
+      arsenal.lookBack = Math.random() < (style.backShots ?? 0);
       const rival = rivalAhead(op);
       op.quarry = chooseQuarry(op, style, rival);
       arsenal.target = combatOpen ? chooseTarget(op, style, rival) : null;
@@ -157,6 +169,7 @@ export function createOpponentCombat({ scene, car, race, opponents, traps, mines
     if (target.effects.smoke > 0 || traps.smokeBlocks(op.x, op.z, target.x, target.z)) chance *= TARGET_IN_SMOKE_ACCURACY;
     if (Math.abs(target.laneRate ?? 0) > DODGING_LANE_RATE) chance *= DODGING_ACCURACY;
     if (op.effects.oil > 0 || Math.abs(op.knock) > 4) chance *= SHAKY_ACCURACY;
+    if (isBehind(op, target)) chance *= BACK_ACCURACY;
     chance /= 1 + op.arsenal.kick * distance / KICK_MISS_METERS;
     return Math.max(MIN_ACCURACY, Math.min(MAX_ACCURACY, chance));
   }
@@ -312,7 +325,7 @@ export function createOpponentCombat({ scene, car, race, opponents, traps, mines
     }
     if (arsenal.aimingAt !== target) {             // trocar de alvo custa tempo de mira
       arsenal.aimingAt = target;
-      arsenal.aimTime = random(AIM_TIME) * style.aim;
+      arsenal.aimTime = random(AIM_TIME) * style.aim * (target && isBehind(op, target) ? BACK_AIM : 1);
       arsenal.burstLeft = 0;
     }
     if (!target || op.effects.emp > 0 || (arsenal.aimTime -= dt) > 0 || arsenal.cooldown > 0) return;
@@ -408,7 +421,7 @@ export function createOpponentCombat({ scene, car, race, opponents, traps, mines
     if (type.id === 'shield') {
       if (op.effects.shield > 0) return 0;
       if (mineOnMe && !hasCharge(op, 'emp')) return 2.8;
-      if (burning && health < 0.6 && !hasCharge(op, 'extinguisher')) return 2;
+      if (burning && health < 0.6 && op.extinguisher <= 0) return 2;
       const underFire = op.grudge > 0 || field.some(racer => racer.arsenal?.target === op);
       if (health < style.shieldAt && underFire) return 1.8;
       if (op.tactics.ramming > 0 && style.ram >= 1) return 1;   // o brutamontes ergue o escudo antes da pancada
@@ -419,10 +432,6 @@ export function createOpponentCombat({ scene, car, race, opponents, traps, mines
       const hunters = field.filter(racer => racer.arsenal?.target === op).length + (op.grudge > 0 ? 1 : 0);
       if (health < style.shieldAt && hunters > 0) return 1.7;
       return hunters >= 2 ? 1.2 : 0;                   // muita gente atirando nele: some
-    }
-    if (type.id === 'extinguisher') {
-      if (burning && health < 0.75) return 2.6;     // apaga o fogo antes que ele termine o serviço
-      return health < style.extinguishAt ? 2 : 0;
     }
     if (type.id === 'mine') {
       const target = mines.targetFor(op);
@@ -439,7 +448,6 @@ export function createOpponentCombat({ scene, car, race, opponents, traps, mines
   }
 
   function usePowerup(op, type) {
-    if (type.id === 'extinguisher') { traps.extinguish(op); return true; }
     if (type.id === 'harpoon') { harpoons.get(op).fire(); return true; }
     return traps.usePower(type.id, op);
   }
@@ -458,6 +466,20 @@ export function createOpponentCombat({ scene, car, race, opponents, traps, mines
     if (!best || !usePowerup(op, best.type)) return;
     best.charges--;
     arsenal.powerupTimer = random(style.powerupPause);
+  }
+
+  // Extintor do bot (extinguisher.js): abre quando pega fogo com a vida já baixa ou quando a vida cai abaixo do ponto do
+  // estilo, e segura o jato até recuperar EXTINGUISH_MARGIN acima desse ponto (ou o tanque acabar).
+  function updateExtinguisher(op, dt, style) {
+    const health = healthOf(op);
+    if (!op.extinguishing) op.extinguishing = (op.effects.burning > 0 && health < 0.75) || health < style.extinguishAt;
+    else if (op.effects.burning <= 0 && health >= Math.min(1, style.extinguishAt + EXTINGUISH_MARGIN)) op.extinguishing = false;
+    const spraying = sprayExtinguisher(op, dt, op.extinguishing && !op.overturned, {
+      life: () => healthOf(op),
+      heal: share => { op.hp = Math.min(op.maxHp, op.hp + op.maxHp * share); },
+      onPuff: sound => onExtinguisher(op, sound),
+    });
+    if (!spraying) op.extinguishing = false;
   }
 
   function showDestruction(x, y, z) {
@@ -482,6 +504,7 @@ export function createOpponentCombat({ scene, car, race, opponents, traps, mines
     raceTime = 0;
     playerExploded = false;
     combat.hitFlash = 0;
+    visuals.reset();
     for (const harpoon of harpoons.values()) harpoon.reset();
   }
 
@@ -501,6 +524,7 @@ export function createOpponentCombat({ scene, car, race, opponents, traps, mines
       op.grudge -= dt;
       updateGun(op, dt, updateTarget(op, dt, style, combatOpen), style);
       updateTraps(op, dt, style);
+      updateExtinguisher(op, dt, style);
       if (combatOpen) updatePowerups(op, dt, style);
     }
   }

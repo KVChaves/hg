@@ -1,4 +1,5 @@
 import { VIEW } from '../config.js';
+import { panelMark } from './uiArt.js';
 import { ctxText, textWidth } from '../art/font.js';
 import { accessoriesOf, saveWeaponCustoms, WEAPON_PATTERNS } from '../game/weaponCustomization.js';
 import { familyOf, fireInterval, stepSpin, WEAPON_TYPES } from '../game/weaponTypes.js';
@@ -374,6 +375,7 @@ export function createWeaponWorkshop({ stage, customs, equipment, settings, onCh
 
     panelBox(ctx, LEFT);
     ctxText(ctx, 'ARMA', LEFT.x + 6, LEFT.y + 5, COLOR.selected);
+    panelMark(ctx, LEFT, 'gun', COLOR.muted);
     for (const tile of weaponTiles) drawSlotTile(ctx, tile, { image: tile.image, active: tile.id === weaponId, hovered: inside(tile, pointer.x, pointer.y) });
 
     if (mode === 'crosshair') {
@@ -386,6 +388,7 @@ export function createWeaponWorkshop({ stage, customs, equipment, settings, onCh
     if (mode === 'weapon') {
       panelBox(ctx, RIGHT);
       ctxText(ctx, 'PECAS', RIGHT.x + 6, RIGHT.y + 5, COLOR.selected);
+      panelMark(ctx, RIGHT, 'external', COLOR.muted);
       for (const slot of slots) {
         const color = slot.hasColor ? currentColor(slot) : null;
         drawSlotTile(ctx, slot, {
@@ -397,6 +400,7 @@ export function createWeaponWorkshop({ stage, customs, equipment, settings, onCh
 
       panelBox(ctx, COMBAT);
       ctxText(ctx, 'COMBATE', COMBAT.x + 6, COMBAT.y + 5, COLOR.selected);
+      panelMark(ctx, COMBAT, 'passive', COLOR.muted);
       for (const slot of combatSlots) {
         drawSlotTile(ctx, slot, { image: slot.thumbs[currentId(slot)], chipColor: null, active: slot === active, hovered: inside(slot, pointer.x, pointer.y) });
       }

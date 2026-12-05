@@ -7,6 +7,10 @@ import { gustAt, raceClock, track, trackAt } from './track.js';
 import { pixelTexture } from './textures.js';
 import { pirateShip } from './pirateShip.js';
 import { enableCulling } from './instancing.js';
+import { pngNow } from '../cabin/pngPixels.js';
+import { useImage } from './textures.js';
+
+const BARRICADE = useImage('assets/road/barricade.png'), BELT = useImage('assets/tex/belt.png'), JUMP_PAD = useImage('assets/road/jump-pad.png');
 
 // O motivo de cada ponto de perigo, no cenário: paredão de onde caem pedras, encosta de neve, placa de travessia
 // de animais, guindaste, obras sinalizadas, faixa de pedestres do kaiju... Assim o jogador vê de longe que ali
@@ -205,10 +209,13 @@ const BUILDERS = {
     addSign(group, dist - SIGN_AHEAD, textSign('OBRAS', '#f06a10', '#1a1a1a'));
     addSign(group, dist - SIGN_AHEAD + 18, diamondSign(ctx => { ctx.fillRect(10, 20, 12, 3); ctx.fillRect(14, 10, 4, 10); }));
     const stripes = signTexture(ctx => { for (let x = 0; x < 32; x += 8) { ctx.fillStyle = '#f06a10'; ctx.fillRect(x, 0, 4, 32); ctx.fillStyle = '#f0f0f0'; ctx.fillRect(x + 4, 0, 4, 32); } });
-    const lamp = solid(0xffd020, { fog: false }), lamps = [];
+    const lamp = solid(0xffd020, { fog: false }), lamps = [], barricade = pngNow(BARRICADE);
+    const board = barricade
+      ? { geometry: new THREE.PlaneGeometry(2.8, 1), material: new THREE.MeshBasicMaterial({ map: pixelTexture(barricade), alphaTest: 0.4, side: THREE.DoubleSide }) }
+      : { geometry: new THREE.BoxGeometry(2.2, 0.9, 0.12), material: new THREE.MeshBasicMaterial({ map: stripes }) };
     for (const along of [-10, -3, 4, 11]) {
       const at = spot(dist + along, side * (HALF - 0.6), 0, true);
-      put(group, new THREE.BoxGeometry(2.2, 0.9, 0.12), new THREE.MeshBasicMaterial({ map: stripes }), { ...at, y: at.y + 1 }, { y: Math.PI / 2 });
+      put(group, board.geometry, board.material, { ...at, y: at.y + 0.8 }, { y: Math.PI / 2 });
       lamps.push(put(group, new THREE.BoxGeometry(0.25, 0.25, 0.25), lamp, { ...at, y: at.y + 1.6 }));
     }
     onUpdate?.(time => { const on = Math.floor(time * 2.5) % 2 === 0; for (const mesh of lamps) mesh.visible = on; });
@@ -551,13 +558,18 @@ export function buildStormSites(group, layout, onUpdate) {
 export function buildBeltSites(group, layout, onUpdate) {
   const make = forward => {
     const canvas = document.createElement('canvas');
-    canvas.width = canvas.height = 16;
+    const belt = pngNow(BELT), size = belt ? 64 : 16, u = size / 16;
+    canvas.width = canvas.height = size;
     const ctx = canvas.getContext('2d');
-    ctx.fillStyle = forward ? '#3a3226' : '#2a2c3a'; ctx.fillRect(0, 0, 16, 16);
+    ctx.fillStyle = forward ? '#3a3226' : '#2a2c3a'; ctx.fillRect(0, 0, size, size);
+    if (belt) {                                      // borracha da esteira, com os roletes atravessados
+      ctx.save(); ctx.translate(size, 0); ctx.rotate(Math.PI / 2);
+      ctx.globalCompositeOperation = 'lighter'; ctx.drawImage(belt, 0, 0, size, size); ctx.restore();
+    }
     ctx.fillStyle = forward ? '#f0b020' : '#d84020';
     for (let k = 0; k < 5; k++) {                    // seta em V; v cresce no sentido da corrida
       const y = forward ? 4 + k : 11 - k;
-      ctx.fillRect(7 - k, y, 2, 1); ctx.fillRect(7 + k, y, 2, 1);
+      ctx.fillRect((7 - k) * u, y * u, 2 * u, u); ctx.fillRect((7 + k) * u, y * u, 2 * u, u);
     }
     const texture = pixelTexture(canvas);
     texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
@@ -644,6 +656,17 @@ export function buildBoostSites(group, layout, onUpdate) {
   for (let k = 0; k < 6; k++) { ctx.fillRect(7 - k, 3 + k, 2, 2); ctx.fillRect(7 + k, 3 + k, 2, 2); }
   ctx.fillStyle = '#f040c0';
   for (let k = 0; k < 4; k++) { ctx.fillRect(7 - k, 10 + k, 1, 1); ctx.fillRect(8 + k, 10 + k, 1, 1); }
+  const pad = pngNow(JUMP_PAD);
+  if (pad) {                                         // placa do turbo pintada, tingida para continuar acesa
+    canvas.width = 64; canvas.height = 128;
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(pad, 0, 0, 64, 128);
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.fillStyle = 'rgba(0, 70, 96, .55)';
+    ctx.fillRect(0, 0, 64, 128);
+    ctx.drawImage(pad, 0, 0, 64, 128);
+    ctx.globalCompositeOperation = 'source-over';
+  }
   const texture = pixelTexture(canvas);
   texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
   const padMaterial = new THREE.MeshBasicMaterial({ map: texture, fog: false, ...overRoadMaterial() });
@@ -651,7 +674,7 @@ export function buildBoostSites(group, layout, onUpdate) {
   const guideMaterial = new THREE.MeshBasicMaterial({ color: 0x30f0ff, fog: false, transparent: true, opacity: 0.8, ...overRoadMaterial() });
   for (const pad of layout.boosts ?? []) {
     const a = pad.lane - pad.half, b = pad.lane + pad.half;
-    group.add(new THREE.Mesh(roadStrip(pad.start, pad.start + pad.length, a, b, pad.half * 2, 0.05), padMaterial));
+    group.add(new THREE.Mesh(roadStrip(pad.start, pad.start + pad.length, a, b, pad.half * (pngNow(JUMP_PAD) ? 4 : 2), 0.05), padMaterial));
     for (const lateral of [a, b]) group.add(new THREE.Mesh(roadStrip(pad.start, pad.start + pad.length, lateral - 0.2, lateral + 0.2, 4, 0.06), edgeMaterial));
     for (let d = GUIDE_EVERY; d <= GUIDE_AHEAD; d += GUIDE_EVERY) {
       group.add(new THREE.Mesh(roadStrip(pad.start - d, pad.start - d + 1.2, pad.lane - 0.4, pad.lane + 0.4, 2, 0.05), guideMaterial));

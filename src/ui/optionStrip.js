@@ -1,4 +1,5 @@
 import { ctxText, textWidth } from '../art/font.js';
+import { drawLocked } from './uiArt.js';
 import { hslToHex } from '../art/recolor.js';
 import { clamp, COLOR, drawColorChip, fitImage, inside, markClickable, outline, panelBox, toCss } from './panelKit.js';
 
@@ -33,10 +34,7 @@ function paintGradient(width, height, colorAt) {
 const PRICE_BAND = 9;
 
 function drawPrice(ctx, tile, price, locked) {
-  if (locked) {
-    ctx.fillStyle = 'rgba(10, 10, 14, 0.62)';
-    ctx.fillRect(tile.x + 1, tile.y + 1, tile.width - 2, tile.height - 2);
-  }
+  if (locked) drawLocked(ctx, tile, PRICE_BAND);
   ctx.fillStyle = COLOR.tileDark;
   ctx.fillRect(tile.x + 1, tile.y + tile.height - PRICE_BAND - 1, tile.width - 2, PRICE_BAND);
   const label = `R$${price}`;

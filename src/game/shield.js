@@ -5,8 +5,6 @@ import { SHIELD_ABSORB, SHIELD_TIME } from './trapTypes.js';
 // `unit`: a vida total na escala do dano que esse piloto recebe (1 para o jogador, maxHp para os bots).
 const pools = new WeakMap();
 
-export const RESPAWN_SHIELD_TIME = 5;                  // escudo de quem volta da destruição
-
 export function raiseShield(racer, unit, time = SHIELD_TIME) {
   racer.effects.shield = time;
   pools.set(racer.effects, SHIELD_ABSORB * unit);

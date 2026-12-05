@@ -1,4 +1,5 @@
 import { SLIPSTREAM_KMH, VIEW } from '../config.js';
+import { drawStartLights } from './uiArt.js';
 import { drawCrosshair } from './crosshair.js';
 import { drawPowerIcons } from './powerIcons.js';
 import { ctxText, textWidth } from '../art/font.js';
@@ -34,7 +35,7 @@ const controlsFor = settings => {
   const key = action => codeLabel(settings.bindings[action].find(Boolean));   // só a primeira tecla: a coluna é estreita
   return [
     [key('accelerate'), 'ACELERA'], [key('brake'), 'FREIA E RE'], [`${key('left')} / ${key('right')}`, 'DIRECAO'], [key('nitro'), 'NITRO'],
-    [key('handbrake'), 'DRIFT NAS CURVAS'], [key('trap'), 'USA ITEM DO BAGAGEIRO'], ['RODA DO MOUSE', 'TROCA ITEM'], ['MOUSE P/ ESQUERDA', 'OLHA PELA JANELA'],
+    [key('extinguisher'), 'EXTINTOR (SEGURE)'], [key('handbrake'), 'DRIFT NAS CURVAS'], [key('trap'), 'USA ITEM DO BAGAGEIRO'], ['RODA DO MOUSE', 'TROCA ITEM'], ['MOUSE P/ ESQUERDA', 'OLHA PELA JANELA'],
     [key('horn'), 'BUZINA'], ['MOUSE', 'OLHA'], [key('fire'), 'ATIRA'], [key('aim'), 'SEGURA A ARMA'], [key('reload'), 'RECARREGA'], [key('recenter'), 'CENTRALIZA A CAMERA'],
   ];
 };
@@ -43,7 +44,7 @@ const NPC_HELP = ['SE VOCE ESTIVER MUITO ATRAS, UM NPC ACENA', 'NA BEIRA DA PIST
 const TOUCH_CONTROLS = [
   ['SOZINHO', 'ACELERA'], ['ANALOG ESQ', 'DIRECAO'], ['P/ BAIXO', 'FREIA E RE'], ['DRIFT', 'DRIFT NAS CURVAS'],
   ['ANALOG DIR', 'ATIRA E MIRA'], ['ARRASTAR', 'SO OLHA'], ['MIRA', 'SEGURA A ARMA'], ['RECARGA', 'RECARREGA'],
-  ['NITRO', 'NITRO'], ['ITEM', 'USA ITEM'], ['TROCAR', 'TROCA ITEM'], ['ATRAS', 'OLHA PARA TRAS'],
+  ['NITRO', 'NITRO'], ['EXTINTOR', 'EXTINTOR (SEGURE)'], ['ITEM', 'USA ITEM'], ['TROCAR', 'TROCA ITEM'], ['ATRAS', 'OLHA PARA TRAS'],
 ];
 
 // Pop-up antes da contagem: botões do jogo e o que querem dizer os NPCs da beira da pista.
@@ -249,7 +250,12 @@ export function createHud(canvas, { chat, matchTable, isTableHeld, killFeed, pau
       centered(ctx, matchLabel(), 80, '#e8d8c0', 2);
       centered(ctx, biomeName(), 100, '#ffe9a0');
     }
-    if (!race.started && race.intro <= 0) centered(ctx, String(Math.min(3, Math.ceil(race.countdown))), 118, '#ffe9a0', 4);
+    if (!race.started && race.intro <= 0) {
+      const count = Math.min(3, Math.ceil(race.countdown));
+      drawStartLights(ctx, VIEW.width / 2, 12, count >= 3 ? ['red'] : count === 2 ? ['red', 'yellow'] : ['yellow']);
+      centered(ctx, String(count), 118, '#ffe9a0', 4);
+    }
+    if (race.started && race.goTimer > 0) drawStartLights(ctx, VIEW.width / 2, 12, ['green']);
     if (!race.started && race.intro > 0) drawIntroPopup(ctx, race.intro, biomeChallenge(), settings);
     else if (race.goTimer > 0) centered(ctx, 'GO!', 118, '#6fe070', 4);
     if (race.started) killFeed.draw(ctx);

@@ -1,4 +1,7 @@
 import * as THREE from 'three';
+import { paintCityLine } from './horizon.js';
+import { addBanner, addStreetSigns, posterParts } from './tokyoSigns.js';
+import { addFlora } from './flora.js';
 import { paintGradient, paintSilhouette, paintStars } from '../atmosphere.js';
 import { speckle } from './wallPaint.js';
 import { pixelTexture } from '../textures.js';
@@ -53,7 +56,10 @@ export const NEON_TOKYO = {
     paint(ctx) { ctx.fillStyle = 'rgba(32,224,240,.35)'; for (let y = 0; y < 64; y += 8) ctx.fillRect(4, y, 56, 1); },
   },
   kerb: ['#f030b0', '#20d0f0'],
-  gantry: neonGate,
+  gantry(group, options) {
+    neonGate(group, options);
+    addBanner(group, options.span, 10.8);
+  },
   tunnel: { wall: '#16122c', speckle: ['#241c44', '#100c20', '#2e2458'], rib: 0xf030b0, portal: 0x20e0f0, lines: [{ angle: 0.45, width: 0.035, color: 0x20e0f0 }, { angle: Math.PI - 0.45, width: 0.035, color: 0xf030b0 }, { angle: Math.PI / 2, width: 0.03, color: 0xf0e020 }] },
   // Barreira de concreto com faixas de neon.
   wall: {
@@ -83,6 +89,7 @@ export const NEON_TOKYO = {
     ctx.fillStyle = 'rgba(248,224,128,.7)';
     for (let i = 0; i < 300; i++) ctx.fillRect(Math.random() * w, h / 2 - Math.random() * 60, 1, 1);
     paintSilhouette(ctx, w, h, '#0a0618', 40, 8, 2);
+    paintCityLine(ctx, w, h, { far: ['#3a1860', 0.7], near: ['#0e0822', 0.5] });
   },
 
   addProps(ctx) {
@@ -115,7 +122,7 @@ export const NEON_TOKYO = {
     sign.translate(0, 3.5, 0);
     const signMaterial = new THREE.MeshBasicMaterial({ map: glyphTexture(), fog: false });
     alongRoad(ctx, {
-      every: 14, offset: EDGE + 1, facesRoad: true, sizeOf: random => [4 + random() * 8, 2 + random() * 6, 1],
+      every: 24, offset: EDGE + 1, facesRoad: true, sizeOf: random => [4 + random() * 8, 2 + random() * 6, 1],
       parts: [{ geometry: sign, material: signMaterial, colorOf: pickFrom([0xff30b0, 0x20e8f0, 0xf0e020, 0x60f070, 0xa040ff]) }],
     });
     ctx.onUpdate(time => signMaterial.color.setScalar(Math.sin(time * 37) > 0.93 ? 0.55 : 1));   // letreiros piscam
@@ -125,13 +132,18 @@ export const NEON_TOKYO = {
     shop.translate(0, 2.5, 0);
     const awning = new THREE.BoxGeometry(9.6, 0.4, 2.4);
     awning.translate(0, 3.6, -4);
-    nearRoad(ctx, {
-      count: 150, from: EDGE + 3, to: EDGE + 12,
-      parts: [
-        { geometry: shop, material: solid(0xffffff), colorOf: pickFrom([0x302258, 0x3c2460, 0x24304e]) },
-        { geometry: awning, material: solid(0xffffff, { fog: false }), colorOf: pickFrom([0xf030b0, 0x20e0f0, 0xf0d020, 0xff5030]) },
-      ],
-    });
+    for (const set of [0, 3]) {                          // duas levas, cada uma com os seus cartazes nas paredes
+      nearRoad(ctx, {
+        count: 75, from: EDGE + 3, to: EDGE + 12,
+        parts: [
+          { geometry: shop, material: solid(0xffffff), colorOf: pickFrom([0x302258, 0x3c2460, 0x24304e]) },
+          { geometry: awning, material: solid(0xffffff, { fog: false }), colorOf: pickFrom([0xf030b0, 0x20e0f0, 0xf0d020, 0xff5030]) },
+          ...posterParts(9, 7, set),
+        ],
+      });
+    }
+    addStreetSigns(ctx);
+    addFlora(ctx, { kind: 'sakura', count: 130, from: EDGE + 3, to: EDGE + 18, height: 6.5, tint: 0xd0c0f8 });
 
     // Varais de lanternas de papel.
     acrossRoad(ctx, {

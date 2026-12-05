@@ -26,6 +26,7 @@ export function createCar() {
     trackIndex: -1, offTrack: 0, lateral: 0, nitroActive: false, nitroLocked: false, blueNitro: 0,
     gear: 1, shiftCut: 0, visualSteer: 0, effects: createEffects(), wrecked: 0, flip: null, invulnerable: 0, destroyed: 0, slipping: false,
     capsizes: 0, uprightFor: Infinity, rig: createRig(), overturned: false, spin: 0, drifting: false, slipstream: 0, armor: 1, wx: 0, wy: 0, wz: 0, twist: 0, twistHeading: 0, twistYaw: 0, twistPitch: 0, enclosed: false, roadTurn: 0, nitroCapacity: 1, parts: { ...NEUTRAL_STATS },   // efeitos das peças (carUpgrades.js)
+    extinguisher: 1, extinguisherCapacity: 1, spraying: false, puffIn: 0, soundIn: 0,   // tanque do extintor (extinguisher.js): larga cheio
     nitroBoost: 1, driftBoost: 0, guard: null, shakeScale: 1,      // poderes das peças (partPowers.js): aceleração extra do nitro, impulso de drift e o filtro do dano recebido
     vy: 0, airborne: false, sunk: 0, jump: null, tube: false, impact: 0, icy: false, boost: 0, boostPad: null, boostKick: false, gust: 0, destroyedBy: null,   // voo nas rampas e queda no rio (flight.js)
   };

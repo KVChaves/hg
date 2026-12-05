@@ -4,6 +4,50 @@
 
 export const PATCH_NOTES = [
   {
+    title: 'RESULTADOS EM DUAS TELAS',
+    items: [
+      'No fim da corrida aparece primeiro a chegada, com o carro do vencedor em destaque e o rei dos abates. A classificação geral vem em seguida, sozinha na tela.',
+    ],
+  },
+  {
+    title: 'BOTS QUE JOGAM COMO O RANKING',
+    items: [
+      'Cada bot agora imita um jogador do ranking: usa as armas que ele usa e copia a pontaria, o ritmo de tiro, a frequência de armadilhas e o quanto desvia das dos outros.',
+      'Os bots também põem a cabeça para fora da janela e atiram em quem vem atrás, como os jogadores fazem. Na sala com ATIRAR PARA TRÁS desligado, eles também não atiram.',
+      'Os bots ganharam nicks de jogo online em inglês.',
+    ],
+  },
+  {
+    title: 'SINGLEPLAYER IGUAL AO MULTIPLAYER',
+    items: [
+      'No campeonato, o mapa de cada corrida sai de uma votação entre três, como online. Da segunda corrida em diante dá para excluir um mapa.',
+      'A tela de nova partida ganhou TIRO TRÁS (nos dois modos) e SORTEIO (no campeonato). No sorteio do single os bots também disputam as armas.',
+    ],
+  },
+  {
+    title: 'VOLTA DA DESTRUIÇÃO',
+    items: [
+      'Quem é destruído volta sem o escudo de 5 segundos. Em troca, fica 3,2 segundos sem levar dano nenhum (antes eram 2,5).',
+    ],
+  },
+  {
+    title: 'PNEU FURADO',
+    items: [
+      'Passar por cima dos espinhos agora se sente na cabine: enquanto o pneu está furado, a vista sobe e desce no ritmo da roda murcha, mais forte quanto mais rápido o carro anda.',
+    ],
+  },
+  {
+    title: 'EXTINTOR NO PAINEL',
+    items: [
+      'O extintor saiu do bagageiro e virou um tanque fixo ao lado do cilindro de nitro. Segure F para usar: o fogo apaga na hora e a vida volta enquanto o jato sai. Com a vida cheia e sem fogo ele não abre.',
+      'A mão do piloto vai até o gatilho do tanque e aperta enquanto o jato sai, como no registro do nitro.',
+      'O tanque é personalizável no painel CABINE da garagem: cinco modelos (Clássico, Industrial, Tático, Cromado e Gelo) e qualquer cor.',
+      'O tanque larga cheio. O NPC da beira da pista e os abates (para quem está muito atrás) recarregam.',
+      'Nova melhoria EXTINTOR na garagem: tanque maior, jato mais longo e mais cura.',
+      'Todas as melhorias agora têm 5 níveis, com os mesmos valores máximos de antes.',
+    ],
+  },
+  {
     title: 'SÍMBOLOS DAS PEÇAS',
     items: [
       'Os avisos das peças do carro, como o vidro de impacto pronto, agora são símbolos no alto da tela. O número no canto é o tempo que resta, a carga ou a contagem.',

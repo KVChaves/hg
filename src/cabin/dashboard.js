@@ -4,6 +4,8 @@ import { rasterText, rasterTiny } from '../art/font.js';
 import { DEPTH, LAYOUT } from './layout.js';
 import { createAmmoRack } from './ammoRack.js';
 import { createNitroFlame } from './nitroFlame.js';
+import { createExtinguisherTank } from './extinguisherTank.js';
+import { createCluster, createWeaponScreen } from './modernDash.js';
 import { createMagazineDisplay, createTrapButton, createTrapDisplay } from './trapDisplay.js';
 import { Sprite } from './sprite.js';
 
@@ -146,22 +148,46 @@ function rasterRotated(r, text, x, y) {
   });
 }
 
-export function createDashboard(parent) {
+// Painel da cabine clássica: os dois mostradores do jogo original e os visores separados da armadilha e do pente.
+function classicReadouts(parent) {
   const instruments = createInstruments(parent);
   const updateTrapDisplay = createTrapDisplay(parent);
-  const trapButton = createTrapButton(parent);
-  const nitro = createNitro(parent);
-  const ammoRack = createAmmoRack(parent);
   const updateMagazine = createMagazineDisplay(parent);
-
-  function update({ gear, nitroLevel, nitroOpen, nitroBlueLevel, reserveAmmo, magazineAmmo, trapSlot, trapReady, dt }) {
+  return ({ gear, magazineAmmo, trapSlot }) => {
     instruments(gear.kmh, gear.rpm);
     updateTrapDisplay(trapSlot);
+    updateMagazine(magazineAmmo);
+  };
+}
+
+// Painel da cabine moderna: quadro digital acima do volante e uma tela central com o pente e o item.
+function modernReadouts(parent) {
+  const cluster = createCluster(parent);
+  const weaponScreen = createWeaponScreen(parent);
+  return ({ gear, magazineAmmo, trapSlot }) => {
+    cluster(gear);
+    weaponScreen(magazineAmmo, trapSlot);
+  };
+}
+
+const READOUTS = { classic: classicReadouts, modern: modernReadouts };
+
+// `style` é o estilo de cabine (styles.js); ele escolhe os mostradores. Nitro, extintor, munição e botão são os mesmos, cada um
+// no lugar que o layout do estilo manda.
+export function createDashboard(parent, style) {
+  const readouts = READOUTS[style.dashboard](parent);
+  const trapButton = createTrapButton(parent);
+  const nitro = createNitro(parent);
+  const extinguisher = createExtinguisherTank(parent);
+  const ammoRack = createAmmoRack(parent);
+
+  function update({ gear, nitroLevel, nitroOpen, nitroBlueLevel, extinguisherLevel, extinguisherOpen, reserveAmmo, magazineAmmo, trapSlot, trapReady, dt }) {
+    readouts({ gear, magazineAmmo, trapSlot });
     trapButton.setLit(trapReady);
     nitro.update(nitroLevel, nitroOpen, dt, nitroBlueLevel);
+    extinguisher.update(extinguisherLevel, extinguisherOpen);
     ammoRack.update(reserveAmmo);
-    updateMagazine(magazineAmmo);
   }
 
-  return { update, setWeapon: ammoRack.setWeapon, ammoSlot: ammoRack.slotFor, setNitroPalette: nitro.setPalette, setTrapButtonPressed: trapButton.setPressed };
+  return { update, setWeapon: ammoRack.setWeapon, ammoSlot: ammoRack.slotFor, setNitroPalette: nitro.setPalette, setExtinguisherPalette: extinguisher.setPalette, setTrapButtonPressed: trapButton.setPressed };
 }

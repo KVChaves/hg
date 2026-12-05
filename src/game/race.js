@@ -1,8 +1,8 @@
 import { CAR_MAX_HP, LAPS, TRACK_WIDTH } from '../config.js';
 import { beltPush, boostAt, bridgeHalfAt, CLIFF_EDGE, splitAt, gustAt, hazardAt, raceClock, inFlightZone, inGap, isEpic, ledgeAt, nearestIndex, onBridge, OPEN_WALL, surfaceAt, track, trackAt, valleyRise, valleySlope, wrapDistance } from '../world/track.js';
+import { gridDistance, gridLane } from './startGrid.js';
 import { BOOST_SPEED, BOOST_TIME, crashDamage, damagePlayer, resetCar, trackCapsizes } from './car.js';
 import { resetRig, rigLean } from './carRoll.js';
-import { raiseShield, RESPAWN_SHIELD_TIME } from './shield.js';
 import { createFlip, flipLandingTime, lifeAfterDestruction, RESPAWN_PROTECTION } from './carFlip.js';
 import { createCollisions } from './collisions.js';
 import { placeOpponent, resetOpponent, updateOpponent, updateRemoteRacer } from './opponents.js';
@@ -29,10 +29,6 @@ const HARD_LANDING = 11;                            // a partir de 11 m/s de des
 const AIR_PITCH_RATE = 3, BANK_RATE = 8;             // no ar o bico acompanha a trajetória aos poucos
 const BOOST_MIN_SPEED = 3;                           // de ré ou parado a placa de turbo não faz nada
 const FACE_BOUNCE = 0.2;                             // quem bate na face da outra margem volta com isso da velocidade
-
-const GRID_ROW_GAP = 16, GRID_STAGGER = 7;           // metros entre as filas e entre os dois carros de uma fila
-const gridDistance = slot => track.length - 8 - (slot >> 1) * GRID_ROW_GAP - (slot & 1) * GRID_STAGGER;
-const gridLane = slot => (slot & 1 ? 1 : -1) * TRACK_WIDTH * 0.27;   // duas filas, uma de cada lado do centro
 
 export function createRace(car, opponents, { onCrash, onDestroyed, onContact }) {
   const playerProxy = { name: 'Player', netId: 'player', sunk: 0, slipstream: 0, wx: 0, wy: 0, wz: 0, twist: 0, y: 0, yaw: 0, dist: 0, lane: 0, v: 0, dead: 0, protectedFor: 0, x: 0, z: 0, isPlayer: true, effects: car.effects };
@@ -319,7 +315,6 @@ export function createRace(car, opponents, { onCrash, onDestroyed, onContact }) 
     car.flip = null;
     car.destroyedBy = null;
     for (const name in car.effects) car.effects[name] = 0;
-    if (!car.parts.pact) raiseShield(car, 1, RESPAWN_SHIELD_TIME);       // volta com escudo por 5 s (o Pacto de Sangue não tem escudo)
   }
 
   function updatePlayerCondition(dt) {

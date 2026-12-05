@@ -14,6 +14,7 @@ export const ACTIONS = [
   { id: 'left', label: 'ESQUERDA', keys: ['KeyA', 'ArrowLeft'] },
   { id: 'right', label: 'DIREITA', keys: ['KeyD', 'ArrowRight'] },
   { id: 'nitro', label: 'NITRO', keys: ['Space', ''] },
+  { id: 'extinguisher', label: 'EXTINTOR', keys: ['KeyF', ''] },
   { id: 'handbrake', label: 'FREIO DE MAO', keys: ['ShiftLeft', 'ShiftRight'] },
   { id: 'horn', label: 'BUZINA', keys: ['KeyH', ''] },
   { id: 'fire', label: 'ATIRAR', keys: ['Mouse0', ''] },

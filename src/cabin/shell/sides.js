@@ -166,3 +166,17 @@ export function paintCeiling() {
   r.disc(160, 244, 3, 0x3a2c20);
   return r.commit();
 }
+
+// Parede do passageiro igual à do motorista, espelhada: a coluna A e as janelas ficam simétricas (cabine moderna,
+// cuja frente também espelha a coluna esquerda). A frente do carro fica na borda x 0, como na parede direita normal.
+export function paintMirroredLeftWall() {
+  const source = paintLeftWall();
+  const canvas = document.createElement('canvas');
+  canvas.width = source.width;
+  canvas.height = source.height;
+  const ctx = canvas.getContext('2d');
+  ctx.translate(source.width, 0);
+  ctx.scale(-1, 1);
+  ctx.drawImage(source, 0, 0);
+  return canvas;
+}

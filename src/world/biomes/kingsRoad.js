@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { addFlora } from './flora.js';
+import { paintTreeLine } from './horizon.js';
 import { paintGradient, paintSilhouette } from '../atmosphere.js';
 import { track } from '../track.js';
 import { alongRoad, EDGE, nearRoad, pickFrom, scatter, solid } from './propKit.js';
@@ -44,6 +46,7 @@ export const KINGS_ROAD = {
     hazards: [{ kind: 'deerCrossing', count: 3 }, { kind: 'boarCrossing', count: 3 }, { kind: 'carriage', count: 10 }],
     tunnels: { count: 0 },
   },
+  mud: true,                                         // fora da estrada levanta barro
   ground: {
     base: [88, 142, 58], variation: 18,
     paint(ctx) {
@@ -115,9 +118,13 @@ export const KINGS_ROAD = {
       ctx.beginPath(); ctx.moveTo(cx + x - 1, base - th); ctx.lineTo(cx + x + tw / 2, base - th - 7); ctx.lineTo(cx + x + tw + 1, base - th); ctx.fill();
     }
     paintSilhouette(ctx, w, h, '#5a8a50', 15, 12, 3);               // colinas verdes
+    paintTreeLine(ctx, w, h, { far: ['#9ab8c0', 0.6], near: ['#7aa060', 0.25] });
   },
 
   addProps(ctx) {
+    addFlora(ctx, { kind: 'pine', count: 220, clearance: 26, height: 12 });
+    addFlora(ctx, { kind: 'wheat', count: 420, from: EDGE + 6, to: EDGE + 30, height: 1.7, stretch: 2.2 });
+    addFlora(ctx, { kind: 'grass', count: 320, from: EDGE - 1, to: EDGE + 10, height: 0.8, tint: 0xd0ffa0 });
     const GREENS = [0x3a7a2a, 0x4a8a34, 0x2e6a26, 0x5a9a3a, 0x6a9a30];
     const oaks = [broadleafTree({ colors: GREENS }), broadleafTree({ height: 8, crown: 3.9, colors: GREENS }), broadleafTree({ height: 6, crown: 3, bark: 0x4a3018, colors: GREENS })];
     const pine = pineTree({ colors: [0x1e4a26, 0x24522a, 0x1a3e22] });

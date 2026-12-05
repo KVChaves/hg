@@ -1,5 +1,7 @@
 import { ctxText, textWidth } from '../../art/font.js';
+import { panelMark } from '../uiArt.js';
 import { PARTS } from '../../cabin/parts/index.js';
+import { CABIN_STYLES } from '../../cabin/styles.js';
 import { PART_KEYS, partsCost } from '../../game/carUpgrades.js';
 import { equipForcedWeapon, releaseForcedWeapon, saveEquipment, savedParts, savedTrunk } from '../../game/equipment.js';
 import { loadSavedCars, SAVED_CAR_SLOTS, storeSavedCars } from '../../game/savedCars.js';
@@ -26,26 +28,33 @@ import { createUpgradesPanel } from './upgradesPanel.js';
 // peça, a faixa mostra as opções dela e, quando houver, o seletor de cores. Com a partida em andamento (intervalo entre
 // as corridas) no lugar dela aparece a tela de ajustes (pitScreen.js), sem nada de aparência.
 
+// As duas colunas têm a mesma largura (152), as mesmas miniaturas e três por linha; o carro e a faixa de opções
+// ficam no meio.
 const TILE = { width: 46, height: 42, gapX: 48, gapY: 44 };
-const LEFT = { x: 6, y: 40, width: 106, columns: 2 };
-const RIGHT = { x: 484, y: 40, width: 152, columns: 3 };
-const EQUIPMENT = { x: 6, y: 196, width: 106, columns: 2 };
-const UPGRADE_PANEL = { x: 6, y: 306, width: 106, height: 50 };
+const LEFT_TILE = TILE;
+const COLUMN_WIDTH = 152, LEFT_X = 6, RIGHT_X = 640 - 6 - COLUMN_WIDTH;
+const MIDDLE = { x: LEFT_X + COLUMN_WIDTH + 6, width: RIGHT_X - 6 - (LEFT_X + COLUMN_WIDTH + 6) };
+const LEFT = { x: LEFT_X, y: 40, width: COLUMN_WIDTH, columns: 3 };
+const RIGHT = { x: RIGHT_X, y: 40, width: COLUMN_WIDTH, columns: 3 };
+const EQUIPMENT = { x: LEFT_X, y: 196, width: COLUMN_WIDTH, columns: 3 };
+const UPGRADE_PANEL = { x: LEFT_X, y: 299, width: COLUMN_WIDTH };   // a altura sai do número de melhorias (upgradesPanel.js)
 const NO_FUNDS_TIME = 1.2, NOTICE_TIME = 4;
-const TRUNK_BUTTON = { x: 6, y: 266, width: 106, height: 34 };
-const NAME_BOX = { x: 528, y: 6, width: 106, height: 28 };
-const SAVED_CARS_BUTTON = { x: 528, y: 284, width: 106, height: 22 };
-const STATS_BUTTON = { x: 528, y: 310, width: 106, height: 22 };
-const NEXT_BUTTON = { x: 240, y: 6, width: 160, height: 26 };
+const TRUNK_BUTTON = { x: LEFT_X, y: 263, width: COLUMN_WIDTH, height: 34 };
+const FUNDS_BOX = { x: LEFT_X, y: 6, width: COLUMN_WIDTH, height: 28 };
+const NAME_BOX = { x: RIGHT_X, y: 6, width: COLUMN_WIDTH, height: 28 };
+const SAVED_CARS_BUTTON = { x: RIGHT_X, y: 284, width: COLUMN_WIDTH, height: 22 };
+const STATS_BUTTON = { x: RIGHT_X, y: 310, width: COLUMN_WIDTH, height: 22 };
+// Linha de cima, entre as colunas: menu, pronto e oficina.
+const MENU_BUTTON = { x: MIDDLE.x, y: 6, width: 86, height: 26 };
+const NEXT_BUTTON = { x: MIDDLE.x + 90, y: 6, width: MIDDLE.width - 180, height: 26 };
+const WORKSHOP_BUTTON = { x: MIDDLE.x + MIDDLE.width - 86, y: 6, width: 86, height: 26 };
 const BANNER_Y = 35, BANNER_HEIGHT = 18;             // aviso do próximo mapa, logo abaixo do botão de pronto
-const MENU_BUTTON = { x: 118, y: 6, width: 116, height: 26 };
-const WORKSHOP_BUTTON = { x: 406, y: 6, width: 116, height: 26 };
-const INTERIOR_SHORT = { wheel: 'VOLANTE', shifter: 'CAMBIO', nitro: 'NITRO', health: 'VIDA', charm: 'ENFEITE', cabinColor: 'COR', hands: 'MAOS' };
+const INTERIOR_SHORT = { style: 'TIPO', sides: 'LADOS', wheel: 'VOLANTE', shifter: 'CAMBIO', nitro: 'NITRO', extinguisher: 'EXTINT', health: 'VIDA', charm: 'ENFEITE', cabinColor: 'COR', hands: 'MAOS' };
 const COLOR_ONLY_INTERIOR = new Set(['cabinColor']);
-const NO_COLOR_INTERIOR = new Set(['hands']);
+const NO_COLOR_INTERIOR = new Set(['hands', 'style', 'sides']);
 // As mãos são peça da cabine (a vista mostra o interior), mas o painel CABINE está cheio: ficam ao lado da arma.
 const CABIN_PANEL_KEYS = Object.keys(PARTS).filter(key => key !== 'hands');
-const ORIGINAL_SWATCH = { nitro: 0x8c251a, cabinColor: 0x4b2825 };   // amostra quando a peça está na cor original
+const ORIGINAL_SWATCH = { nitro: 0x8c251a, extinguisher: 0xc8261a };   // amostra quando a peça está na cor original
 
 // Dado de pixel para o botão de sortear o visual.
 function diceThumb() {
@@ -75,17 +84,20 @@ export function createGarageScreen({ stage, cabin, customs, equipment, getName, 
   const lookKeys = Object.keys(CAR_SLOTS).filter(key => !performanceKeys.includes(key));
   const tabOf = key => (performanceKeys.includes(key) ? 'performance' : 'look');
 
-  const makeSlot = (group, key, index, panel, short, thumbOf, options, hasColor) => ({
+  const makeSlot = (group, key, index, panel, short, thumbOf, options, hasColor, tile = TILE) => ({
     group, key, short, options, hasColor, tab: group === 'exterior' ? tabOf(key) : null,
     thumbs: options ? Object.fromEntries(Object.entries(options).map(([id, option]) => [id, thumbOf(key, option)])) : null,
-    x: panel.x + 6 + (index % panel.columns) * TILE.gapX,
-    y: panel.y + 16 + Math.floor(index / panel.columns) * TILE.gapY,
-    width: TILE.width, height: TILE.height,
+    x: panel.x + 6 + (index % panel.columns) * tile.gapX,
+    y: panel.y + 16 + Math.floor(index / panel.columns) * tile.gapY,
+    width: tile.width, height: tile.height,
   });
 
+  // A cor original da cabine depende do estilo montado (marrom na clássica, grafite na moderna).
+  const originalSwatch = key => (key === 'cabinColor' ? CABIN_STYLES[cabin.style()].baseColor : ORIGINAL_SWATCH[key]);
+
   const slots = [
-    ...CABIN_PANEL_KEYS.map((key, i) => makeSlot('interior', key, i, LEFT, INTERIOR_SHORT[key], interiorThumb, COLOR_ONLY_INTERIOR.has(key) ? null : PARTS[key].options, !NO_COLOR_INTERIOR.has(key))),
-    makeSlot('interior', 'hands', 1, EQUIPMENT, INTERIOR_SHORT.hands, interiorThumb, PARTS.hands.options, false),
+    ...CABIN_PANEL_KEYS.map((key, i) => makeSlot('interior', key, i, LEFT, INTERIOR_SHORT[key], interiorThumb, COLOR_ONLY_INTERIOR.has(key) ? null : PARTS[key].options, !NO_COLOR_INTERIOR.has(key), LEFT_TILE)),
+    makeSlot('interior', 'hands', 1, EQUIPMENT, INTERIOR_SHORT.hands, interiorThumb, PARTS.hands.options, false, LEFT_TILE),
     ...[...lookKeys, ...performanceKeys].map(key => makeSlot('exterior', key, (tabOf(key) === 'look' ? lookKeys : performanceKeys).indexOf(key), RIGHT, CAR_SLOTS[key].short, exteriorThumb, CAR_SLOTS[key].options ?? null, CAR_SLOTS[key].colorDefault !== undefined)),
   ];
 
@@ -93,9 +105,9 @@ export function createGarageScreen({ stage, cabin, customs, equipment, getName, 
     { key: 'weapon', short: 'ARMA', label: 'Arma', options: weaponOptions(), thumbOf: id => weaponThumb(id, customs[id], equipment.weaponParts?.[id]) },
   ].map((slot, i) => ({
     ...slot, group: 'equipment', hasColor: false, thumbs: null,
-    x: EQUIPMENT.x + 6 + (i % EQUIPMENT.columns) * TILE.gapX,
-    y: EQUIPMENT.y + 16 + Math.floor(i / EQUIPMENT.columns) * TILE.gapY,
-    width: TILE.width, height: TILE.height,
+    x: EQUIPMENT.x + 6 + (i % EQUIPMENT.columns) * LEFT_TILE.gapX,
+    y: EQUIPMENT.y + 16 + Math.floor(i / EQUIPMENT.columns) * LEFT_TILE.gapY,
+    width: LEFT_TILE.width, height: LEFT_TILE.height,
   }));
   slots.push(...equipmentSlots);
 
@@ -115,9 +127,9 @@ export function createGarageScreen({ stage, cabin, customs, equipment, getName, 
 
   const leftRows = Math.ceil(CABIN_PANEL_KEYS.length / LEFT.columns);
   const rightRows = Math.ceil((lookKeys.length + 1) / RIGHT.columns);
-  const leftPanel = { ...LEFT, height: 16 + leftRows * TILE.gapY + 4 };
+  const leftPanel = { ...LEFT, height: 16 + leftRows * LEFT_TILE.gapY + 4 };
   const rightPanel = { ...RIGHT, height: 16 + rightRows * TILE.gapY + 4 };
-  const equipmentPanel = { ...EQUIPMENT, height: 16 + Math.ceil(equipmentSlots.length / EQUIPMENT.columns) * TILE.gapY + 4 };
+  const equipmentPanel = { ...EQUIPMENT, height: 16 + Math.ceil(equipmentSlots.length / EQUIPMENT.columns) * LEFT_TILE.gapY + 4 };
 
   let rightTab = 'look';
   const isShown = slot => slot.group !== 'exterior' || slot.tab === rightTab;
@@ -298,18 +310,18 @@ export function createGarageScreen({ stage, cabin, customs, equipment, getName, 
   const stripTop = () => (upcomingBiome() ? BANNER_Y + BANNER_HEIGHT + 3 : 36);
 
   const strip = createOptionStrip({
-    x: 118, width: 362, top: stripTop, bottom: 356,
+    x: MIDDLE.x, width: MIDDLE.width, top: stripTop, bottom: 356,
     placement: stripPlacement,
     getSlot: () => active, currentId, currentColor,
     priceOf: priceOfEquipment,
     isLocked: (slot, id) => (isPartSlot(slot) ? !fitsBudget(withPart(slot, id)) : slot.group === 'equipment' && ((lockedWeapon && id !== lockedWeapon) || !fitsBudget(withChoice(slot, id)))),
-    originalSwatch: slot => ORIGINAL_SWATCH[slot.key],
+    originalSwatch: slot => originalSwatch(slot.key),
     onChoose: choose, onColor: setColor,
   });
 
   const overPit = (x, y) => statsPanel.isOpen || trunkPanel.isOpen || readyPanel.contains(x, y) || inside(NEXT_BUTTON, x, y) || pit.contains(x, y);
   const overUi = (x, y) => (inMatch() ? overPit(x, y) : overGarage(x, y));
-  const overGarage = (x, y) => savedCarsPanel.isOpen || statsPanel.isOpen || inside(STATS_BUTTON, x, y) || readyPanel.contains(x, y) || inside(NAME_BOX, x, y) || inside(SAVED_CARS_BUTTON, x, y) || trunkPanel.isOpen || inside(TRUNK_BUTTON, x, y) || inside(UPGRADE_PANEL, x, y) || inside(equipmentPanel, x, y) || inside(WORKSHOP_BUTTON, x, y) || inside(leftPanel, x, y) || inside(rightPanel, x, y) || strip.contains(x, y) || inside(NEXT_BUTTON, x, y) || inside(MENU_BUTTON, x, y);
+  const overGarage = (x, y) => savedCarsPanel.isOpen || statsPanel.isOpen || inside(STATS_BUTTON, x, y) || readyPanel.contains(x, y) || inside(NAME_BOX, x, y) || inside(SAVED_CARS_BUTTON, x, y) || trunkPanel.isOpen || inside(TRUNK_BUTTON, x, y) || inside(upgradesPanel.box, x, y) || inside(equipmentPanel, x, y) || inside(WORKSHOP_BUTTON, x, y) || inside(leftPanel, x, y) || inside(rightPanel, x, y) || strip.contains(x, y) || inside(NEXT_BUTTON, x, y) || inside(MENU_BUTTON, x, y);
 
   addEventListener('mousemove', e => {
     if (!screen.isOpen) return;
@@ -373,11 +385,12 @@ export function createGarageScreen({ stage, cabin, customs, equipment, getName, 
   }
 
   function drawFunds(ctx) {
-    panelBox(ctx, { x: 6, y: 6, width: 106, height: 26 });
+    const { x, y, width } = FUNDS_BOX;
+    panelBox(ctx, FUNDS_BOX);
     const title = inMatch() ? 'AJUSTES' : 'GARAGEM';
-    ctxText(ctx, title, 6 + Math.floor((106 - textWidth(title)) / 2), 10, COLOR.text);
+    ctxText(ctx, title, x + Math.floor((width - textWidth(title)) / 2), y + 4, COLOR.text);
     const text = noFunds > 0 ? 'SEM SALDO' : noticeTime > 0 ? notice : `SALDO R$ ${BUDGET - loadoutCost(equipment)}`;
-    ctxText(ctx, text, 6 + Math.floor((106 - textWidth(text)) / 2), 20, noFunds > 0 || noticeTime > 0 ? COLOR.danger : COLOR.selected);
+    ctxText(ctx, text, x + Math.floor((width - textWidth(text)) / 2), y + 15, noFunds > 0 || noticeTime > 0 ? COLOR.danger : COLOR.selected);
   }
 
   function hoveredInfo() {
@@ -422,16 +435,18 @@ export function createGarageScreen({ stage, cabin, customs, equipment, getName, 
 
     panelBox(ctx, leftPanel);
     ctxText(ctx, 'CABINE', leftPanel.x + 6, leftPanel.y + 5, COLOR.selected);
+    panelMark(ctx, leftPanel, 'servo', COLOR.muted);
     panelBox(ctx, rightPanel);
     for (const tab of TABS) drawButton(ctx, tab, tab.label, inside(tab, pointer.x, pointer.y), { style: 'tab', active: tab.id === rightTab });
     panelBox(ctx, equipmentPanel);
     ctxText(ctx, 'EQUIPAMENTO', equipmentPanel.x + 6, equipmentPanel.y + 5, COLOR.selected);
+    panelMark(ctx, equipmentPanel, 'gun', COLOR.muted);
 
     for (const slot of shownSlots()) {
       const color = currentColor(slot);
       drawSlotTile(ctx, slot, {
         image: slot.options ? slot.thumbs[currentId(slot)] : null,
-        color: color ?? ORIGINAL_SWATCH[slot.key],
+        color: color ?? originalSwatch(slot.key),
         chipColor: slot.hasColor ? color : null,
         active: slot === active,
         hovered: inside(slot, pointer.x, pointer.y),
@@ -445,7 +460,7 @@ export function createGarageScreen({ stage, cabin, customs, equipment, getName, 
     strip.draw(ctx, pointer);
     const itemLabel = `${trunkUnits(equipment.trunk)} ITENS`;
     drawButton(ctx, TRUNK_BUTTON, 'BAGAGEIRO', inside(TRUNK_BUTTON, pointer.x, pointer.y));
-    ctxText(ctx, itemLabel, TRUNK_BUTTON.x + Math.floor((TRUNK_BUTTON.width - textWidth(itemLabel)) / 2), TRUNK_BUTTON.y + 23, COLOR.selected);
+    ctxText(ctx, itemLabel, TRUNK_BUTTON.x + Math.floor((TRUNK_BUTTON.width - textWidth(itemLabel)) / 2), TRUNK_BUTTON.y + TRUNK_BUTTON.height - 9, COLOR.selected);
     drawNextButton(ctx);
     drawButton(ctx, WORKSHOP_BUTTON, 'OFICINA >', inside(WORKSHOP_BUTTON, pointer.x, pointer.y));
     if (betweenRaces <= 0 && !waiting && !browsing) drawButton(ctx, MENU_BUTTON, '< MENU', inside(MENU_BUTTON, pointer.x, pointer.y));

@@ -25,7 +25,7 @@ const SPOTS = {
   nova: { belt: { x: 36, y: 30, count: 5, on: [36, 27], kind: 'shells' }, tag: [74, 22], quick: [60, 26] },
   revolver: { belt: { x: 9, y: 23, count: 5, on: [12, 21], kind: 'rounds' }, tag: [46, 15] },
   shotgun: { belt: { x: 30, y: 29, count: 6, on: [32, 25], kind: 'shells' }, tag: [64, 18] },
-  smg: { belt: { x: 9, y: 21, count: 4, on: [12, 19], kind: 'rounds' }, tag: [41, 46], quick: [42, 54], extend: extendSmg },
+  smg: { belt: { x: 70, y: 20, count: 4, on: [72, 24], kind: 'rounds' }, tag: [30, 11], quick: [64, 9], extend: extendSmg },   // P90
   rifle: { belt: { x: 102, y: 17, count: 6, on: [104, 20], kind: 'rounds' }, tag: [73, 18], pad: { x: 132, y: 14, w: 5, h: 20 }, extend: extendRifle },
   magnum: { belt: { x: 8, y: 23, count: 6, on: [10, 20], kind: 'rounds' }, tag: [47, 26] },
   sniper: { belt: { x: 144, y: 19, count: 6, on: [146, 22], kind: 'rounds' }, tag: [112, 26] },
@@ -237,14 +237,12 @@ function lightGrip(art) {
 
 // --- carregador -------------------------------------------------------------------------------------------------
 
-function extendSmg(art, m) {
-  paintOn(layerAt(art, 42, 50), ctx => {
-    fill(ctx, m.metal[2], 36, 56, 11, 6);
-    fill(ctx, m.metal[3], 37, 56, 2, 6);
-    fill(ctx, m.metal[0], 40, 58, 7, 2);
-    fill(ctx, m.metal[1], 35, 61, 13, 2);
+function extendSmg(art, m) {                         // P90: o pente de cima ganha um trecho na frente
+  paintOn(layerAt(art, 30, 11), ctx => {
+    fill(ctx, 0x2c2e26, 13, 9, 7, 6);
+    fill(ctx, 0x5a5c50, 13, 9, 7, 1);
+    for (const x of [14, 17]) { fill(ctx, BRASS[0], x, 11, 2, 2); fill(ctx, BRASS[1], x, 11, 1, 1); }
   });
-  art.load = [art.load[0], art.load[1] + 4];
 }
 
 // Pistolas e fuzis: um gomo a mais embaixo do pente, na camada dele (cai junto na recarga).

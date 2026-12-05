@@ -1,4 +1,5 @@
 import { ctxText, textWidth } from '../../art/font.js';
+import { drawLocked, panelMark } from '../uiArt.js';
 import { BUDGET, fitsBudget, loadoutCost, trunkUnits } from '../../game/shop.js';
 import { WEAPON_TYPES } from '../../game/weaponTypes.js';
 import { partSummary, variantsFor, WEAPON_PART_KEYS, WEAPON_PARTS, weaponPartsCost } from '../../game/weaponParts.js';
@@ -101,20 +102,22 @@ export function createPitScreen({ equipment, carSlots, weaponSlot, lockedWeapon,
       refreshPartSlots();
       panelBox(ctx, WEAPONS);
       ctxText(ctx, 'ARMA', WEAPONS.x + 6, WEAPONS.y + 5, COLOR.selected);
+      panelMark(ctx, WEAPONS, 'gun', COLOR.muted);
       const thumbs = weaponSlot.thumbs;
       for (const tile of weaponTiles) {
         drawSlotTile(ctx, tile, { image: thumbs[tile.id], chipColor: null, active: tile.id === equipment.weaponId, hovered: inside(tile, pointer.x, pointer.y) });
         if (tile.id !== equipment.weaponId && !canEquip(tile.id)) {
-          ctx.fillStyle = 'rgba(10, 10, 14, 0.62)';
-          ctx.fillRect(tile.x + 1, tile.y + 1, tile.width - 2, tile.height - 2);
+          drawLocked(ctx, tile, 10);
         }
         if (tile.id === lockedWeapon()) drawCorners(ctx, tile, COLOR.gold);
       }
 
       panelBox(ctx, WEAPON_PARTS_PANEL);
       ctxText(ctx, 'PECAS DA ARMA', WEAPON_PARTS_PANEL.x + 6, WEAPON_PARTS_PANEL.y + 5, COLOR.selected);
+      panelMark(ctx, WEAPON_PARTS_PANEL, 'passive', COLOR.muted);
       panelBox(ctx, carPanel);
       ctxText(ctx, 'DESEMPENHO', carPanel.x + 6, carPanel.y + 5, COLOR.selected);
+      panelMark(ctx, carPanel, 'engine', COLOR.muted);
       for (const slot of slots) {
         drawSlotTile(ctx, slot, { image: slot.thumbs[currentId(slot)], chipColor: null, active: slot === active, hovered: inside(slot, pointer.x, pointer.y) });
       }

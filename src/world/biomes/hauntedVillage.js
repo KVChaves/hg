@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { paintTreeLine } from './horizon.js';
+import { addFlora } from './flora.js';
 import { paintGradient, paintSilhouette, paintStars } from '../atmosphere.js';
 import { useImage } from '../textures.js';
 import { alongRoad, EDGE, nearRoad, pickFrom, scatter, solid } from './propKit.js';
@@ -100,6 +102,7 @@ export const HAUNTED_VILLAGE = {
     ctx.fillStyle = '#0c0820';                       // morcegos
     for (const [dx, dy] of [[-7, 3], [2, -5], [14, 6], [24, -2], [-22, -4]]) { ctx.fillRect(x + dx - 2, y + dy - 1, 2, 1); ctx.fillRect(x + dx - 1, y + dy, 3, 1); ctx.fillRect(x + dx + 1, y + dy - 1, 2, 1); }
     paintSilhouette(ctx, w, h, '#22163a', 11, 6, 3);
+    paintTreeLine(ctx, w, h, { far: ['#32224a', 0.85], near: ['#140c24', 0.82] });
     ctx.fillStyle = '#180f2a';                       // castelo no morro
     const castle = w * 0.68, horizon = h / 2;
     for (const [dx, width, height] of [[-9, 4, 18], [-5, 10, 13], [5, 4, 22], [9, 3, 14]]) {
@@ -115,6 +118,10 @@ export const HAUNTED_VILLAGE = {
     trees.forEach(parts => nearRoad(ctx, { count: 40, from: EDGE + 5, to: EDGE + 22, sizeOf: random => 0.7 + random() * 0.5, parts }));
 
     for (const [wall, roof] of [[0x6a5a74, 0x3a2848], [0x5a6070, 0x48283a], [0x74604e, 0x2e2a44]]) nearRoad(ctx, { count: 22, from: EDGE + 12, to: EDGE + 34, sizeOf: random => 0.9 + random() * 0.4, parts: crookedHouse(wall, roof) });
+
+    addFlora(ctx, { kind: 'autumn', count: 150, clearance: EDGE + 12, height: 8, tint: 0x9a7c9c });
+    addFlora(ctx, { kind: 'autumn', count: 70, from: EDGE + 5, to: EDGE + 20, height: 6.5, tint: 0xa8889c });
+    addFlora(ctx, { kind: 'grass', count: 260, from: EDGE - 1, to: EDGE + 10, height: 0.8, tint: 0x8878a8 });
 
     // Cemitérios: lápides arredondadas e cruzes.
     const stone = [0x8a849a, 0x767088, 0x9a94a6];
