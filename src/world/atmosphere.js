@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { pixelTexture } from './textures.js';
+import { createHorizonLayers } from './horizonLayers.js';
 
 // Céu pintado e clima de cada bioma. O domo acompanha o carro; as partículas giram numa caixa ao redor dele.
 
@@ -20,6 +21,7 @@ export function createAtmosphere(scene) {
     dome.matrixWorld.makeScale(radius, radius, radius).setPosition(eye);
   };
   scene.add(dome);
+  const horizon = createHorizonLayers(scene);       // camadas de montanhas em parallax por cima do céu (biome.parallax)
 
   const positions = new Float32Array(MAX_PARTICLES * 3), colors = new Float32Array(MAX_PARTICLES * 3);
   const geometry = new THREE.BufferGeometry();
@@ -64,6 +66,7 @@ export function createAtmosphere(scene) {
     domeMaterial.map?.dispose();
     domeMaterial.map = pixelTexture(canvas);
     domeMaterial.needsUpdate = true;
+    horizon.setBiome(biome.parallax);
 
     weather = biome.weather;
     active = Math.round(Math.min(weather.count, MAX_PARTICLES) * density);
@@ -82,8 +85,9 @@ export function createAtmosphere(scene) {
     streakGeometry.setDrawRange(0, active * 2);
   }
 
-  function update(dt, x, y, z) {
+  function update(dt, x, y, z, yaw = 0) {
     dome.position.set(x, y, z);
+    horizon.update(yaw);
     if (!weather) return;
     time += dt;
     const wrap = (value, size) => ((value % size) + size) % size - size / 2;
@@ -129,6 +133,7 @@ export function createAtmosphere(scene) {
     snow.visible = precipVisible && precip === 'snow';
     const shade = 1 - dim * level;
     domeMaterial.color.setRGB(shade, shade, shade);
+    horizon.setShade(shade);
   }
 
   // No escuro (caverna, túnel) a chuva e a neve somem: elas ignoram a neblina e acenderiam o breu.

@@ -7,7 +7,7 @@ import { alignToTwist, boostAt, bridgeHalfAt, splitAt, gustAt, hazardAt, jumpBoo
 import { BOOST_SPEED, BOOST_TIME } from './car.js';
 import { engineAccel, shiftGear } from './gearbox.js';
 import { capJumpArc, FALL_TIME, fallIsCertain, GRAVITY, sinkStep, stepFlight } from './flight.js';
-import { createFlip, lifeAfterDestruction, poseFlippingCar, RESPAWN_PROTECTION } from './carFlip.js';
+import { createFlip, flipSteer, lifeAfterDestruction, poseFlippingCar, RESPAWN_PROTECTION } from './carFlip.js';
 import { createRig, poseRig, resetRig, rigLean } from './carRoll.js';
 import { createEffects, tickEffects } from './effects.js';
 import { absorbShield } from './shield.js';
@@ -19,6 +19,7 @@ import { upgradeFactor } from './shop.js';
 import { buildWeapon, bulletHit } from './weaponParts.js';
 import { TRACK_WIDTH } from '../config.js';
 
+const FLIP_WHEEL_TURN = 0.45;                       // mesmo giro das rodas dianteiras do carro do jogador (world/windowView.js)
 const LANE_LIMIT = TRACK_WIDTH / 2 - 1.2, LANE_SPEED = 3.5, DODGE_LANE_SPEED = 7, WALL_MARGIN = 0.3;
 const DECK_MARGIN = 1.3, NARROW_SIGHT = 60;          // folga da beira do convés e do buraco; até onde a IA olha para se preparar
 const BLOCK_LANE = 2.4, PASS_STEP = 2.6;            // quem está nesta distância lateral atrapalha; quanto sai para ultrapassar
@@ -333,6 +334,7 @@ function tumble(op, dt) {
   driftFromKnock(op, dt);
   placeOpponent(op);
   poseFlippingCar(op.group, op.flip, op.dead);
+  op.model.steer(flipSteer(op.flip, op.dead) * FLIP_WHEEL_TURN);
   alignToTwist(op.group, op);
   op.model.setFlash(false);
 }
@@ -385,6 +387,7 @@ export function updateRemoteRacer(op, dt) {
   if (op.dead > 0) {
     op.flip ??= createFlip({ direction: 1, startRoll: 0 });
     poseFlippingCar(op.group, op.flip, op.dead);
+    op.model.steer(flipSteer(op.flip, op.dead) * FLIP_WHEEL_TURN);
   } else {
     op.flip = null;
     if (op.rig.active) poseRig(op.group, op.rig);

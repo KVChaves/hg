@@ -58,5 +58,10 @@ export const HAZARD_KINDS = {
   gingerbreadCrossing: { obstacle: 'gingerbread', motion: 'cross', speed: 5, warning: 0.9, range: 72, opening: true },
   candyCaneFall: { obstacle: 'candyCane', motion: 'topple', warning: 1.1, range: 58, idle: true },
   gumdropPatch: { obstacle: 'gumdrops', motion: 'static', lanes: [4, 6], idle: true },
+  // Mina de Carvão: o trem de vagonetas anda sobre os trilhos do meio; a parada fica no trilho até alguém bater.
+  minecartTrain: { obstacle: 'minecart', motion: 'drive', speed: 4.5, lanes: [-0.5, 0.5], travel: 90, idle: true },
+  minecartParked: { obstacle: 'minecart', motion: 'static', lanes: [-0.5, 0.5], idle: true },
+  coalPile: { obstacle: 'coalPile', motion: 'static', lanes: [2.2, 4.6], idle: true },
+  ceilingRocks: { obstacle: 'caveRock', motion: 'drop', height: 6, lanes: [-4.5, 4.5], warning: 1.2, range: 60 },
   kaijuCrossing: { obstacle: 'kaiju', motion: 'cross', speed: 3.2, warning: 1.5, range: 95, opening: true },
 };

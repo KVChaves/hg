@@ -57,7 +57,7 @@ import { createKillFeed } from './ui/killFeed.js';
 import { createHands } from './ui/hands.js';
 import { createScope } from './ui/scope.js';
 import { createPauseMenu } from './ui/pauseMenu.js';
-import { createHud } from './ui/hud.js';
+import { createHud, GRID_PORTRAIT } from './ui/hud.js';
 import { CHAMPION_PORTRAIT, createMainMenu } from './ui/mainMenu.js';
 import { createCarPortraits } from './ui/carPortrait.js';
 import { createMultiplayerScreen } from './ui/multiplayerScreen.js';
@@ -80,9 +80,9 @@ import { rollWeather, weatherLevel } from './game/dynamicWeather.js';
 import { setGravity } from './game/flight.js';
 import { findRivals } from './game/rivals.js';
 import { createSpectator } from './game/spectator.js';
+import { gapToLeader } from './game/deficit.js';
 import { giveKillReward } from './game/killReward.js';
 import { createCombatStats } from './game/combatStats.js';
-import { deficitOf } from './game/deficit.js';
 import { createObstacles } from './game/obstacles.js';
 import { createLightning } from './game/lightning.js';
 import { createFoamEffect } from './world/foamEffect.js';
@@ -151,28 +151,27 @@ function announceDestruction(victim, killer) {
 }
 
 // `cause`: como o jogador destruiu (ver ui/feats.js); muda a mensagem.
-function creditKill(victim, cause) {
+function creditKill(victim, cause, via) {
   announceDestruction(victim, race.field.find(racer => racer.isPlayer));
   weapon.kills++;
   matchKills++;
   addRaceKill(race.field[0], victim);
   combatStats.kill(victim, cause, Boolean(victim) && wrapDistance(victim.dist - race.field[0].dist) < 0, cause === 'shot' ? weapon.killDistance(victim) : 0);
   audio.playKill();
-  const streak = feats.kill(victim, cause);
+  const context = feats.kill(victim, cause);
   partPowers.onKill();                               // núcleos Predador e Sede de Sangue
   weapon.onKill();                                   // gatilho de bomba e gatilho de sangue
-  rewardKillFor(race.field.find(racer => racer.isPlayer), victim, streak);
+  rewardKillFor(race.field.find(racer => racer.isPlayer), victim, { ...context, cause, via });
   if (victim) featFeed.setCount(victim, 'Abate', weapon.kills);
 }
 
-// Abate rende itens conforme o atraso de quem abateu para o líder (jogador ou bot); derrubar o líder rende nitro extra.
+// Abate rende pontos (ver game/killReward.js) convertidos em munição, nitro e extintor. Bots só ganham os pontos de sequência/pancada/armadilha.
 // Só quem é simulado neste navegador recebe aqui; os outros recebem no navegador que os simula.
-function rewardKillFor(racer, victim, streak = 1) {
+function rewardKillFor(racer, victim, context = {}) {
   if (!racer || racer.remote || !race.started || race.finished) return;
   const supplies = roadsideHelp.suppliesFor(racer);
   if (!supplies) return;
-  const victimLeads = !!victim && victim !== racer && race.order[0]?.name === victim.name;
-  const labels = giveKillReward(supplies, { deficit: deficitOf(racer, race.field), victimLeads, streak });
+  const labels = giveKillReward(supplies, { ...context, gap: gapToLeader(racer, race.field) });
   if (!racer.isPlayer) return;
   roadsideHelp.showMessage(labels.map(label => `+${label}`).join(' '));
   audio.playWorldSound('itemCollected', 0, 0);
@@ -193,14 +192,14 @@ function onTrapCaught(racer, type, owner, id) {
   }
 }
 
-function onRacerDestroyed(victim, killer, cause) {
+function onRacerDestroyed(victim, killer, cause, via) {
   if (!killer?.isPlayer) announceDestruction(victim, killer);   // o do jogador entra por creditKill
   if (victim.isPlayer) feats.playerDestroyed(killer);
-  if (killer?.isPlayer) creditKill(victim, cause);
+  if (killer?.isPlayer) creditKill(victim, cause, via);
   else if (killer?.remote) online.sendKill(victim, killer, cause);
   else {                                             // bot simulado aqui
     addRaceKill(killer, victim);
-    rewardKillFor(killer, victim);
+    rewardKillFor(killer, victim, { cause, via });
   }
 }
 
@@ -345,15 +344,15 @@ const roadsideHelp = createRoadsideHelp({
 const lapSupplies = createLapSupplies({
   race,
   suppliesFor: racer => roadsideHelp.suppliesFor(racer),
-  onPlayerSupplied: ({ nitro, ammo, items }) => {
+  onPlayerSupplied: ({ nitro, ammo, extinguisher, items }) => {
     const percent = value => `${Math.round(value * 100)}%`;
     featFeed.announce('SUPRIMENTOS', { color: '#6fe070' });
-    roadsideHelp.showMessage([nitro > 0 && `+NITRO ${percent(nitro)}`, ammo > 0 && `+MUNICAO ${percent(ammo)}`, ...items.map(label => `+${label}`)].filter(Boolean).join(' '));
+    roadsideHelp.showMessage([nitro > 0 && `+NITRO ${percent(nitro)}`, ammo > 0 && `+MUNICAO ${percent(ammo)}`, extinguisher > 0 && `+EXTINTOR ${percent(extinguisher)}`, ...items.map(label => `+${label}`)].filter(Boolean).join(' '));
     audio.playWorldSound('itemCollected', 0, 0);
   },
-  onLeaderReward: ({ ammo, items }) => {
+  onLeaderReward: ({ ammo, extinguisher, items }) => {
     featFeed.announce('BONUS DO LIDER', { color: '#ffe060' });
-    roadsideHelp.showMessage([ammo > 0 && `+MUNICAO ${Math.round(ammo * 100)}%`, ...items.map(label => `+${label}`)].filter(Boolean).join(' '));
+    roadsideHelp.showMessage([ammo > 0 && `+MUNICAO ${Math.round(ammo * 100)}%`, extinguisher > 0 && `+EXTINTOR ${Math.round(extinguisher * 100)}%`, ...items.map(label => `+${label}`)].filter(Boolean).join(' '));
     audio.playWorldSound('itemCollected', 0, 0);
   },
 });
@@ -600,7 +599,8 @@ const touch = TOUCH ? createTouchControls({
   onCycle: step => traps.cycle(step),
 }) : null;
 setupMobileShell({ onHidden: () => { if (inRaceView() && !spectator.active) pause.open(); } });
-const drawHud = createHud(hudCanvas, { touch, netPing: () => (online?.active ? net.ping : undefined), settings, chat, matchTable, isTableHeld: () => Boolean(keys.scoreboard) && !(garage.isTyping() || multiplayer.isTyping() || chat.isOpen()), killFeed, pause, scope, featFeed, mainMenu, multiplayer, podium, matchSetup, results, voteScreen, draftScreen, matchLabel: () => `CORRIDA ${match ? match.currentRace : 1} DE ${match ? match.raceCount : 1}`, biomeName: () => biome.name, biomeChallenge: () => biome.challenge ?? [], race, weapon, hands, garage, workshop, windowView, spectator, spectatorExit: () => (online.active ? 'ESPACO IR PARA A GARAGEM' : 'ESPACO VER RESULTADOS'), isLocked, combat, car, roadsideHelp, traps, powerStatus, opponents, activeCamera: () => (spectator.active ? spectator.camera : camera), isBehindCabin: (x, y, z) => !spectator.active && cabin.isBehindCabin(x, y, z), isInSmoke,
+const gridPortraits = createCarPortraits(renderer, GRID_PORTRAIT.width, GRID_PORTRAIT.height);
+const drawHud = createHud(hudCanvas, { touch, portraits: gridPortraits, carSpecOf: racer => (racer.isPlayer ? garage.carSpec() : racer.carSpec ?? racer.livery ?? null), netPing: () => (online?.active ? net.ping : undefined), settings, chat, matchTable, isTableHeld: () => Boolean(keys.scoreboard) && !(garage.isTyping() || multiplayer.isTyping() || chat.isOpen()), killFeed, pause, scope, featFeed, mainMenu, multiplayer, podium, matchSetup, results, voteScreen, draftScreen, matchLabel: () => `CORRIDA ${match ? match.currentRace : 1} DE ${match ? match.raceCount : 1}`, biomeName: () => biome.name, biomeChallenge: () => biome.challenge ?? [], race, weapon, hands, garage, workshop, windowView, spectator, spectatorExit: () => (online.active ? 'ESPACO IR PARA A GARAGEM' : 'ESPACO VER RESULTADOS'), isLocked, combat, car, roadsideHelp, traps, powerStatus, opponents, activeCamera: () => (spectator.active ? spectator.camera : camera), isBehindCabin: (x, y, z) => !spectator.active && cabin.isBehindCabin(x, y, z), isInSmoke,
   // Visor de caçador: as marcas aparecem com a visão prejudicada (tinta, fumaça, escuridão, tempestade, chuva ou neblina, noite).
   showHunterMarks: () => partPowers.huntsInDark() && (car.effects.paint > 0 || car.effects.smoke > 0 || darkness.level > 0.3 || sandstorm.level > 0.3 || weather.level > 0.3 || Boolean(biome?.night)) });
 const inMenus = () => pause.isOpen || mainMenu.isOpen || multiplayer.isOpen || podium.isOpen || matchSetup.isOpen || results.isOpen || voteScreen.isOpen || draftScreen.isOpen || garage.isOpen || workshop.isOpen;
@@ -1063,7 +1063,7 @@ function step(frameTime) {
   roadsideHelp.update(dt);
   roadsideNpcs.update(dt, car.x, car.z);
   damageEffects.update(dt, readRacerConditions());
-  world.updateMap(dt, car.x, car.y, car.z);
+  world.updateMap(dt, car.x, car.y, car.z, car.yaw);
   const darkTint = updateDarkness();
   cabin.setAmbient(garage.isOpen ? NEUTRAL_AMBIENT : darkTint);
   weapon.update(dt, driving.fire && !traps.aiming && hands.isGunReady() && !shotBlocked());

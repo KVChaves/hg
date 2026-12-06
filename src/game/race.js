@@ -41,7 +41,7 @@ export function createRace(car, opponents, { onCrash, onDestroyed, onContact }) 
   const collisions = createCollisions({ car, field, onCrash, onDestroyed, onContact });
 
   const race = {
-    intro: INTRO_TIME, countdown: 3.8, started: false, goTimer: 0, time: 0,
+    grid: [], intro: INTRO_TIME, countdown: 3.8, started: false, goTimer: 0, time: 0,
     playerDist: 0, lastS: 0,
     finished: false, finalRank: 0, rank: 1, order: [], finishOrder: [], finishResults: [], wrongWay: false,
     online: false, crossed: false,                   // online: o admin é quem encerra a corrida de todos
@@ -57,6 +57,7 @@ export function createRace(car, opponents, { onCrash, onDestroyed, onContact }) 
   }
 
   function placeOnGrid(grid) {
+    race.grid = grid;                                  // a ordem de largada, mostrada antes da contagem
     grid.forEach((racer, slot) => {
       const lane = gridLane(slot), distance = gridDistance(slot), t = trackAt(distance);
       if (racer.isPlayer) {
@@ -228,10 +229,19 @@ export function createRace(car, opponents, { onCrash, onDestroyed, onContact }) 
     if (!car.airborne && !inFlightZone(race.playerDist) && ground !== null) {
       car.y = ground ?? car.y;
       car.vy = groundRate;
+      car.jump = null;
       return;
     }
-    const result = stepFlight(car, ground, groundRate, dt);
+    let result = stepFlight(car, ground, groundRate, dt);
     if (result === 'blocked' && car.jump) bounceOffBank(t);
+    else if (result === 'blocked') {                  // sem desafio nenhum embaixo: foi só um pouso duro
+      car.impact = groundRate - car.vy;
+      Object.assign(car, { y: ground, vy: groundRate, airborne: false });
+      result = 'landed';
+    }
+    // De volta ao chão o desafio acaba. Um trecho antigo guardado faria uma queda em outro lugar devolver o carro
+    // a ele, que na volta da pista pode estar à frente: o carro avançava em vez de voltar.
+    if (result === 'ground' || result === 'landed') car.jump = null;
     if (ground === null) capJumpArc(car, car.jump, car.vx * t.tx + car.vz * t.tz);
     if (result === 'landed') {
       if (car.impact >= SOFT_LANDING) onCrash('land', car.x, car.z, Math.min(1, car.impact / HARD_LANDING));
@@ -314,6 +324,7 @@ export function createRace(car, opponents, { onCrash, onDestroyed, onContact }) 
     car.invulnerable = RESPAWN_PROTECTION;
     car.flip = null;
     car.destroyedBy = null;
+    if (car.sunk <= 0) Object.assign(car, { y: t.y, vy: 0, airborne: false, jump: null });   // destruído no ar: volta no chão (dentro d'água a queda termina sozinha)
     for (const name in car.effects) car.effects[name] = 0;
   }
 

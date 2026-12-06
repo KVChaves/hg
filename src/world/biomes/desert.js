@@ -3,6 +3,12 @@ import { paintGradient, paintSilhouette } from '../atmosphere.js';
 import { cutTop, paintBlocks, speckle } from './wallPaint.js';
 import { acrossRoad, archFrame, EDGE, nearRoad, pickFrom, scatter, solid } from './propKit.js';
 import { desertGate } from './finishGates.js';
+import { partsOf } from './originalModels.js';
+import { useImage } from '../textures.js';
+import { pngNow } from '../../cabin/pngPixels.js';
+
+const CANYON = n => useImage(`assets/horizon/canyon-${n}.png`);
+const SUN = useImage('assets/horizon/canyon-sun.png');
 
 // Deserto ao meio-dia: sol forte, estrada de areia compactada, dunas, cactos, mesas de arenito e vento levantando areia.
 export const DESERT = {
@@ -65,13 +71,23 @@ export const DESERT = {
 
   paintSky(ctx, w, h) {
     paintGradient(ctx, w, h, [[0, '#4a90c8'], [0.55, '#9cc4d8'], [1, '#f0cc90']]);
-    ctx.fillStyle = '#fff4c8';                                  // sol
-    ctx.beginPath(); ctx.arc(w * 0.7, 28, 11, 0, Math.PI * 2); ctx.fill();
+    const sun = pngNow(SUN);                                    // sol em pixel art
+    if (sun) { ctx.imageSmoothingEnabled = false; ctx.drawImage(sun, Math.round(w * 0.7 - 16), 12, 32, 32); }
+    else { ctx.fillStyle = '#fff4c8'; ctx.beginPath(); ctx.arc(w * 0.7, 28, 11, 0, Math.PI * 2); ctx.fill(); }
     ctx.fillStyle = 'rgba(255,255,255,.55)';                    // fiapos de nuvem
     for (let i = 0; i < 6; i++) ctx.fillRect(Math.random() * w, 14 + Math.random() * 36, 24 + Math.random() * 30, 2);
-    paintSilhouette(ctx, w, h, '#c89a64', 4, 22, 4);            // mesas distantes
-    paintSilhouette(ctx, w, h, '#dcb074', 7, 14, 2);            // dunas
+    if (!pngNow(CANYON(1))) {                                   // sem as camadas de parallax: silhuetas pintadas
+      paintSilhouette(ctx, w, h, '#c89a64', 4, 22, 4);          // mesas distantes
+      paintSilhouette(ctx, w, h, '#dcb074', 7, 14, 2);          // dunas
+    }
   },
+  // Cânion em parallax, da mais distante para a mais próxima: mesas, dunas com cactos, cactos escuros e silhueta.
+  parallax: [
+    { image: CANYON(1), copies: 5, lift: -4, tint: ['#f0cc90', 0.45], follow: 0 },
+    { image: CANYON(2), copies: 7, lift: -3, tint: ['#f0cc90', 0.25], follow: 0.05 },
+    { image: CANYON(3), copies: 8, lift: -2, tint: ['#f0cc90', 0.1], follow: 0.12 },
+    { image: CANYON(4), copies: 9, lift: -1.5, follow: 0.2 },
+  ],
 
   addProps(ctx) {
     // Dunas baixas e largas.
@@ -113,6 +129,13 @@ export const DESERT = {
         { geometry: top, material: solid(0xd89860) },
       ],
     });
+
+    // Afloramentos de rocha do kit de caverna: lajes, blocos, arcos e crateras de arenito.
+    const variety = random => 0.8 + random() * 0.7;
+    for (const [id, count, height, clearance] of [['caveWall', 60, 5, 13], ['caveWallTop', 30, 5, 13], ['caveClump', 70, 3.5, 12], ['caveArch', 10, 8, 22], ['caveCrater', 8, 9, 40], ['caveHollow', 10, 6, 30]]) {
+      const parts = partsOf(id, height, 0xffe8c8);
+      if (parts.length) scatter(ctx, { count, clearance, sizeOf: variety, parts });
+    }
 
     // Pedras e esqueletos de gado.
     const rock = new THREE.DodecahedronGeometry(2.4, 0);

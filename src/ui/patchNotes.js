@@ -4,6 +4,20 @@
 
 export const PATCH_NOTES = [
   {
+    title: 'NOVO MAPA: MINA DE CARVAO',
+    items: [
+      'Uma corrida inteira dentro de uma caverna escura, com lampadas de mina penduradas no teto e trilhos no meio da pista.',
+      'Perigos: vagonetas nos trilhos (paradas ou andando), montes de carvao na estrada e pedras que se soltam do teto. O salto cruza uma ravina dentro da caverna e a pista volta por um buraco numa parede de pedra.',
+      'No meio do mapa a pista se bifurca em dois tuneis estreitos e sem luz: escolha uma faixa, o espaco entre elas e um poco.',
+    ],
+  },
+  {
+    title: 'QUEDA DEVOLVENDO NO LUGAR ERRADO',
+    items: [
+      'Corrigido: cair no mar ou num abismo podia devolver o carro bem à frente, num trecho por onde ele já tinha passado na volta anterior, e saltar para o primeiro lugar. Agora a queda sempre devolve ao começo do trecho onde ela aconteceu.',
+    ],
+  },
+  {
     title: 'RESULTADOS EM DUAS TELAS',
     items: [
       'No fim da corrida aparece primeiro a chegada, com o carro do vencedor em destaque e o rei dos abates. A classificação geral vem em seguida, sozinha na tela.',

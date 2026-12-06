@@ -4,7 +4,7 @@
 // então dura mais e cura mais. O tanque larga cheio; o NPC da estrada e os abates repõem (roadsideHelp.js, killReward.js).
 // Com a vida cheia e sem fogo o jato não abre, para não gastar à toa.
 
-export const EXTINGUISHER_TIME = 2.5;                // segundos de jato do tanque padrão
+export const EXTINGUISHER_TIME = 1.5;                // segundos de jato do tanque padrão
 export const EXTINGUISHER_LIFE = 0.25;               // fração da vida total que o tanque padrão inteiro devolve
 const PUFF_EVERY = 0.3;                              // espuma e aviso aos outros navegadores saem em pulsos
 const SOUND_EVERY = 1.5;                             // o som do jato (cerca de 1,8 s) repete enquanto ele não fecha

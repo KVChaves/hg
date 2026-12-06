@@ -440,7 +440,6 @@ export function createMainMenu({ stage, settings, net, getName = () => '', carPo
       const box = qualityBox(i);
       drawButton(ctx, box, QUALITY[level].label, inside(box, pointer.x, pointer.y), { style: 'tab', active: settings.quality === level });
     });
-
     drawBack(ctx, '< VOLTAR', SETTINGS_BACK);
     drawButton(ctx, CONTROLS_BUTTON, 'CONTROLES', inside(CONTROLS_BUTTON, pointer.x, pointer.y));
   }

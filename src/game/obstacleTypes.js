@@ -43,6 +43,10 @@ export const OBSTACLE_TYPES = {
   gingerbread: { id: 'gingerbread', keep: 0.7, spin: 0.6, hitText: 'NO BISCOITO', halfLength: 0.9, halfWidth: 0.8, damage: 0.12, hp: 45, debris: [0xb87440, 0xffffff, 0xe83048] },
   candyCane: { id: 'candyCane', keep: 0.3, spin: 1.3, hitText: 'NA BENGALA DOCE', halfLength: 1.0, length: 9, damage: 0.26, hp: 120, debris: [0xe83048, 0xfff4e4] },
   gumdrops: { id: 'gumdrops', keep: 0.75, spin: 0.5, hitText: 'NAS BALAS', halfLength: 1.1, halfWidth: 1.5, damage: 0.1, hp: 45, debris: [0xf0508c, 0x40b8f0, 0xf8c830] },
+  // Mina de Carvão: vagonetas nos trilhos, montes de carvão na pista e pedras que se soltam do teto da caverna.
+  minecart: { id: 'minecart', solid: true, keep: 0.3, spin: 1.3, hitText: 'NA VAGONETA', halfLength: 2.6, halfWidth: 1.0, damage: 0.22, hp: 140, debris: [0x3c3c44, 0x6a3a22, 0x121214] },
+  coalPile: { id: 'coalPile', keep: 0.55, spin: 0.6, hitText: 'NO CARVAO', halfLength: 1.4, halfWidth: 1.6, damage: 0.12, hp: 70, debris: [0x121214, 0x24242a, 0x4a4a58] },
+  caveRock: { id: 'caveRock', keep: 0.15, spin: 2.0, hitText: 'NA PEDRA DO TETO', halfLength: 1.5, halfWidth: 1.5, damage: 0.3, hp: 150, debris: [0x4a4238, 0x2e2822, 0x5a5044] },
   // Barreira inflável (item do bagageiro, game/traps.js): não vem de ponto de perigo. Larga como um carro; só bloqueia depois de cheia. `life` são
   // os segundos até murchar sozinha e `inflate` o tempo que leva para encher depois de cair.
   barrier: { id: 'barrier', keep: 0.3, spin: 0.6, hitText: 'NA BARREIRA', halfLength: 0.6, halfWidth: 1.1, damage: 0.04, hp: 90, life: 25, inflate: 1, debris: [0xd02820, 0xf0ece4, 0x7a1810] },

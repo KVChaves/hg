@@ -570,8 +570,6 @@ const resolveImage = option => {
 };
 
 const INTERIOR = {
-  style: resolveImage,
-  sides: resolveImage,
   wheel: resolveImage,
   shifter: resolveImage,
   charm: resolveImage,

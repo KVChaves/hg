@@ -59,8 +59,9 @@ export function createFeats({ featFeed, race, car, driftTracker }) {
       featFeed.announce(text, { key: `kill:${text}`, color: COLOR.kill, big: true });
       streak++;
       if (streak >= 2) featFeed.announce(streakName(streak), { key: `multi:${streak}`, color: COLOR.special, big: true });
-      if (isBlinded()) special('ABATE AS CEGAS');
-      if (isAirborne()) special('ABATE NO AR');
+      const blinded = isBlinded(), airborne = isAirborne();
+      if (blinded) special('ABATE AS CEGAS');
+      if (airborne) special('ABATE NO AR');
       if (car.wrecked > 0) special('DO ALEM');
       else if (car.health < LOW_HEALTH) special('POR UM FIO');
       if (victim && victim === lastKiller) { special('VINGANCA!'); lastKiller = null; }
@@ -68,7 +69,7 @@ export function createFeats({ featFeed, race, car, driftTracker }) {
         const distance = Math.hypot(victim.x - car.x, victim.z - car.z);
         if (distance >= LONG_SHOT) special(`DE LONGE ${Math.round(distance)}M`);
       }
-      return streak;                                 // quem chama usa para o bônus da sequência
+      return { streak, blind: blinded, air: airborne };   // quem chama usa para os pontos do abate
     },
     hit() {
       if (isBlinded()) featFeed.announce('TIRO AS CEGAS', { key: 'blindhit', color: COLOR.blind });

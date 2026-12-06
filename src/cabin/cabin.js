@@ -1,4 +1,4 @@
-import { poseFlippingCar } from '../game/carFlip.js';
+import { flipSteer, poseFlippingCar } from '../game/carFlip.js';
 import { poseRig } from '../game/carRoll.js';
 import * as THREE from 'three';
 import { gradientMap } from '../art/recolor.js';
@@ -8,7 +8,7 @@ import { createCharmPendulum } from './charmPendulum.js';
 import { createDashboard } from './dashboard.js';
 import { EXTINGUISHER_TRIGGER } from './extinguisherTank.js';
 import { createHandoff } from './handoff.js';
-import { DEPTH, LAYOUT, useLayout } from './layout.js';
+import { DEPTH, LAYOUT } from './layout.js';
 import { saveLoadout } from './loadout.js';
 import { createMirror } from './mirror.js';
 import { createScoreboard } from './scoreboard.js';
@@ -16,46 +16,28 @@ import { PARTS } from './parts/index.js';
 import { buildShell, isShellMaterial, setShellAmbient, setShellTint } from './shell/shell.js';
 import { HALF_HEIGHT } from './sprite.js';
 import { Sprite } from './sprite.js';
-import { CABIN_STYLES, DEFAULT_CABIN_STYLE } from './styles.js';
 import { alignToTwist } from '../world/track.js';
 import { createWindshieldCracks } from './windshieldCracks.js';
 import { createWindshieldEffects } from './windshieldEffects.js';
 
 const STEER_VISUAL = 1.4;
-const REBUILDS = new Set(['style', 'sides']);       // peças que remontam a cabine em vez de virar sprite
 const KNOB_SMOOTHING = 0.25;
+const CABIN_BASE_COLOR = [75, 40, 37];   // tom médio da pintura original da cabine
 
 const resolveImage = image => (typeof image === 'function' ? image() : image);
 const tinted = (image, color) => {
   const source = resolveImage(image);
   return color === null || typeof source === 'string' ? source : gradientMap(source, color);
 };
-// `base` é o tom médio da pintura do estilo: a cor escolhida dividida por ele vira o fator que multiplica a cabine.
-const channels = color => [color >> 16 & 255, color >> 8 & 255, color & 255];
-const cabinTint = (color, base) => {
-  if (color === null) return [1, 1, 1];
-  const baseChannels = channels(base);
-  return channels(color).map((channel, i) => Math.max(0.15, Math.min(3.5, channel / baseChannels[i])));
-};
-
-// Solta da GPU tudo o que um grupo desenha (geometria, material e texturas).
-function disposeGroup(group) {
-  group.traverse(object => {
-    object.geometry?.dispose();
-    if (!object.material) return;
-    object.material.map?.dispose();
-    object.material.alphaMap?.dispose();
-    object.material.dispose();
-  });
-}
+const cabinTint = color => (color === null ? [1, 1, 1] : [color >> 16 & 255, color >> 8 & 255, color & 255]
+  .map((channel, i) => Math.max(0.15, Math.min(3.5, channel / CABIN_BASE_COLOR[i]))));
 
 // Pneu furado: uma batida a cada FLAT_METERS_PER_BUMP metros, com altura (m) e balanço do bico (rad) máximos a partir de
 // FLAT_FULL_SPEED m/s; nos últimos FLAT_FADE segundos do efeito a batida vai sumindo.
 const FLAT_METERS_PER_BUMP = 3.5, FLAT_MAX_HZ = 4.5, FLAT_FULL_SPEED = 12, FLAT_LIFT = 0.05, FLAT_NOD = 0.012, FLAT_FADE = 0.5;
 
 // Monta a cabine em volta da câmera. Tudo fica num grupo no olho do piloto, que acompanha o carro.
-// O estilo (styles.js) decide a pintura, o painel e onde fica cada mostrador; trocar de estilo desmonta o grupo
-// `frame` e monta de novo, com as mesmas peças e cores da garagem.
+const ROOF_LINE = 62, DASH_LINE = 232;                // pixels da tela: acima e abaixo disso a cabine cobre a vista
 
 export function createCabin({ camera, car, loadout }) {
   const scene = new THREE.Scene();
@@ -71,10 +53,13 @@ export function createCabin({ camera, car, loadout }) {
   head.add(camera);
   cockpit.add(head);
 
-  // Tudo o que o estilo desenha fica em `frame`; é recriado na troca de estilo.
-  let styleId = null, current = null, frame = null;
-  let dashboard, updateWindshield, updateCracks, mirror, updateScoreboard, handoff;
-  let weaponShown = null, mirrorEvery = 1;
+  buildShell(cockpit);
+  const dashboard = createDashboard(cockpit);
+  const updateWindshield = createWindshieldEffects(cockpit);
+  const updateCracks = createWindshieldCracks(cockpit);
+  const renderMirror = createMirror(cockpit, car, cockpit);
+  const updateScoreboard = createScoreboard(cockpit);
+  const handoff = createHandoff(cockpit, { arm: DEPTH.handoffArm, item: DEPTH.handoffItem });
 
   const mounted = {};
   const options = {};
@@ -86,18 +71,18 @@ export function createCabin({ camera, car, loadout }) {
 
   const builders = {
     wheel(option, color) {
-      return new Sprite(frame, tinted(option.image, color), { ...LAYOUT.wheel, depth: DEPTH.wheel, anchor: 'center' });
+      return new Sprite(cockpit, tinted(option.image, color), { ...LAYOUT.wheel, depth: DEPTH.wheel, anchor: 'center' });
     },
     shifter(option, color) {
       const { columns, rows } = LAYOUT.gate;
-      return new Sprite(frame, tinted(option.image, color), {
+      return new Sprite(cockpit, tinted(option.image, color), {
         x: columns[1], y: rows[1], depth: DEPTH.shifter, anchor: option.anchor,
       });
     },
     charm(option, color) {
       if (option.none) return { dispose() {} };
       pendulum.nudge();
-      return new Sprite(frame, tinted(option.image, color), { ...LAYOUT.charm, depth: DEPTH.charm, anchor: 'center' });
+      return new Sprite(cockpit, tinted(option.image, color), { ...LAYOUT.charm, depth: DEPTH.charm, anchor: 'center' });
     },
     nitro(option, color) {
       dashboard.setNitroPalette(color === null ? option.palette : colorRamp(color), option.style);
@@ -112,13 +97,13 @@ export function createCabin({ camera, car, loadout }) {
       return { dispose() {} };
     },
     cabinColor(option, color) {
-      setShellTint(cabinTint(color, current.baseColor));
+      setShellTint(cabinTint(color));
       return { dispose() {} };
     },
     health(option, color) {
-      const meter = option.create(color, LAYOUT.healthShape, LAYOUT.healthMirrored);
+      const meter = option.create(color);
       meter.draw(1);
-      const sprite = new Sprite(frame, meter.canvas, { ...LAYOUT[option.layout ?? 'health'], depth: DEPTH.gauges });
+      const sprite = new Sprite(cockpit, meter.canvas, { ...LAYOUT[option.layout ?? 'health'], depth: DEPTH.gauges });
       sprite.draw = value => { meter.draw(value); sprite.refresh(); };
       meter.ready?.then(() => { lastHealth = -1; });   // quando as imagens chegam, desenha de novo
       return sprite;
@@ -134,14 +119,11 @@ export function createCabin({ camera, car, loadout }) {
   }
 
   function setPart(kind, id) {
-    if (kind === 'style') setStyle(id);
-    else if (kind === 'sides') setSides(id);
-    else mount(kind, id);
+    mount(kind, id);
     saveLoadout(loadout);
   }
 
   function setPartColor(kind, color) {
-    if (REBUILDS.has(kind)) return;                  // tipo de cabine e lados não têm cor
     const position = kind === 'shifter' ? { x: mounted.shifter.x, y: mounted.shifter.y } : null;
     loadout.colors[kind] = color;
     mount(kind, loadout[kind]);
@@ -149,50 +131,8 @@ export function createCabin({ camera, car, loadout }) {
     saveLoadout(loadout);
   }
 
-  function build(id) {
-    styleId = id;
-    current = CABIN_STYLES[id];
-    useLayout(current.layout, loadout.sides);
-    frame = new THREE.Group();
-    cockpit.add(frame);
-
-    buildShell(frame, current);
-    dashboard = createDashboard(frame, current);
-    if (weaponShown) dashboard.setWeapon(...weaponShown);
-    updateWindshield = createWindshieldEffects(frame);
-    updateCracks = createWindshieldCracks(frame);
-    mirror = createMirror(frame, car, cockpit);
-    mirror.setEvery(mirrorEvery);
-    updateScoreboard = createScoreboard(frame);
-    handoff = createHandoff(frame, { arm: DEPTH.handoffArm, item: DEPTH.handoffItem });
-    new Sprite(frame, 'assets/cabin/gate.png', { ...LAYOUT.gatePlate, depth: DEPTH.plate });
-    for (const kind in PARTS) if (!REBUILDS.has(kind)) mount(kind, loadout[kind]);
-    lastHealth = -1;
-    paintAmbient();
-  }
-
-  function teardown() {
-    mirror.dispose();
-    for (const kind in mounted) delete mounted[kind];
-    cockpit.remove(frame);
-    disposeGroup(frame);
-  }
-
-  // Troca o estilo da cabine (CABIN_STYLES) na hora, inclusive no meio da corrida.
-  function setStyle(id) {
-    if (!CABIN_STYLES[id] || id === styleId) return;
-    loadout.style = id;
-    teardown();
-    build(id);
-  }
-
-  // Lado da vida e da tabela ('lr', 'rl', 'll', 'rr'): muda o layout, então remonta a cabine.
-  function setSides(id) {
-    if (!PARTS.sides.options[id] || id === loadout.sides) return;
-    loadout.sides = id;
-    teardown();
-    build(styleId);
-  }
+  const gatePlate = new Sprite(cockpit, 'assets/cabin/gate.png', { ...LAYOUT.gatePlate, depth: DEPTH.plate });
+  for (const kind in PARTS) mount(kind, loadout[kind]);
 
   function swingCharm(dt, frameTime) {
     const yawRate = dt > 0 ? (car.yaw - lastYaw) / dt : 0;
@@ -217,6 +157,9 @@ export function createCabin({ camera, car, loadout }) {
     return { lift: (bump - 0.5) * 2 * FLAT_LIFT * strength, nod: Math.sin(flatPhase * 2) * FLAT_NOD * strength };
   }
 
+  // Destruído, o volante segue o tranco da sequência de capotagem em vez do que o jogador comandava.
+  const wheelSteer = () => (car.wrecked > 0 && car.flip ? flipSteer(car.flip, car.wrecked) : car.visualSteer);
+
   function update({ look, gear, weapon, race, traps, rivals, dt, frameTime }) {
     const motion = Math.min(Math.abs(car.speed) * 3.6 / 60, 1);
     const flat = flatTireBounce(dt);
@@ -228,7 +171,7 @@ export function createCabin({ camera, car, loadout }) {
     head.rotation.set(look.pitch + weapon.kick.pitch, look.yaw + weapon.kick.yaw, 0);   // o recuo da arma empurra a mira
     scene.updateMatrixWorld(true);
 
-    mounted.wheel.rotation = -car.visualSteer * STEER_VISUAL;
+    mounted.wheel.rotation = -wheelSteer() * STEER_VISUAL;
 
     knob.column += (gear.gate[0] - knob.column) * KNOB_SMOOTHING;
     knob.row += (gear.gate[1] - knob.row) * KNOB_SMOOTHING;
@@ -238,12 +181,14 @@ export function createCabin({ camera, car, loadout }) {
       Math.round(rows[0] + (rows[2] - rows[0]) * knob.row / 2),
     );
 
-    if (Math.abs(car.health - lastHealth) > 0.01) {
-      lastHealth = car.health;
-      mounted.health.draw(car.health);
+    const panelOff = car.wrecked > 0;                  // destruído: o painel só volta quando o carro liga de novo
+    const shownHealth = panelOff ? 0 : car.health;
+    if (Math.abs(shownHealth - lastHealth) > 0.01 || (panelOff && lastHealth !== 0)) {
+      lastHealth = shownHealth;
+      mounted.health.draw(shownHealth);
     }
 
-    dashboard.update({ gear, nitroLevel: car.nitro, nitroOpen: car.nitroActive, nitroBlueLevel: car.blueNitro / BLUE_NITRO.time, extinguisherLevel: car.extinguisher, extinguisherOpen: car.spraying, reserveAmmo: weapon.reserve, magazineAmmo: weapon.ammo, trapSlot: traps.current, trapReady: traps.isReady(), dt });
+    dashboard.update({ gear, nitroLevel: car.nitro, nitroOpen: car.nitroActive, nitroBlueLevel: car.blueNitro / BLUE_NITRO.time, extinguisherLevel: car.extinguisher, extinguisherOpen: car.spraying, reserveAmmo: weapon.reserve, magazineAmmo: weapon.ammo, trapSlot: traps.current, trapReady: traps.isReady(), off: panelOff, dt });
     updateWindshield(car.effects, dt);
     updateCracks(car.capsizes);
     swingCharm(dt, frameTime);
@@ -255,7 +200,7 @@ export function createCabin({ camera, car, loadout }) {
   function grips() {
     const { anchor, grip } = options.shifter;
     return {
-      wheel: { ...LAYOUT.wheel, radius: options.wheel.gripRadius, steerAngle: car.visualSteer * STEER_VISUAL },
+      wheel: { ...LAYOUT.wheel, radius: options.wheel.gripRadius, steerAngle: wheelSteer() * STEER_VISUAL },
       knob: { x: mounted.shifter.x - anchor[0] + grip[0], y: mounted.shifter.y - anchor[1] + grip[1] },
       nitro: LAYOUT.nitroValve,
       extinguisher: { x: LAYOUT.extinguisher.x + EXTINGUISHER_TRIGGER.x, y: LAYOUT.extinguisher.y + EXTINGUISHER_TRIGGER.y },
@@ -265,17 +210,14 @@ export function createCabin({ camera, car, loadout }) {
 
   // A luz do bioma pinta toda a cabine, menos o espelho. Só refaz quando a cor muda.
   let ambient = 0xffffff;
-  function paintAmbient() {
-    setShellAmbient(ambient);
-    scene.traverse(object => {
-      if (!object.material || object.userData.keepsColor || isShellMaterial(object.material)) return;
-      object.material.color.setHex(ambient);
-    });
-  }
   function setAmbient(hex) {
     if (hex === ambient) return;
     ambient = hex;
-    paintAmbient();
+    setShellAmbient(hex);
+    scene.traverse(object => {
+      if (!object.material || object.userData.keepsColor || isShellMaterial(object.material)) return;
+      object.material.color.setHex(hex);
+    });
   }
 
   // Ponto do mundo atrás do teto ou do painel, olhando para a frente.
@@ -284,7 +226,7 @@ export function createCabin({ camera, car, loadout }) {
     cockpit.worldToLocal(pointInCockpit.set(x, y, z));
     if (pointInCockpit.z >= 0) return false;
     const screenY = (1 - pointInCockpit.y / -pointInCockpit.z / HALF_HEIGHT) / 2 * VIEW.height;
-    return screenY < current.roofLine || screenY > current.dashLine;
+    return screenY < ROOF_LINE || screenY > DASH_LINE;
   }
 
   // Um NPC da beira da pista entrega `item` pela janela do lado em que está (`giver`: roupa e posição no mundo).
@@ -300,23 +242,5 @@ export function createCabin({ camera, car, loadout }) {
     head.position.set(on ? x : 0, on ? y : 0, on ? z : 0);
   }
 
-  // O retrovisor é recriado com o estilo; quem chama guarda só esta função.
-  const renderMirror = (renderer, worldScene, far) => mirror(renderer, worldScene, far);
-  renderMirror.setEvery = value => {
-    mirrorEvery = value;
-    mirror.setEvery(value);
-  };
-  function setWeapon(type, reserve) {
-    weaponShown = [type, reserve];
-    dashboard.setWeapon(type, reserve);
-  }
-
-  build(CABIN_STYLES[loadout.style] ? loadout.style : DEFAULT_CABIN_STYLE);
-
-  return {
-    scene, update, handOff, setAmbient, isBehindCabin, setWindowView, renderMirror, setPart, setPartColor, loadout, grips, setStyle, setWeapon,
-    style: () => styleId,
-    setTrapButtonPressed: pressed => dashboard.setTrapButtonPressed(pressed),
-    ammoSlot: (reserve, carrying) => dashboard.ammoSlot(reserve, carrying),
-  };
+  return { scene, update, handOff, setAmbient, isBehindCabin, setWindowView, renderMirror, setPart, setPartColor, loadout, grips, setTrapButtonPressed: dashboard.setTrapButtonPressed, setWeapon: dashboard.setWeapon, ammoSlot: dashboard.ammoSlot };
 }

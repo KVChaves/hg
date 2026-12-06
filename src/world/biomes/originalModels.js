@@ -7,6 +7,8 @@ const GLB = 'assets/models/', TEX = 'assets/models/tex/';
 const flat = (glb, texture) => ({ glb: GLB + glb, texture: texture ? TEX + texture + '.png' : null });
 const upright = glb => ({ glb: GLB + glb, texture: null, zUp: false });      // já vêm de pé e com a textura dentro
 
+const cave = glb => ({ glb: 'assets/models/cave/' + glb, texture: 'assets/models/cave/colormap.png', zUp: false });   // Y já para cima; a cor vem de uma paleta à parte
+
 const MODELS = {
   temple: flat('temple.glb', 'temple'),
   templeTall: flat('temple_tall.glb', 'temple_tall'),
@@ -27,6 +29,13 @@ const MODELS = {
   sakura2: upright('SakuraTree2.glb'),
   barrel: { ...upright('ExplosiveBarrel.glb'), texture: TEX + 'barrel.png' },
   barrier: upright('BarrierTokyoTall.glb'),
+  // Kit de caverna modular (Kenney, CC0): lajes e formações de rocha, usadas no deserto como afloramentos.
+  caveWall: cave('template-wall.glb'),
+  caveWallTop: cave('template-wall-top.glb'),
+  caveClump: cave('template-detail.glb'),
+  caveArch: cave('gate-rock.glb'),
+  caveCrater: cave('room-corner.glb'),
+  caveHollow: cave('room-small.glb'),
 };
 for (const [id, spec] of Object.entries(MODELS)) useModel(id, spec);
 

@@ -288,6 +288,57 @@ const BUILDERS = {
     addSign(group, dist - SIGN_AHEAD, diamondSign(ctx => { ctx.fillRect(14, 6, 5, 16); ctx.fillRect(10, 22, 13, 3); }));
   },
 
+  // Mina de Carvão: o trem de vagonetas sai de uma parada de fim de linha, com lanternas vermelhas.
+  minecartTrain(group, { dist }) {
+    const stop = spot(dist - 3, 0, 0, true);
+    put(group, new THREE.BoxGeometry(0.4, 0.5, 2.4), solid(0x5a3a1c), { ...stop, y: stop.y + 0.3 });
+    for (const lateral of [-1.3, 1.3]) {
+      const at = spot(dist - 3, lateral, 0, true);
+      put(group, new THREE.BoxGeometry(0.08, 0.9, 0.08), solid(0x3a2a1c), { ...at, y: at.y + 0.45 });
+      put(group, new THREE.BoxGeometry(0.22, 0.22, 0.22), solid(0xff3018, { fog: false }), { ...at, y: at.y + 1 });
+    }
+    addSign(group, dist - SIGN_AHEAD, diamondSign(ctx => { ctx.fillRect(8, 13, 16, 7); ctx.fillRect(10, 22, 3, 3); ctx.fillRect(19, 22, 3, 3); ctx.fillRect(7, 11, 18, 2); }));
+  },
+
+  // Vagoneta parada no trilho: uma lanterna vermelha de sinalização espetada ao lado, para ver de longe.
+  minecartParked(group, { dist, side }) {
+    for (const along of [-14, -8]) {
+      const at = spot(dist + along, side * 1.9, 0, true);
+      put(group, new THREE.BoxGeometry(0.08, 1.3, 0.08), solid(0x3a2a1c), { ...at, y: at.y + 0.65 });
+      put(group, new THREE.BoxGeometry(0.26, 0.26, 0.26), solid(0xff3018, { fog: false }), { ...at, y: at.y + 1.4 });
+    }
+    addSign(group, dist - SIGN_AHEAD, diamondSign(ctx => { ctx.fillRect(8, 13, 16, 7); ctx.fillRect(10, 22, 3, 3); ctx.fillRect(19, 22, 3, 3); ctx.fillRect(7, 11, 18, 2); }));
+  },
+
+  // Monte de carvão despejado na pista: lascas espalhadas e placa.
+  coalPile(group, { dist, side }) {
+    const lump = new THREE.DodecahedronGeometry(1, 0), colors = [0x16161a, 0x24242a, 0x303038];
+    for (let i = 0; i < 14; i++) {
+      const mesh = put(group, lump, solid(colors[i % 3]), spot(dist - 7 + Math.random() * 14, side * (HALF - 3 + Math.random() * 6), 0.12, true));
+      mesh.scale.setScalar(0.12 + Math.random() * 0.2);
+    }
+    addSign(group, dist - SIGN_AHEAD, textSign('CARVAO', '#26262c', '#f0c020'));
+  },
+
+  // Teto rachado: pedras presas por um fio no alto, de onde elas se soltam, e estalactites escuras.
+  ceilingRocks(group, { dist }) {
+    const rock = new THREE.DodecahedronGeometry(1, 0), spike = new THREE.ConeGeometry(0.5, 1, 5);
+    spike.rotateX(Math.PI);
+    spike.translate(0, -0.5, 0);
+    const roofAt = lateral => TUNNEL_HEIGHT * Math.sqrt(1 - (lateral / (HALF + 4)) ** 2);
+    for (let i = 0; i < 9; i++) {
+      const lateral = (Math.random() * 2 - 1) * (HALF - 1.5);
+      const mesh = put(group, rock, solid(i % 2 ? 0x4a4238 : 0x5a5044), spot(dist - 7 + Math.random() * 14, lateral, roofAt(lateral) - 0.4, true));
+      mesh.scale.set(0.5 + Math.random() * 0.4, 0.4 + Math.random() * 0.3, 0.5 + Math.random() * 0.4);
+    }
+    for (let i = 0; i < 12; i++) {
+      const lateral = (Math.random() * 2 - 1) * (HALF - 0.5);
+      const mesh = put(group, spike, solid(0x2a2622), spot(dist - 8 + Math.random() * 16, lateral, roofAt(lateral), true));
+      mesh.scale.set(1, 1 + Math.random() * 1.2, 1);
+    }
+    addSign(group, dist - SIGN_AHEAD, diamondSign(ctx => { for (const [x, y, s] of [[12, 9, 5], [18, 15, 4], [11, 19, 6]]) ctx.fillRect(x, y, s, s); }));
+  },
+
   // Trilha de siris na areia cruzando a pista e placa de aviso.
   crabCrossing(group, { dist }) {
     const trail = new THREE.PlaneGeometry(TRACK_WIDTH + 6, 3);

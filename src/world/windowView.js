@@ -1,4 +1,4 @@
-import { poseFlippingCar } from '../game/carFlip.js';
+import { flipSteer, poseFlippingCar } from '../game/carFlip.js';
 import { alignToTwist } from './track.js';
 import { poseRig } from '../game/carRoll.js';
 import { createCarModel } from './car/carModel.js';
@@ -33,7 +33,7 @@ export function createWindowView({ scene, car, initialSpec, seed }) {
       if (car.wrecked > 0) poseFlippingCar(model.group, car.flip, car.wrecked);
       else if (car.rig.active) poseRig(model.group, car.rig);
       alignToTwist(model.group, car);
-      model.steer(car.visualSteer * FRONT_WHEEL_TURN);
+      model.steer((car.wrecked > 0 && car.flip ? flipSteer(car.flip, car.wrecked) : car.visualSteer) * FRONT_WHEEL_TURN);
       model.setNitro(car.nitroActive);
       model.setCloak(cloakLevel({ effects: car.effects, dead: car.wrecked }));   // camuflado, o piloto vê o próprio carro sumir
     },

@@ -5,7 +5,6 @@ import { DEPTH, LAYOUT } from './layout.js';
 import { createAmmoRack } from './ammoRack.js';
 import { createNitroFlame } from './nitroFlame.js';
 import { createExtinguisherTank } from './extinguisherTank.js';
-import { createCluster, createWeaponScreen } from './modernDash.js';
 import { createMagazineDisplay, createTrapButton, createTrapDisplay } from './trapDisplay.js';
 import { Sprite } from './sprite.js';
 
@@ -34,15 +33,17 @@ function createInstruments(parent) {
   new Sprite(parent, DIAL, { x: x + RIGHT[0] - 16, y: y + RIGHT[1] - 16, depth: DEPTH.gaugeFace });
 
   let last = '';
-  return (kmh, rpm) => {
+  return (kmh, rpm, off = false) => {
     const shown = String(Math.round(kmh));
-    const key = `${shown}|${Math.round(rpm * 40)}`;
+    const key = off ? 'off' : `${shown}|${Math.round(rpm * 40)}`;
     if (key === last) return;
     last = key;
     r.restore(base);
-    plotNeedle(r, ...LEFT, DIAL_R, rpm);
-    plotNeedle(r, ...RIGHT, DIAL_R, Math.min(kmh / SPEEDOMETER_MAX_KMH, 1));
-    rasterTiny(r, shown, RIGHT[0] - (shown.length * 4 - 1) / 2 | 0, 22, 0xc8c8c8);   // km/h no fundo do velocímetro
+    if (!off) {                                       // carro destruído: painel apagado, sem ponteiros nem números
+      plotNeedle(r, ...LEFT, DIAL_R, rpm);
+      plotNeedle(r, ...RIGHT, DIAL_R, Math.min(kmh / SPEEDOMETER_MAX_KMH, 1));
+      rasterTiny(r, shown, RIGHT[0] - (shown.length * 4 - 1) / 2 | 0, 22, 0xc8c8c8);   // km/h no fundo do velocímetro
+    }
     r.commit();
     sprite.refresh();
   };
@@ -148,45 +149,23 @@ function rasterRotated(r, text, x, y) {
   });
 }
 
-// Painel da cabine clássica: os dois mostradores do jogo original e os visores separados da armadilha e do pente.
-function classicReadouts(parent) {
+export function createDashboard(parent) {
   const instruments = createInstruments(parent);
   const updateTrapDisplay = createTrapDisplay(parent);
-  const updateMagazine = createMagazineDisplay(parent);
-  return ({ gear, magazineAmmo, trapSlot }) => {
-    instruments(gear.kmh, gear.rpm);
-    updateTrapDisplay(trapSlot);
-    updateMagazine(magazineAmmo);
-  };
-}
-
-// Painel da cabine moderna: quadro digital acima do volante e uma tela central com o pente e o item.
-function modernReadouts(parent) {
-  const cluster = createCluster(parent);
-  const weaponScreen = createWeaponScreen(parent);
-  return ({ gear, magazineAmmo, trapSlot }) => {
-    cluster(gear);
-    weaponScreen(magazineAmmo, trapSlot);
-  };
-}
-
-const READOUTS = { classic: classicReadouts, modern: modernReadouts };
-
-// `style` é o estilo de cabine (styles.js); ele escolhe os mostradores. Nitro, extintor, munição e botão são os mesmos, cada um
-// no lugar que o layout do estilo manda.
-export function createDashboard(parent, style) {
-  const readouts = READOUTS[style.dashboard](parent);
   const trapButton = createTrapButton(parent);
   const nitro = createNitro(parent);
   const extinguisher = createExtinguisherTank(parent);
   const ammoRack = createAmmoRack(parent);
+  const updateMagazine = createMagazineDisplay(parent);
 
-  function update({ gear, nitroLevel, nitroOpen, nitroBlueLevel, extinguisherLevel, extinguisherOpen, reserveAmmo, magazineAmmo, trapSlot, trapReady, dt }) {
-    readouts({ gear, magazineAmmo, trapSlot });
+  function update({ gear, nitroLevel, nitroOpen, nitroBlueLevel, extinguisherLevel, extinguisherOpen, reserveAmmo, magazineAmmo, trapSlot, trapReady, off = false, dt }) {
+    instruments(gear.kmh, gear.rpm, off);
+    updateTrapDisplay(trapSlot);
     trapButton.setLit(trapReady);
     nitro.update(nitroLevel, nitroOpen, dt, nitroBlueLevel);
     extinguisher.update(extinguisherLevel, extinguisherOpen);
     ammoRack.update(reserveAmmo);
+    updateMagazine(magazineAmmo);
   }
 
   return { update, setWeapon: ammoRack.setWeapon, ammoSlot: ammoRack.slotFor, setNitroPalette: nitro.setPalette, setExtinguisherPalette: extinguisher.setPalette, setTrapButtonPressed: trapButton.setPressed };

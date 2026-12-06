@@ -213,7 +213,7 @@ function addSplitLanes(group, roadMaterial, biome) {
   buoy.add(new THREE.Mesh(new THREE.CylinderGeometry(0.6, 0.8, 2.2, 8).translate(0, 1.1, 0), new THREE.MeshBasicMaterial({ color: 0xd83a2a })));
   buoy.add(new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.7, 0.5, 8).translate(0, 1.2, 0), new THREE.MeshBasicMaterial({ color: 0xf0ece0 })));
   buoy.add(new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.4, 0.3).translate(0, 2.4, 0), new THREE.MeshBasicMaterial({ color: 0xffd060, fog: false })));
-  for (const { start, length } of track.splits) {
+  for (const { start, length } of biome.epic?.buoys === false ? [] : track.splits) {
     for (const d of [start + BUOY_IN, start + length - BUOY_IN]) {   // já dentro do buraco: ninguém passa por cima dela
       const t = trackAt(d), mesh = buoy.clone();
       mesh.position.set(t.x, t.y - 1.2, t.z);
@@ -473,9 +473,9 @@ export function createWorldScene() {
   scene.setGust = (x, z) => atmosphere.setGust(x, z);
 
   // Anima céu, clima e bioma em volta da posição (x, y, z) do carro.
-  scene.updateMap = (dt, x, y, z) => {
+  scene.updateMap = (dt, x, y, z, yaw) => {
     time += dt;
-    atmosphere.update(dt, x, y, z);
+    atmosphere.update(dt, x, y, z, yaw);
     for (const animate of biomeAnimations) animate(time);
   };
   return scene;

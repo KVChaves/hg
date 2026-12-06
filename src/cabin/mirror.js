@@ -93,6 +93,5 @@ export function createMirror(parent, car, rig) {
     every = value;
     frame = 0;
   };
-  render.dispose = () => target.dispose();           // a cabine foi desmontada (troca de estilo)
   return render;
 }

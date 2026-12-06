@@ -1,7 +1,6 @@
 import { ctxText, textWidth } from '../../art/font.js';
 import { panelMark } from '../uiArt.js';
 import { PARTS } from '../../cabin/parts/index.js';
-import { CABIN_STYLES } from '../../cabin/styles.js';
 import { PART_KEYS, partsCost } from '../../game/carUpgrades.js';
 import { equipForcedWeapon, releaseForcedWeapon, saveEquipment, savedParts, savedTrunk } from '../../game/equipment.js';
 import { loadSavedCars, SAVED_CAR_SLOTS, storeSavedCars } from '../../game/savedCars.js';
@@ -49,12 +48,12 @@ const MENU_BUTTON = { x: MIDDLE.x, y: 6, width: 86, height: 26 };
 const NEXT_BUTTON = { x: MIDDLE.x + 90, y: 6, width: MIDDLE.width - 180, height: 26 };
 const WORKSHOP_BUTTON = { x: MIDDLE.x + MIDDLE.width - 86, y: 6, width: 86, height: 26 };
 const BANNER_Y = 35, BANNER_HEIGHT = 18;             // aviso do próximo mapa, logo abaixo do botão de pronto
-const INTERIOR_SHORT = { style: 'TIPO', sides: 'LADOS', wheel: 'VOLANTE', shifter: 'CAMBIO', nitro: 'NITRO', extinguisher: 'EXTINT', health: 'VIDA', charm: 'ENFEITE', cabinColor: 'COR', hands: 'MAOS' };
+const INTERIOR_SHORT = { wheel: 'VOLANTE', shifter: 'CAMBIO', nitro: 'NITRO', extinguisher: 'EXTINT', health: 'VIDA', charm: 'ENFEITE', cabinColor: 'COR', hands: 'MAOS' };
 const COLOR_ONLY_INTERIOR = new Set(['cabinColor']);
-const NO_COLOR_INTERIOR = new Set(['hands', 'style', 'sides']);
+const NO_COLOR_INTERIOR = new Set(['hands']);
 // As mãos são peça da cabine (a vista mostra o interior), mas o painel CABINE está cheio: ficam ao lado da arma.
 const CABIN_PANEL_KEYS = Object.keys(PARTS).filter(key => key !== 'hands');
-const ORIGINAL_SWATCH = { nitro: 0x8c251a, extinguisher: 0xc8261a };   // amostra quando a peça está na cor original
+const ORIGINAL_SWATCH = { nitro: 0x8c251a, extinguisher: 0xc8261a, cabinColor: 0x4b2825 };   // amostra quando a peça está na cor original
 
 // Dado de pixel para o botão de sortear o visual.
 function diceThumb() {
@@ -91,9 +90,6 @@ export function createGarageScreen({ stage, cabin, customs, equipment, getName, 
     y: panel.y + 16 + Math.floor(index / panel.columns) * tile.gapY,
     width: tile.width, height: tile.height,
   });
-
-  // A cor original da cabine depende do estilo montado (marrom na clássica, grafite na moderna).
-  const originalSwatch = key => (key === 'cabinColor' ? CABIN_STYLES[cabin.style()].baseColor : ORIGINAL_SWATCH[key]);
 
   const slots = [
     ...CABIN_PANEL_KEYS.map((key, i) => makeSlot('interior', key, i, LEFT, INTERIOR_SHORT[key], interiorThumb, COLOR_ONLY_INTERIOR.has(key) ? null : PARTS[key].options, !NO_COLOR_INTERIOR.has(key), LEFT_TILE)),
@@ -315,7 +311,7 @@ export function createGarageScreen({ stage, cabin, customs, equipment, getName, 
     getSlot: () => active, currentId, currentColor,
     priceOf: priceOfEquipment,
     isLocked: (slot, id) => (isPartSlot(slot) ? !fitsBudget(withPart(slot, id)) : slot.group === 'equipment' && ((lockedWeapon && id !== lockedWeapon) || !fitsBudget(withChoice(slot, id)))),
-    originalSwatch: slot => originalSwatch(slot.key),
+    originalSwatch: slot => ORIGINAL_SWATCH[slot.key],
     onChoose: choose, onColor: setColor,
   });
 
@@ -446,7 +442,7 @@ export function createGarageScreen({ stage, cabin, customs, equipment, getName, 
       const color = currentColor(slot);
       drawSlotTile(ctx, slot, {
         image: slot.options ? slot.thumbs[currentId(slot)] : null,
-        color: color ?? originalSwatch(slot.key),
+        color: color ?? ORIGINAL_SWATCH[slot.key],
         chipColor: slot.hasColor ? color : null,
         active: slot === active,
         hovered: inside(slot, pointer.x, pointer.y),

@@ -1,22 +1,27 @@
 import * as THREE from 'three';
 import { enableCulling } from './instancing.js';
 import { TRACK_WIDTH } from '../config.js';
-import { TUNNEL_HALF_WIDTH, TUNNEL_HEIGHT } from '../game/mapLayout.js';
-import { track, trackAt } from './track.js';
+import { TUNNEL_HALF_WIDTH, TUNNEL_HEIGHT, TUNNEL_WALL } from '../game/mapLayout.js';
+import { splitAt, track, trackAt } from './track.js';
 import { pixelTexture } from './textures.js';
 
 // Túneis: uma meia-elipse que acompanha a pista. `open` são só arcos, para o que deixa ver o céu.
 
+const FORK_MIN_HOLE = 0.25;
 const ARC_SEGMENTS = 10, RIB_EVERY = 18, OPEN_RIB_EVERY = 9, PORTAL_DEPTH = 3, PORTAL_GROW = 1.1;
 
-function arcBand(from, to, grow, thetaA, thetaB, tile) {
+// Seção do túnel: meia-elipse de largura `w` e altura `h`, centrada `c` metros ao lado do eixo da pista. `shape` pode ser
+// uma função da distância (a bifurcação abre e fecha).
+const CAVE_SHAPE = { c: 0, w: TUNNEL_HALF_WIDTH, h: TUNNEL_HEIGHT };
+
+function arcBand(from, to, grow, thetaA, thetaB, tile, shape = CAVE_SHAPE) {
   const { step } = track, rings = Math.max(1, Math.round((to - from) / step));
   const verts = (rings + 1) * (ARC_SEGMENTS + 1), pos = new Float32Array(verts * 3), uv = new Float32Array(verts * 2), index = [];
-  const halfWidth = TUNNEL_HALF_WIDTH + grow, height = TUNNEL_HEIGHT + grow;
   for (let i = 0; i <= rings; i++) {
     const distance = from + (to - from) * i / rings, t = trackAt(distance);
+    const { c, w, h } = typeof shape === 'function' ? shape(distance) : shape, halfWidth = w + grow, height = h + grow;
     for (let a = 0; a <= ARC_SEGMENTS; a++) {
-      const theta = thetaA + (thetaB - thetaA) * a / ARC_SEGMENTS, side = Math.cos(theta) * halfWidth, v = i * (ARC_SEGMENTS + 1) + a;
+      const theta = thetaA + (thetaB - thetaA) * a / ARC_SEGMENTS, side = c + Math.cos(theta) * halfWidth, v = i * (ARC_SEGMENTS + 1) + a;
       pos.set([t.x - t.tz * side, t.y + Math.sin(theta) * height, t.z + t.tx * side], v * 3);
       uv.set([a / 2, distance / tile], v * 2);
       if (i < rings && a < ARC_SEGMENTS) index.push(v, v + ARC_SEGMENTS + 1, v + 1, v + 1, v + ARC_SEGMENTS + 1, v + ARC_SEGMENTS + 2);
@@ -47,12 +52,13 @@ export function wallTexture(style) {
 const SPIKE_CLEARANCE = 4.6, SPIKE_MIN_LENGTH = 0.3;   // a ponta das estalactites nunca desce até a altura dos carros
 
 function addHangingSpikes(group, tunnel, spikes) {
+  const count = spikes.perMeter ? Math.round(tunnel.length * spikes.perMeter) : spikes.count;   // caverna longa: uma por tantos metros
   const geometry = new THREE.ConeGeometry(0.5, 1, 5);
   geometry.rotateX(Math.PI);
   geometry.translate(0, -0.5, 0);
-  const mesh = new THREE.InstancedMesh(geometry, new THREE.MeshBasicMaterial({ color: spikes.color }), spikes.count);
+  const mesh = new THREE.InstancedMesh(geometry, new THREE.MeshBasicMaterial({ color: spikes.color }), count);
   const matrix = new THREE.Matrix4(), quaternion = new THREE.Quaternion(), position = new THREE.Vector3(), scale = new THREE.Vector3();
-  for (let i = 0; i < spikes.count; i++) {
+  for (let i = 0; i < count; i++) {
     const t = trackAt(tunnel.start + Math.random() * tunnel.length), side = (Math.random() * 2 - 1) * (TUNNEL_HALF_WIDTH - 1.5);
     const y = t.y + TUNNEL_HEIGHT * Math.sqrt(1 - (side / TUNNEL_HALF_WIDTH) ** 2);
     const size = 0.7 + Math.random() * 1.5, length = Math.min(size * (1.2 + Math.random() * 1.6), Math.max(SPIKE_MIN_LENGTH, y - t.y - SPIKE_CLEARANCE));
@@ -63,7 +69,70 @@ function addHangingSpikes(group, tunnel, spikes) {
   group.add(mesh);
 }
 
+// Parede de pedra reta, perpendicular à pista em `distance`: o contorno `outer` com buracos `holes` (meias-elipses
+// { c, w, h } no plano lateral × altura). É por onde a pista entra no salão da ravina e na bifurcação.
+const FACE_SKIRT = 3, FACE_TILE = 6;
+function addRockFace(group, distance, outer, holes, material) {
+  const arc = ({ c, w, h }) => Array.from({ length: ARC_SEGMENTS * 2 + 1 }, (_, a) => {
+    const theta = Math.PI * a / (ARC_SEGMENTS * 2);
+    return new THREE.Vector2(c + Math.cos(theta) * w, Math.sin(theta) * h);
+  });
+  const shape = new THREE.Shape([...arc(outer), new THREE.Vector2(outer.c - outer.w, -FACE_SKIRT), new THREE.Vector2(outer.c + outer.w, -FACE_SKIRT)]);
+  for (const hole of holes) shape.holes.push(new THREE.Path(arc(hole)));
+  const geometry = new THREE.ShapeGeometry(shape), pos = geometry.attributes.position, t = trackAt(distance);
+  for (let i = 0; i < pos.count; i++) {
+    const side = pos.getX(i), up = pos.getY(i);
+    pos.setXYZ(i, t.x - t.tz * side, t.y + up, t.z + t.tx * side);
+  }
+  const uv = geometry.attributes.uv;
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) / FACE_TILE, uv.getY(i) / FACE_TILE);
+  group.add(new THREE.Mesh(geometry, material));
+}
+
+// Salão do salto: a caverna se alarga e fica alta, o poço vira uma ravina de paredes verticais até o fundo, e nas duas
+// pontas a pista passa por um buraco do tamanho da caverna comum, aberto numa parede de pedra.
+function addHall(group, tunnel, style) {
+  const { start, length, hall } = tunnel, shell = new THREE.MeshBasicMaterial({ map: wallTexture(style), side: THREE.DoubleSide });
+  const big = { c: 0, w: hall.halfWidth, h: hall.height };
+  group.add(new THREE.Mesh(arcBand(start, start + length, 0, 0, Math.PI, 6, big), shell));
+  for (const d of [start, start + length]) addRockFace(group, d, big, [CAVE_SHAPE], shell);
+  // Ravina: paredes verticais dos dois lados, do pé do salão até abaixo da água, ao longo do poço (e um pouco além dos bicos).
+  const { section } = hall, [gapFrom, gapTo] = section.gaps[0], floor = section.water - 4, EDGE = 4, RING = 3;
+  const rings = Math.max(1, Math.round((gapTo - gapFrom + EDGE * 2) / RING)), pos = [], uv = [], index = [];
+  for (const side of [-1, 1]) {
+    const base = pos.length / 3;
+    for (let i = 0; i <= rings; i++) {
+      const distance = gapFrom - EDGE + (gapTo - gapFrom + EDGE * 2) * i / rings, t = trackAt(distance), lateral = side * hall.halfWidth;
+      const x = t.x - t.tz * lateral, z = t.z + t.tx * lateral;
+      pos.push(x, t.y, z, x, floor, z);
+      uv.push(distance / FACE_TILE, 0, distance / FACE_TILE, (t.y - floor) / FACE_TILE);
+      if (i < rings) { const v = base + i * 2; index.push(v, v + 1, v + 2, v + 1, v + 3, v + 2); }
+    }
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  geometry.setIndex(index);
+  group.add(new THREE.Mesh(geometry, shell));
+}
+
+// Bifurcação: cada faixa tem o seu túnel estreito e baixo; o que separa os dois é a pedra entre as meias-elipses, sobre o
+// poço. Nas pontas, onde o buraco se fecha, uma parede de pedra com dois buracos.
+function addFork(group, tunnel, style) {
+  const { start, length, fork, split } = tunnel, shell = new THREE.MeshBasicMaterial({ map: wallTexture(style), side: THREE.DoubleSide });
+  const holeAt = d => Math.max(FORK_MIN_HOLE, splitAt(d));
+  const lane = side => d => {
+    const hole = holeAt(d), w = (TUNNEL_WALL - hole) / 2;
+    return { c: side * (hole + TUNNEL_WALL) / 2, w, h: fork.height };
+  };
+  const lanes = [-1, 1].map(lane);
+  for (const shape of lanes) group.add(new THREE.Mesh(arcBand(start, start + length, 0, 0, Math.PI, 6, shape), shell));
+  for (const d of [start, start + length]) addRockFace(group, d, CAVE_SHAPE, lanes.map(shape => shape(d)), shell);
+}
+
 function addSolidTunnel(group, tunnel, style) {
+  if (tunnel.hall) return addHall(group, tunnel, style);
+  if (tunnel.fork) return addFork(group, tunnel, style);
   const { start, length } = tunnel;
   const shell = new THREE.MeshBasicMaterial({ map: wallTexture(style), side: THREE.DoubleSide });
   group.add(new THREE.Mesh(arcBand(start, start + length, 0, 0, Math.PI, 6), shell));

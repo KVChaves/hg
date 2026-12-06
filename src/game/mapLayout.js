@@ -87,6 +87,68 @@ function placeTunnels(plan, placer, random, layout) {
   }
 }
 
+// Mina: a pista inteira vira uma caverna fechada, feita de túneis contínuos. O salto e a bifurcação têm túnel próprio:
+//  - o salto vira um salão alto (`hall`): o poço é uma ravina de paredes verticais e, nas duas pontas, a pista entra por um
+//    buraco numa parede de pedra. A parede de chegada fica logo depois da borda do poço e o arco do salto é achatado
+//    (`jump.reach`) para o carro pousar antes dela: quem acerta o pulo entra no buraco, quem erra cai na ravina;
+//  - a bifurcação (`plan.fork`) vira dois túneis estreitos (`fork`), um por faixa, sem luz (trecho escuro com neblina curta).
+// Os outros trechos especiais (tubo, ponte) ficam de fora e cada túnel termina `margin` metros antes deles.
+// As paredes se aproximam e o carro raspa nelas em vez de rebater, como em qualquer túnel fechado.
+const CAVE_MARGIN = 14, CAVE_MIN_RUN = 40, HALL_AFTER = 0, HALL_HALF_WIDTH = 15, HALL_HEIGHT = 17, FORK_HEIGHT = 5;
+export const CAVE_HALL = { halfWidth: HALL_HALF_WIDTH, height: HALL_HEIGHT }, CAVE_FORK = { height: FORK_HEIGHT };
+function placeCave(plan, layout) {
+  const { count, step, epic, gap, drop, bed, lift, roll, ledge, wall, enclosed } = track;
+  const margin = Math.ceil((plan.margin ?? CAVE_MARGIN) / step), near = new Uint8Array(count), inJump = new Uint8Array(count);
+  const samplesOf = (start, end) => [Math.ceil(start / step), Math.floor(end / step)];
+  // Trechos com túnel próprio: marcados como "ocupados" sem folga, para os túneis comuns terminarem rente a eles.
+  const own = [];
+  for (const jump of track.jumps) {
+    const [from, to] = samplesOf(jump.start, jump.start + jump.length);
+    for (let k = from; k <= to; k++) inJump[k % count] = 1;
+    if (jump.volcano) continue;
+    const { ramp, gap: span, flat } = jump.river, [a, b] = samplesOf(jump.start, jump.start + ramp + span + flat + HALL_AFTER);
+    own.push({ from: a, to: b, tunnel: { hall: { ...CAVE_HALL, section: jump } } });
+  }
+  if (plan.fork) {
+    for (const split of layout.splits) {
+      const [from, to] = samplesOf(split.start, split.start + split.length);
+      own.push({ from, to, tunnel: { fork: { ...CAVE_FORK }, split }, dark: plan.fork });
+    }
+  }
+  for (const { from, to, tunnel, dark } of own) {
+    for (let k = from; k <= to; k++) near[k % count] = 1;
+    layout.tunnels.push({ start: from * step, length: (to + 1 - from) * step, open: false, ...tunnel });
+    if (!dark) continue;
+    for (let k = from; k <= to; k++) { wall[k % count] = Math.min(wall[k % count], TUNNEL_WALL); enclosed[k % count] = 1; }
+    track.darkZones.push({ start: from * step, length: (to + 1 - from) * step, fog: dark.fog ?? [0, 9], pulse: false });
+  }
+  const isOwn = new Uint8Array(count);
+  for (const { from, to } of own) for (let k = from; k <= to; k++) isOwn[k % count] = 1;
+  for (let i = 0; i < count; i++) {
+    if (isOwn[i] || inJump[i] || !(epic[i] || gap[i] || drop[i] > 0 || bed[i] > 0 || lift[i] > 0 || roll[i] !== 0 || ledge[i])) continue;
+    for (let k = -margin; k <= margin; k++) near[(i + k + count) % count] = 1;
+  }
+  const close = (from, samples) => {
+    if (samples * step < CAVE_MIN_RUN) return;
+    layout.tunnels.push({ start: from * step, length: samples * step, open: false });
+    for (let k = 0; k < samples; k++) {
+      const i = (from + k) % count;
+      wall[i] = Math.min(wall[i], TUNNEL_WALL);
+      enclosed[i] = 1;
+    }
+  };
+  const first = near.indexOf(1);
+  if (first < 0) { close(Math.floor(count / 2), count); return; }    // pista sem trecho especial: um túnel só, com a boca longe da largada
+  let from = -1, samples = 0;
+  for (let k = 0; k < count; k++) {
+    const i = (first + k) % count;
+    if (near[i]) { if (from >= 0) close(from, samples); from = -1; samples = 0; continue; }
+    if (from < 0) from = i;
+    samples++;
+  }
+  if (from >= 0) close(from, samples);
+}
+
 const easing = t => t * t * (3 - 2 * t);
 
 // Percorre uma vez cada ponto da pista dentro do trecho.
@@ -158,7 +220,7 @@ function placeRiverJump(plan, placer, layout) {
   narrowWalls(placer, start, length, JUMP_WALL);
   const section = {
     type: 'jump', start, length, river, gaps: [span], blocks: [[start, span[0]], [span[1], start + length]], respawn: start - RESPAWN_BACK - runUp,
-    water: 0, floor: 0, depth: bedDepth, below: plan.below ?? WATER_BELOW, fallLabel: plan.fallLabel ?? 'CAIU', volcano: Boolean(plan.volcano),
+    water: 0, floor: 0, depth: bedDepth, below: plan.below ?? WATER_BELOW, fallLabel: plan.fallLabel ?? 'CAIU', reach: plan.reach, volcano: Boolean(plan.volcano),
   };
   layout.epics.push(section);
   track.jumps.push(section);
@@ -504,6 +566,7 @@ export function createMapLayout(plan, seed) {
   if (plan.boosts) placeBoosts(plan.boosts, placer, layout);
   placeTunnels(plan.tunnels, placer, random, layout);
   placeHazards(plan.hazards ?? [], placer, layout);
+  if (plan.cave) placeCave(plan.cave, layout);      // por último: cobre tudo o que ficou livre, depois de salto, tubo e perigos
   if (plan.bumps) addBumps(plan.bumps);
   recomputeSlope();
   for (const jump of track.jumps) fixRiverSlopes(jump);

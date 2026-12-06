@@ -256,9 +256,9 @@ export function createTraps({ scene, car, race, harpoon, burning, mines, nets, e
     if (racer.isPlayer) {
       const wasAlive = car.health > 0;
       damagePlayer(car, amount / CAR_MAX_HP);
-      if (wasAlive && car.health <= 0) onDestroyed(racer, attacker, 'splash');
+      if (wasAlive && car.health <= 0) onDestroyed(racer, attacker, 'splash', 'trap');
     } else if (damageOpponent(racer, amount, attacker)) {
-      onDestroyed(racer, attacker, 'splash');
+      onDestroyed(racer, attacker, 'splash', 'trap');
     }
   }
 

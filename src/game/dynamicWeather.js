@@ -21,7 +21,7 @@ const FADE_TIME = 7;                                  // segundos para chegar ao
 
 // Tipos possíveis por bioma; os que não aparecem aqui aceitam chuva e neblina. Lista vazia = nunca muda.
 const BY_BIOME = {
-  space: [], fireFactory: [],
+  space: [], fireFactory: [], coalMine: [],    // dentro da mina não chove nem neva
   winterMountain: ['snow', 'fog'],
   neonTokyo: ['fog'], stormSwamp: ['fog'],     // já chove o tempo todo
 };

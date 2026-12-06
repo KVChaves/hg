@@ -6,7 +6,6 @@ import { ctxText, textWidth } from '../art/font.js';
 import { bayer, hash } from '../art/shade.js';
 import { clearClickable } from './panelKit.js';
 import { TOUCH } from '../core/touchMode.js';
-import { codeLabel } from '../game/settings.js';
 import { loadPng, pngNow } from '../cabin/pngPixels.js';
 import { drawHunterMarks, drawRacerNames } from './racerNames.js';
 
@@ -30,47 +29,27 @@ function centered(ctx, text, y, color, scale = 1) {
   ctxText(ctx, text, x, y, color, scale);
 }
 
-// As teclas vêm das configurações (o jogador pode remapear); só a roda do mouse e o olhar são fixos.
-const controlsFor = settings => {
-  const key = action => codeLabel(settings.bindings[action].find(Boolean));   // só a primeira tecla: a coluna é estreita
-  return [
-    [key('accelerate'), 'ACELERA'], [key('brake'), 'FREIA E RE'], [`${key('left')} / ${key('right')}`, 'DIRECAO'], [key('nitro'), 'NITRO'],
-    [key('extinguisher'), 'EXTINTOR (SEGURE)'], [key('handbrake'), 'DRIFT NAS CURVAS'], [key('trap'), 'USA ITEM DO BAGAGEIRO'], ['RODA DO MOUSE', 'TROCA ITEM'], ['MOUSE P/ ESQUERDA', 'OLHA PELA JANELA'],
-    [key('horn'), 'BUZINA'], ['MOUSE', 'OLHA'], [key('fire'), 'ATIRA'], [key('aim'), 'SEGURA A ARMA'], [key('reload'), 'RECARREGA'], [key('recenter'), 'CENTRALIZA A CAMERA'],
-  ];
-};
-const NPC_HELP = ['SE VOCE ESTIVER MUITO ATRAS, UM NPC ACENA', 'NA BEIRA DA PISTA COM UM ITEM ACIMA DA CABECA:', 'MUNICAO, NITRO, EXTINTOR OU ARMADILHA.', 'PASSE PERTO DELE PARA PEGAR O ITEM.'];
+export const GRID_PORTRAIT = { width: 76, height: 38 };
 
-const TOUCH_CONTROLS = [
-  ['SOZINHO', 'ACELERA'], ['ANALOG ESQ', 'DIRECAO'], ['P/ BAIXO', 'FREIA E RE'], ['DRIFT', 'DRIFT NAS CURVAS'],
-  ['ANALOG DIR', 'ATIRA E MIRA'], ['ARRASTAR', 'SO OLHA'], ['MIRA', 'SEGURA A ARMA'], ['RECARGA', 'RECARREGA'],
-  ['NITRO', 'NITRO'], ['EXTINTOR', 'EXTINTOR (SEGURE)'], ['ITEM', 'USA ITEM'], ['TROCAR', 'TROCA ITEM'], ['ATRAS', 'OLHA PARA TRAS'],
-];
-
-// Pop-up antes da contagem: botões do jogo e o que querem dizer os NPCs da beira da pista.
-// `challenge`: linhas do desafio próprio da pista (campo `challenge` do bioma), quando ela tem um.
-function drawIntroPopup(ctx, timeLeft, challenge = [], settings) {
-  const CONTROLS = TOUCH ? TOUCH_CONTROLS : controlsFor(settings);
-  const w = 440, lineH = 11, rows = Math.ceil(CONTROLS.length / 2);
-  const h = 62 + rows * lineH + 14 + NPC_HELP.length * lineH + 16 + (challenge.length ? 14 + challenge.length * lineH : 0);
+// Pop-up antes da contagem: os carros da corrida na ordem de largada, duas colunas como as duas filas do grid.
+function drawIntroPopup(ctx, timeLeft, grid, portraitOf) {
+  const w = 440, rowH = GRID_PORTRAIT.height + 4, rows = Math.ceil(grid.length / 2);
+  const h = 44 + rows * rowH + 22;
   const x = Math.round(CENTER_X - w / 2), y = Math.round(VIEW.height / 2 - h / 2);
   ctx.fillStyle = 'rgba(0,0,0,0.88)'; ctx.fillRect(x, y, w, h);
   ctx.fillStyle = '#f0d060'; ctx.fillRect(x, y, w, 2); ctx.fillRect(x, y + h - 2, w, 2); ctx.fillRect(x, y, 2, h); ctx.fillRect(x + w - 2, y, 2, h);
-  centered(ctx, 'COMO JOGAR', y + 8, '#f0d060', 2);
+  centered(ctx, 'ORDEM DE LARGADA', y + 8, '#f0d060', 2);
   const colW = (w - 24) / 2;
-  CONTROLS.forEach(([key, text], i) => {
-    const cx = x + 12 + (i % 2) * colW, cy = y + 32 + Math.floor(i / 2) * lineH;
-    ctxText(ctx, key, cx, cy, '#ffe9a0');
-    ctxText(ctx, text, cx + 86, cy, '#e8d8c0');
+  grid.forEach((racer, slot) => {
+    const cx = x + 12 + (slot & 1) * colW, cy = y + 32 + (slot >> 1) * rowH;
+    const mine = racer.isPlayer;
+    ctx.fillStyle = mine ? 'rgba(240,208,96,0.18)' : 'rgba(255,255,255,0.05)';
+    ctx.fillRect(cx, cy, colW - 6, rowH - 2);
+    ctxText(ctx, String(slot + 1), cx + 6, cy + 14, mine ? '#f0d060' : '#a89878', 2);
+    const portrait = portraitOf(racer);
+    if (portrait) ctx.drawImage(portrait, cx + 26, cy);
+    ctxText(ctx, racer.name, cx + 26 + GRID_PORTRAIT.width + 6, cy + 14, mine ? '#ffe9a0' : '#e8d8c0');
   });
-  let ny = y + 32 + rows * lineH + 8;
-  centered(ctx, 'NPCS NA BEIRA DA PISTA', ny, '#6fe070'); ny += lineH + 3;
-  for (const line of NPC_HELP) { centered(ctx, line, ny, '#e8d8c0'); ny += lineH; }
-  if (challenge.length) {
-    ny += 3;
-    centered(ctx, 'DESAFIO DA PISTA', ny, '#ff9a40'); ny += lineH + 3;
-    for (const line of challenge) { centered(ctx, line, ny, '#ffe9a0'); ny += lineH; }
-  }
   centered(ctx, `A CORRIDA COMECA EM ${Math.ceil(timeLeft)}`, y + h - 14, '#a89878');
 }
 
@@ -91,9 +70,10 @@ function paintDamageBand(width, height, edgeAt) {
   return band;
 }
 
-export function createHud(canvas, { chat, matchTable, isTableHeld, killFeed, pause, scope, featFeed, mainMenu, multiplayer, podium, matchSetup, results, voteScreen, draftScreen, matchLabel, biomeName, biomeChallenge = () => [], race, weapon, hands, garage, workshop, windowView, spectator, spectatorExit, isLocked, combat, car, activeCamera, opponents, isBehindCabin, isInSmoke, roadsideHelp, traps, powerStatus = () => [], showHunterMarks = () => false, settings, netPing = () => undefined, touch = null }) {
+export function createHud(canvas, { chat, matchTable, isTableHeld, killFeed, pause, scope, featFeed, mainMenu, multiplayer, podium, matchSetup, results, voteScreen, draftScreen, matchLabel, biomeName, biomeChallenge = () => [], race, weapon, hands, garage, workshop, windowView, spectator, spectatorExit, isLocked, combat, car, activeCamera, opponents, isBehindCabin, isInSmoke, roadsideHelp, traps, powerStatus = () => [], showHunterMarks = () => false, settings, netPing = () => undefined, touch = null, carSpecOf = () => null, portraits = () => null }) {
   canvas.width = VIEW.width;
   canvas.height = VIEW.height;
+  const gridPortrait = racer => { const spec = carSpecOf(racer); return spec && portraits(spec); };
   const ctx = canvas.getContext('2d');
   ctx.imageSmoothingEnabled = false;
 
@@ -256,7 +236,7 @@ export function createHud(canvas, { chat, matchTable, isTableHeld, killFeed, pau
       centered(ctx, String(count), 118, '#ffe9a0', 4);
     }
     if (race.started && race.goTimer > 0) drawStartLights(ctx, VIEW.width / 2, 12, ['green']);
-    if (!race.started && race.intro > 0) drawIntroPopup(ctx, race.intro, biomeChallenge(), settings);
+    if (!race.started && race.intro > 0) drawIntroPopup(ctx, race.intro, race.grid, gridPortrait);
     else if (race.goTimer > 0) centered(ctx, 'GO!', 118, '#6fe070', 4);
     if (race.started) killFeed.draw(ctx);
     if (car.wrecked > 0) {

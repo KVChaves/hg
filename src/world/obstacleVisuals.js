@@ -251,6 +251,44 @@ const BUILDERS = {
       },
     };
   },
+  minecart(body) {                                   // de frente para +x: duas vagonetas engatadas, cheias de carvão, sobre os trilhos
+    const iron = 0x3c3c44, rust = 0x6a3a22, rim = 0x8a8a94, coal = 0x121214, wheels = [];
+    for (const x of [-1.4, 1.4]) {
+      add(body, box(2.3, 0.14, 1.5), iron, x, 0.55, 0);                          // fundo
+      for (const z of [0.72, -0.72]) add(body, box(2.3, 0.75, 0.1), rust, x, 0.95, z);   // laterais
+      for (const dx of [1.1, -1.1]) add(body, box(0.1, 0.75, 1.5), rust, x + dx, 0.95, 0);
+      for (const z of [0.74, -0.74]) add(body, box(2.4, 0.1, 0.12), rim, x, 1.36, z);    // aro no alto
+      for (const dx of [1.15, -1.15]) add(body, box(0.12, 0.1, 1.6), rim, x + dx, 1.36, 0);
+      add(body, ball(0.75, 0), coal, x, 1.35, 0).scale.set(1.5, 0.55, 1);        // carga de carvão
+      add(body, ball(0.3, 0), 0x5a5a68, x - 0.3, 1.62, 0.2);                     // um veio brilhante
+      for (const dx of [0.75, -0.75]) for (const z of [0.62, -0.62]) {
+        const wheel = new THREE.Group();
+        wheel.position.set(x + dx, 0.3, z);
+        add(wheel, cylinder(0.3, 0.3, 0.1, 8), 0x1e1e24).rotation.x = Math.PI / 2;
+        add(wheel, box(0.5, 0.06, 0.12), rim);
+        body.add(wheel);
+        wheels.push(wheel);
+      }
+    }
+    add(body, box(0.6, 0.08, 0.08), iron, 0, 0.62, 0);                           // engate
+    let travelled = 0;
+    return { roll(step) { travelled += step; for (const wheel of wheels) wheel.rotation.z = -travelled / 0.3; } };
+  },
+  coalPile(body) {                                   // monte baixo e largo de carvão, com uma pá espetada
+    add(body, ball(1.5, 0), 0x16161a, 0, 0.7, 0).scale.set(1.15, 0.6, 1.0);
+    add(body, ball(1.0, 0), 0x24242a, 0.8, 0.5, 0.5).scale.set(1, 0.7, 1);
+    add(body, ball(0.9, 0), 0x1c1c20, -0.9, 0.45, -0.4).scale.set(1, 0.7, 1);
+    add(body, ball(0.5, 0), 0x303038, 0.1, 1.15, -0.2);
+    for (const [x, y, z] of [[0.5, 1.0, 0.5], [-0.6, 0.85, 0.3], [0.9, 0.75, -0.5]]) add(body, ball(0.14, 0), 0x6a6a7a, x, y, z);   // brilho do carvão
+    add(body, cylinder(0.05, 0.05, 1.4, 5), 0x6a4a2a, -0.3, 1.45, 0.7).rotation.z = 0.35;   // pá
+    add(body, box(0.4, 0.04, 0.34), 0x8a8a94, -0.65, 0.8, 0.7).rotation.z = 0.35;
+  },
+  caveRock(body) {                                   // pedra escura do teto, com veios de carvão
+    add(body, new THREE.DodecahedronGeometry(1.5, 0), 0x4a4238, 0, 1.2, 0).scale.set(1, 0.85, 1.1);
+    add(body, new THREE.DodecahedronGeometry(0.85, 0), 0x2e2822, 1.2, 0.7, 0.5);
+    add(body, new THREE.DodecahedronGeometry(0.6, 0), 0x5a5044, -1.1, 0.5, -0.6);
+    add(body, box(1.9, 0.12, 0.4), 0x121214, 0, 1.45, 0.9).rotation.set(0, 0.4, 0.15);   // veio de carvão
+  },
   crates(body) {
     add(body, box(1.3, 1.3, 1.3), 0x8a6030, -0.7, 0.65, 0);
     add(body, box(1.1, 1.1, 1.1), 0x9a7038, 0.75, 0.55, 0.2);

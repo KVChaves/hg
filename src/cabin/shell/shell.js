@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { pixelTexture } from '../../world/textures.js';
 import { HALF_HEIGHT as HH, HALF_WIDTH as HW } from '../sprite.js';
-import { paintCeiling, paintLeftWall, paintMirroredLeftWall, paintRightWall } from './sides.js';
+import { paintFront, paintFrontSkirt } from './front.js';
+import { paintCeiling, paintLeftWall, paintRightWall } from './sides.js';
 
 // A cabeça do piloto só gira em torno do olho, então a cabine é um "cenário pintado" ao redor dele:
 // paredes cuja frente coincide com o enquadramento da tela. Fica idêntica à pintura com a cabeça
@@ -23,17 +24,12 @@ function panel(parent, canvas, width, height, position, rotation) {
   parent.add(mesh);
 }
 
-// `style` (styles.js) pinta a frente; as paredes e o teto são os mesmos, só repintados quando o estilo pede.
-// Uma cabine só existe por vez: montar de novo (troca de estilo) esquece os materiais da anterior.
-export function buildShell(parent, style) {
-  materials.length = 0;
-  const wall = canvas => (style.walls ? style.walls(canvas) : canvas);
-  panel(parent, style.paintFront(), 2 * HW, 2 * HH, [0, 0, FRONT_Z], [0, 0, 0]);
-  panel(parent, style.paintFrontSkirt(), 2 * HW, SKIRT_HEIGHT, [0, -HH - SKIRT_HEIGHT / 2, FRONT_Z], [0, 0, 0]);
-  panel(parent, wall(paintLeftWall()), LENGTH, WALL_HEIGHT, [-HW, WALL_MID_Y, MID_Z], [0, Math.PI / 2, 0]);
-  panel(parent, wall(style.symmetric ? paintMirroredLeftWall() : paintRightWall()), LENGTH, WALL_HEIGHT, [HW, WALL_MID_Y, MID_Z], [0, -Math.PI / 2, 0]);
-  panel(parent, wall(paintCeiling()), 2 * HW, LENGTH, [0, HH, MID_Z], [Math.PI / 2, 0, 0]);
-  applyShellColor();
+export function buildShell(parent) {
+  panel(parent, paintFront(), 2 * HW, 2 * HH, [0, 0, FRONT_Z], [0, 0, 0]);
+  panel(parent, paintFrontSkirt(), 2 * HW, SKIRT_HEIGHT, [0, -HH - SKIRT_HEIGHT / 2, FRONT_Z], [0, 0, 0]);
+  panel(parent, paintLeftWall(), LENGTH, WALL_HEIGHT, [-HW, WALL_MID_Y, MID_Z], [0, Math.PI / 2, 0]);
+  panel(parent, paintRightWall(), LENGTH, WALL_HEIGHT, [HW, WALL_MID_Y, MID_Z], [0, -Math.PI / 2, 0]);
+  panel(parent, paintCeiling(), 2 * HW, LENGTH, [0, HH, MID_Z], [Math.PI / 2, 0, 0]);
 }
 
 // Camadas logo atrás das paredes laterais, visíveis só pelos recortes das janelas.

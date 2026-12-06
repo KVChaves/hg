@@ -62,6 +62,21 @@ export function factoryGate(g, { postX, span }) {
   for (const x of [-span * 0.3, 0, span * 0.3]) part(g, box(0.6, 0.6, 0.6), 0xff5010, x, 10.2, 0, { fog: false });
 }
 
+// Mina: escoras de madeira baixas (o teto da caverna desce nas paredes), viga com faixa de perigo e lanternas acesas.
+export function mineGate(g, { postX, span }) {
+  sides(s => {
+    part(g, box(0.8, 3.7, 0.8), 0x5a3a1c, s * postX, 1.85);
+    part(g, box(1.1, 0.35, 1.1), 0x3a2410, s * postX, 0.18);
+    part(g, box(0.9, 0.3, 1.0), 0x3a2410, s * postX, 3.7);
+  });
+  part(g, box(span + 1, 0.55, 0.9), 0x6a4624, 0, 3.75);
+  for (let x = -span / 2 + 0.4; x < span / 2; x += 1.2) part(g, box(0.6, 0.5, 0.95), Math.round(x / 1.2) % 2 ? 0xe8b018 : 0x1a1816, x, 3.75);
+  for (const x of [-span * 0.38, 0, span * 0.38]) {
+    part(g, box(0.05, 0.5, 0.05), 0x2a2018, x, 3.2);
+    part(g, box(0.32, 0.36, 0.32), 0xffc060, x, 2.8, 0, { fog: false });
+  }
+}
+
 // Neon: tubos de luz que não apagam com a neblina.
 export function neonGate(g, { postX, span }) {
   sides(s => {
