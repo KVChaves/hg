@@ -1,7 +1,7 @@
 import { CAR_MAX_HP } from '../config.js';
 import { wrapDistance } from '../world/track.js';
 import { damageOpponent } from './opponents.js';
-import { PYRE, TRAIL_FIRE } from './trapTypes.js';
+import { DRIFT_TRAIL, PYRE, TRAIL_FIRE } from './trapTypes.js';
 import { POWER_VALUES } from './weaponParts.js';
 
 // Poderes das peças do carro do jogador (game/carUpgrades.js): o que depende do momento da corrida, como curar ao bater,
@@ -15,10 +15,10 @@ import { POWER_VALUES } from './weaponParts.js';
 const SECOND_WINDOW = 1;                             // tempo de espera de injeção por batida e ladrão de nitro (por alvo)
 const STATIC_SPEED = 90 / 3.6, STATIC_STEER = 0.25, STATIC_RATE = 8;   // carga estática: em reta acima disso, +8 de dano por segundo
 const DRIFT_ARM_TIME = 2, DRIFT_ARMED_TIME = 8;      // drift carregado: 2 s de drift arma a próxima batida por até 8 s
-const DRIFT_BOOST_SHARE = 0.5, DRIFT_BOOST_MIN = 0.4;   // impulso de drift: metade do tempo derrapando (drift de menos de 0,4 s não conta)
+const DRIFT_BOOST_SHARE = 1, DRIFT_BOOST_MIN = 0.4;   // impulso de drift: o mesmo tempo derrapando (drift de menos de 0,4 s não conta)
 const STUDS_REACH = 15, BACKFIRE_REACH = 15, BACKFIRE_LANE = 4, BACKFIRE_SHAKE = 1.4, BACKFIRE_MIN_NITRO = 0.3;
-const FIRE_TRAIL_STEP = 10, DRIFT_FIRE_STEP = 7, FIRE_BEHIND = 5, DRIFT_FIRE_MIN_SPEED = 12;
-const WHEEL_TRACK = 0.86;                            // o rastro do nitro sai na linha das duas rodas
+const FIRE_TRAIL_STEP = 10, DRIFT_FIRE_STEP = 3.4, FIRE_BEHIND = 5, DRIFT_FIRE_BEHIND = 1.5, DRIFT_FIRE_MIN_SPEED = 12;
+const WHEEL_TRACK = 0.86;                            // o rastro do nitro e o do pneu de drift saem na linha das duas rodas
 const EMERGENCY_AT = 0.2, LAST_BREATH_TIME = 3, LAST_BREATH_FLOOR = 0.01;
 const CARAPACE_WAIT = 10, REGEN_WAIT = 15;
 const ACTIVE_GUARD_TIME = 3, ACTIVE_GUARD_WAIT = 10, IMPACT_GLASS_WAIT = 8;
@@ -309,7 +309,7 @@ export function createPartPowers({ car, race, traps, getWeapon, onDestroyed, onS
       if (p.studs) for (const racer of racersNear(STUDS_REACH)) addPending(racer, p.studs * dt, 'ram');
       if (p.driftFire && Math.abs(car.speed) > DRIFT_FIRE_MIN_SPEED && Math.abs(race.playerDist - driftFireFrom) >= DRIFT_FIRE_STEP) {
         driftFireFrom = race.playerDist;
-        traps.burnGround(race.playerDist - 3, car.lateral, null, me());
+        for (const side of [-1, 1]) traps.burnGround(race.playerDist - DRIFT_FIRE_BEHIND, car.lateral + side * WHEEL_TRACK, null, me(), DRIFT_TRAIL);   // faixa contínua atrás de cada roda, como o rastro do pneu
       }
       return;
     }

@@ -294,7 +294,7 @@ export function createTraps({ scene, car, race, harpoon, burning, mines, nets, e
     if (trap.age > trap.type.life) { remove(trap); return; }
     for (const racer of race.field) {
       if (racer.remote || racer.dead > 0 || !touches(trap, racer)) continue;
-      if (trap.type.sparesDropper && racer === trap.dropper) continue;   // o rastro do nitro não queima o dono
+      if (trap.type.sparesDropper && racer === trap.dropper) continue;   // o rastro do nitro e o do pneu não queimam o dono
       burning.ignite(racer, trap.owner ?? trap.dropper, trap.type.duration);
       if (trap.hitBy.has(racer)) continue;
       trap.hitBy.add(racer);

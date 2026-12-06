@@ -79,7 +79,25 @@ function buildSmoke(group) {
 
 // Chão queimando: mancha preta e chamas que tremulam, crescem ao cair e somem no fim da vida.
 const FIRE_COLORS = [0xff5a10, 0xff9a20, 0xffd050];
-function buildGroundFire(group, { halfWidth, halfLength }) {
+function buildFireStrip(group, { halfWidth, halfLength }) {
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(halfWidth * 2, halfLength * 2), basic(0x140a06, GROUND_OFFSET));
+  ground.rotation.x = -Math.PI / 2;
+  ground.position.y = 0.05;
+  group.add(ground);
+  const cone = new THREE.ConeGeometry(0.5, 1, 5);
+  cone.translate(0, 0.5, 0);
+  const count = Math.round(halfLength * 2 / 0.45), flames = [];   // chamas coladas, em fila, de ponta a ponta
+  for (let i = 0; i < count; i++) {
+    const mesh = new THREE.Mesh(cone, basic(FIRE_COLORS[i % FIRE_COLORS.length], { fog: false }));
+    mesh.position.set((Math.random() - 0.5) * halfWidth, 0, -halfLength + (i + 0.5) * (halfLength * 2 / count));
+    group.add(mesh);
+    flames.push({ mesh, height: 0.7 + Math.random() * 0.5, width: halfWidth * 2.2, phase: Math.random() * 6 });
+  }
+  return flames;
+}
+
+function buildGroundFire(group, { halfWidth, halfLength, strip }) {
+  if (strip) return buildFireStrip(group, { halfWidth, halfLength });
   groundDisc(group, halfWidth, halfLength, 0x140a06);
   groundDisc(group, halfWidth * 0.7, halfLength * 0.7, 0x3a1206, 0.06);
   const cone = new THREE.ConeGeometry(0.5, 1, 5);

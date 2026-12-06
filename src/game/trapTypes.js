@@ -37,7 +37,10 @@ export const PYRE = { id: 'pyre', label: 'FOGO', caughtText: 'NO FOGO DO MARTIR'
 // Rastro do escapamento Pós-combustão: uma marca pequena atrás de cada roda. Não queima quem soltou (`sparesDropper`)
 // e não faz som a cada marca (`quiet`).
 export const TRAIL_FIRE = { id: 'trail', label: 'FOGO', caughtText: 'NO RASTRO DE FOGO', halfLength: 1.3, halfWidth: 0.45, life: 5, effect: 'burning', duration: 3, burns: true, sparesDropper: true, quiet: true };
-export const hazardType = id => TRAP_TYPES[id] ?? [GROUND_FIRE, PYRE, TRAIL_FIRE].find(type => type.id === id);
+// Rastro de fogo do pneu de drift: uma faixa reta e contínua atrás de cada roda. Cada pedaço é um pouco mais longo que o
+// passo entre eles (DRIFT_FIRE_STEP, em partPowers.js), então as pontas se encontram e não sobra espaço entre as chamas.
+export const DRIFT_TRAIL = { id: 'drifttrail', label: 'FOGO', caughtText: 'NO RASTRO DE FOGO', halfLength: 2.2, halfWidth: 0.4, life: 5, effect: 'burning', duration: 3, burns: true, sparesDropper: true, quiet: true, strip: true };
+export const hazardType = id => TRAP_TYPES[id] ?? [GROUND_FIRE, PYRE, TRAIL_FIRE, DRIFT_TRAIL].find(type => type.id === id);
 
 // Escudo: absorve `SHIELD_ABSORB` da vida total (ou até acabar o tempo). EMP: raio em metros, duração em segundos.
 // Mina: alcance para travar o alvo, tempo até explodir depois de grudar, dano (fração da vida padrão).

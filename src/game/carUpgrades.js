@@ -49,7 +49,7 @@ export const CAR_PARTS = {
       studded: { name: 'Cravejados', price: 110, summary: 'DERRAPANDO, CAUSA 15 DE DANO POR SEGUNDO EM QUEM ESTIVER A MENOS DE 15 M', stats: { studs: 15 }, tags: ['DRIFT', 'CONTATO'] },
       charged: { name: 'Drift carregado', price: 80, summary: 'DEPOIS DE 2 S DE DRIFT, A PROXIMA BATIDA CAUSA +40%', stats: { driftRam: 0.4 }, tags: ['DRIFT', 'CONTATO'] },
       steel: { name: 'Pneus de aco', price: 70, summary: 'TIRO NO PNEU NAO CAUSA O DOBRO DE DANO. O NITRO ACELERA 10% MENOS', stats: { tireArmor: 1, nitroAccel: 0.9 }, tags: ['DEF'] },
-      launch: { name: 'Impulso de drift', price: 90, summary: 'AO SAIR DE UM DRIFT GANHA UM IMPULSO DE VELOCIDADE (METADE DO TEMPO DERRAPANDO, ATE 1,5 S)', stats: { driftBoost: 1.5 }, tags: ['DRIFT'] },
+      launch: { name: 'Impulso de drift', price: 90, summary: 'AO SAIR DE UM DRIFT GANHA UM IMPULSO DE VELOCIDADE (DURA O MESMO TEMPO DO DRIFT, ATE 1,5 S)', stats: { driftBoost: 1.5 }, tags: ['DRIFT'] },
       blaze: { name: 'Pneus de fogo', price: 100, summary: 'DERRAPANDO, DEIXA UM RASTRO DE FOGO NO CHAO', stats: { driftFire: 1 }, tags: ['DRIFT', 'FOGO'] },
     },
   },
