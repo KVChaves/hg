@@ -70,7 +70,7 @@ function paintDamageBand(width, height, edgeAt) {
   return band;
 }
 
-export function createHud(canvas, { chat, matchTable, isTableHeld, killFeed, pause, scope, featFeed, mainMenu, multiplayer, podium, matchSetup, results, voteScreen, draftScreen, matchLabel, biomeName, biomeChallenge = () => [], race, weapon, hands, garage, workshop, windowView, spectator, spectatorExit, isLocked, combat, car, activeCamera, opponents, isBehindCabin, isInSmoke, roadsideHelp, traps, powerStatus = () => [], showHunterMarks = () => false, settings, netPing = () => undefined, touch = null, carSpecOf = () => null, portraits = () => null }) {
+export function createHud(canvas, { chat, matchTable, isTableHeld, killFeed, pause, scope, featFeed, mainMenu, multiplayer, podium, matchSetup, results, voteScreen, draftScreen, matchLabel, biomeName, biomeChallenge = () => [], race, weapon, hands, garage, workshop, windowView, spectator, spectatorExit, isLocked, combat, car, activeCamera, opponents, isBehindCabin, isInSmoke, roadsideHelp, traps, powerStatus = () => [], showHunterMarks = () => false, settings, netPing = () => null, touch = null, carSpecOf = () => null, portraits = () => null }) {
   canvas.width = VIEW.width;
   canvas.height = VIEW.height;
   const gridPortrait = racer => { const spec = carSpecOf(racer); return spec && portraits(spec); };
@@ -241,9 +241,7 @@ export function createHud(canvas, { chat, matchTable, isTableHeld, killFeed, pau
     if (race.started) killFeed.draw(ctx);
     if (car.wrecked > 0) {
       centered(ctx, 'CARRO DESTRUIDO', 118, '#f06050', 2);
-      const by = car.destroyedBy ? 12 : 0;
-      if (by) centered(ctx, `POR ${String(car.destroyedBy).toUpperCase()}`, 140, '#ffe9a0');
-      centered(ctx, `VOLTA EM ${Math.ceil(car.wrecked)}`, 142 + by, '#e8d8c0');
+      if (car.destroyedBy) centered(ctx, `POR ${String(car.destroyedBy).toUpperCase()}`, 140, '#ffe9a0');
     } else if (car.sunk > 0) {
       centered(ctx, car.jump?.fallLabel ?? 'CAIU', 118, '#5ac8f0', 2);
       centered(ctx, `VOLTA EM ${Math.ceil(car.sunk)}`, 142, '#e8d8c0');
@@ -263,15 +261,14 @@ export function createHud(canvas, { chat, matchTable, isTableHeld, killFeed, pau
     }
   }
 
-  // Online: ping até o servidor e quadros por segundo no canto, para saber se o engasgo é da rede ou do computador.
+  // Ping até o servidor e quadros por segundo no canto, para saber se o engasgo é da rede ou do computador.
   const meter = { frames: 0, since: performance.now(), fps: 0 };
   function drawNetMeter() {
     const now = performance.now();
     meter.frames++;
     if (now - meter.since >= 1000) Object.assign(meter, { fps: Math.round(meter.frames * 1000 / (now - meter.since)), frames: 0, since: now });
     const ping = netPing();
-    if (ping === undefined && !TOUCH) return;        // no computador, só na partida online
-    const text = `${ping === undefined ? '' : `PING ${ping ?? '--'} MS  `}FPS ${meter.fps || '--'}`;
+    const text = `PING ${ping ?? '--'} MS  FPS ${meter.fps || '--'}`;
     const x = VIEW.width - textWidth(text) - 4, y = TOUCH ? 4 : VIEW.height - 11;    // no toque, o canto de baixo é dos botões
     ctxText(ctx, text, x + 1, y + 1, '#000000');
     ctxText(ctx, text, x, y, '#c8d0d8');

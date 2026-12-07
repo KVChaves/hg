@@ -29,6 +29,7 @@ const HARD_LANDING = 11;                            // a partir de 11 m/s de des
 const AIR_PITCH_RATE = 3, BANK_RATE = 8;             // no ar o bico acompanha a trajetória aos poucos
 const BOOST_MIN_SPEED = 3;                           // de ré ou parado a placa de turbo não faz nada
 const FACE_BOUNCE = 0.2;                             // quem bate na face da outra margem volta com isso da velocidade
+const PARAPET_GRAB = 0.6;                            // metros além da mureta em que o carro ainda pousa na plataforma
 
 export function createRace(car, opponents, { onCrash, onDestroyed, onContact }) {
   const playerProxy = { name: 'Player', netId: 'player', sunk: 0, slipstream: 0, wx: 0, wy: 0, wz: 0, twist: 0, y: 0, yaw: 0, dist: 0, lane: 0, v: 0, dead: 0, protectedFor: 0, x: 0, z: 0, isPlayer: true, effects: car.effects };
@@ -104,7 +105,12 @@ export function createRace(car, opponents, { onCrash, onDestroyed, onContact }) 
     let offset = dx * -tz[i] + dz * tx[i];
 
     // Nos túneis a parede fica bem perto da pista; na beira do penhasco o lado aberto não tem parede (o carro cai).
-    const wall = track.ledge[i] && Math.sign(offset) === track.ledge[i] ? LEDGE_REACH : track.wall[i];
+    let wall = track.ledge[i] && Math.sign(offset) === track.ledge[i] ? LEDGE_REACH : track.wall[i];
+    // Salto: a mureta só existe na rampa e nas plataformas. No ar sobre o vão não há o que segure o carro, e quem
+    // chega do outro lado por fora da plataforma passa direto por ela e cai.
+    const flying = car.airborne || car.sunk > 0, jumping = car.jump?.type === 'jump' || car.jump?.type === 'castle';
+    car.overboard = flying && !track.gap[i] && jumping && Math.abs(offset) > wall + PARAPET_GRAB;
+    if ((flying && track.gap[i]) || car.overboard) wall = car.jump?.sideWall ?? Infinity;   // `sideWall`: a rocha da ravina da mina
     if (Math.abs(offset) > wall) {
       const sign = Math.sign(offset), nx = -tz[i], nz = tx[i], push = wall * sign - offset;
       car.x += nx * push;
@@ -149,7 +155,7 @@ export function createRace(car, opponents, { onCrash, onDestroyed, onContact }) 
     }
     car.boostPad = pad;
     car.roadTurn = track.turn[i] * (-Math.sin(car.yaw) * tx[i] - Math.cos(car.yaw) * tz[i]);   // a curva como o carro a enxerga, de frente ou de ré
-    car.offTrack = wall < OPEN_WALL ? 0 : Math.abs(offset);   // túnel e tubo não têm mato: a faixa junto da parede não freia; no vale a encosta freia
+    car.offTrack = track.wall[i] < OPEN_WALL ? 0 : Math.abs(offset);   // túnel e tubo não têm mato: a faixa junto da parede não freia; no vale a encosta freia
     car.lateral = offset;
 
     let delta = s - race.lastS;
@@ -168,6 +174,7 @@ export function createRace(car, opponents, { onCrash, onDestroyed, onContact }) 
   // Altura do chão sob o carro, ou nulo no vão sobre o rio. No vale a encosta sobe dos dois lados da estrada;
   // nos outros biomas, saindo do asfalto o carro vai descendo até a altura do terreno.
   function groundUnder(t, offset) {
+    if (car.overboard) return null;                    // caindo por fora da plataforma de um salto
     if (isEpic(race.playerDist)) {
       if (inGap(race.playerDist)) return null;
       // Ponte sem borda: fora dela (ou já abaixo dela, caindo) não há chão.
@@ -221,6 +228,8 @@ export function createRace(car, opponents, { onCrash, onDestroyed, onContact }) 
     const ground = groundUnder(t, offset);
     const groundRate = (car.vx * t.tx + car.vz * t.tz) * t.grade + (car.vx * -t.tz + car.vz * t.tx) * bank;
     if (ground === null) car.jump = hazardAt(race.playerDist) ?? car.jump;
+    // Por fora da passagem, do outro lado há rocha (mina) ou muralha (castelo): bate nela e cai no vão.
+    if (car.overboard && (car.jump.sideWall || car.jump.type === 'castle')) bounceOffBank(t);
     if (car.sunk > 0) {
       if (sinkStep(car, car.jump.water, dt)) onCrash('crash', car.x, car.z, 0.6);   // bateu na água
       if (car.sunk <= 0) respawnAtRamp();
@@ -468,6 +477,7 @@ export function createRace(car, opponents, { onCrash, onDestroyed, onContact }) 
       if (op.remote) op.effects.cloak = Math.max(0, op.effects.cloak - dt);   // entre um retrato e outro da rede
       else if (op.dead > 0) op.effects.cloak = 0;    // destruído, a camuflagem acaba
       op.model.setCloak(cloakLevel(op));
+      op.model.setCharred(op.dead > 0);
     }
     collisions.update(dt);
     playerProxy.x = car.x;

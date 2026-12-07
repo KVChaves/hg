@@ -1,3 +1,4 @@
+import { ALPS } from './alps.js';
 import { BEACH } from './beach.js';
 import { CANDY_LAND } from './candyLand.js';
 import { COAL_MINE } from './coalMine.js';
@@ -15,7 +16,7 @@ import { WIND_CANYON } from './windCanyon.js';
 import { WINTER_MOUNTAIN } from './winterMountain.js';
 
 // Para criar um bioma novo, basta um arquivo como estes e uma entrada aqui.
-export const BIOMES = [DINO_VALLEY, HAUNTED_VILLAGE, FIRE_FACTORY, NEON_TOKYO, STADIUM, WINTER_MOUNTAIN, DESERT, BEACH, SPACE, WIND_CANYON, CANDY_LAND, STORM_SWAMP, KINGS_ROAD, PIRATE_PORT, COAL_MINE];
+export const BIOMES = [DINO_VALLEY, HAUNTED_VILLAGE, FIRE_FACTORY, NEON_TOKYO, STADIUM, WINTER_MOUNTAIN, DESERT, BEACH, SPACE, WIND_CANYON, CANDY_LAND, STORM_SWAMP, KINGS_ROAD, PIRATE_PORT, COAL_MINE, ALPS];
 
 // Mapas que saíram do jogo: o histórico e as estatísticas ainda citam esses ids.
 const RETIRED_NAMES = { jungle: 'SELVA', forest: 'FLORESTA', saltFlats: 'SALAR DO RECORDE' };

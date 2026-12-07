@@ -63,5 +63,9 @@ export const HAZARD_KINDS = {
   minecartParked: { obstacle: 'minecart', motion: 'static', lanes: [-0.5, 0.5], idle: true },
   coalPile: { obstacle: 'coalPile', motion: 'static', lanes: [2.2, 4.6], idle: true },
   ceilingRocks: { obstacle: 'caveRock', motion: 'drop', height: 6, lanes: [-4.5, 4.5], warning: 1.2, range: 60 },
+  // Alpes: bodes descem da encosta e cruzam a estrada; na serpentina as pedras rolam da encosta de cima (`uphill`:
+  // o ponto fica do lado em que o terreno sobe), só dentro dela (`zone`).
+  goatCrossing: { obstacle: 'goat', motion: 'cross', speed: 5.5, warning: 0.8, range: 70, opening: true },
+  slopeRockfall: { obstacle: 'rock', motion: 'drop', height: 16, lanes: [0.5, 5], warning: 1.3, range: 64, zone: 'serpentine', uphill: true },
   kaijuCrossing: { obstacle: 'kaiju', motion: 'cross', speed: 3.2, warning: 1.5, range: 95, opening: true },
 };

@@ -23,19 +23,24 @@ export const BRIDGE_HALF = TRACK_WIDTH / 2, BRIDGE_REACH = BRIDGE_HALF + 8;   //
 const BRIDGE_DEPTH = 24;
 const WATER_BELOW = 1.6;                             // por padrão a água fica um pouco abaixo do pé da rampa (`jump.below` muda)
 
-function createPlacer(random) {
+// `keepOut`: nomes de trechos do traçado (track.zones) em que nada vai, a não ser o que pede aquele trecho (perigos
+// com `zone`): a serpentina dos Alpes, cheia de curvas fechadas, recebe só os perigos dela.
+function createPlacer(random, keepOut = []) {
   const { count, step, curvature } = track;
-  const used = new Uint8Array(count), nearSharp = new Uint8Array(count);
+  const used = new Uint8Array(count), nearSharp = new Uint8Array(count), closed = new Uint8Array(count);
   const toIndex = distance => ((Math.round(distance / step) % count) + count) % count;
   const mark = (map, from, to) => { for (let d = from; d <= to; d += step) map[toIndex(d)] = 1; };
 
   mark(used, -GRID_CLEAR, START_CLEAR);
   for (let i = 0; i < count; i++) if (curvature[i] > 1 / SHARP_RADIUS) mark(nearSharp, i * step - SHARP_MARGIN, i * step + SHARP_MARGIN);
+  const closedZones = keepOut.map(name => track.zones[name]).filter(Boolean);
+  for (const zone of closedZones) mark(closed, zone.start - EPIC_MARGIN, zone.start + zone.length + EPIC_MARGIN);
 
-  function isFree(from, to, maxCurve) {
+  // Dentro de um trecho fechado (`loose`) as curvas fechadas dele não impedem: é para elas que o perigo vai.
+  function isFree(from, to, maxCurve, loose = false) {
     for (let d = from; d <= to; d += step) {
       const i = toIndex(d);
-      if (used[i] || nearSharp[i] || curvature[i] > maxCurve) return false;
+      if (used[i] || (!loose && (nearSharp[i] || closed[i] || curvature[i] > maxCurve))) return false;
     }
     return true;
   }
@@ -43,9 +48,9 @@ function createPlacer(random) {
   // Sorteia um início `s` em que [s - before, s + after] esteja livre e sem curva acima de `maxCurve`.
   // `within` ({ start, length }): só dentro desse trecho da pista.
   function seek(before, after, maxCurve, within = null) {
-    const spots = [], total = count * step;
+    const spots = [], total = count * step, loose = closedZones.includes(within);
     const inZone = d => !within || ((d - within.start) % total + total) % total <= within.length - after;
-    for (let i = 0; i < count; i++) if (inZone(i * step) && isFree(i * step - before, i * step + after, maxCurve)) spots.push(i * step);
+    for (let i = 0; i < count; i++) if (inZone(i * step) && isFree(i * step - before, i * step + after, maxCurve, loose)) spots.push(i * step);
     return spots.length ? spots[Math.floor(random() * spots.length)] : null;
   }
 
@@ -94,7 +99,7 @@ function placeTunnels(plan, placer, random, layout) {
 //  - a bifurcação (`plan.fork`) vira dois túneis estreitos (`fork`), um por faixa, sem luz (trecho escuro com neblina curta).
 // Os outros trechos especiais (tubo, ponte) ficam de fora e cada túnel termina `margin` metros antes deles.
 // As paredes se aproximam e o carro raspa nelas em vez de rebater, como em qualquer túnel fechado.
-const CAVE_MARGIN = 14, CAVE_MIN_RUN = 40, HALL_AFTER = 0, HALL_HALF_WIDTH = 15, HALL_HEIGHT = 17, FORK_HEIGHT = 5;
+const CAVE_MARGIN = 14, CAVE_MIN_RUN = 40, HALL_AFTER = 0, HALL_HALF_WIDTH = 15, HALL_HEIGHT = 17, FORK_HEIGHT = 5, CAVE_CAR_ROOM = 1;
 export const CAVE_HALL = { halfWidth: HALL_HALF_WIDTH, height: HALL_HEIGHT }, CAVE_FORK = { height: FORK_HEIGHT };
 function placeCave(plan, layout) {
   const { count, step, epic, gap, drop, bed, lift, roll, ledge, wall, enclosed } = track;
@@ -106,6 +111,7 @@ function placeCave(plan, layout) {
     const [from, to] = samplesOf(jump.start, jump.start + jump.length);
     for (let k = from; k <= to; k++) inJump[k % count] = 1;
     if (jump.volcano) continue;
+    jump.sideWall = HALL_HALF_WIDTH - CAVE_CAR_ROOM;
     const { ramp, gap: span, flat } = jump.river, [a, b] = samplesOf(jump.start, jump.start + ramp + span + flat + HALL_AFTER);
     own.push({ from: a, to: b, tunnel: { hall: { ...CAVE_HALL, section: jump } } });
   }
@@ -199,7 +205,9 @@ function placeRiverJump(plan, placer, layout) {
   const { ramp, gap, flat, descent, depth } = river, length = ramp + gap + flat + descent;
   const bank = plan.volcano ? VOLCANO_BANK : RIVER.bank, bedDepth = Math.max(plan.volcano ? VOLCANO_DEPTH : depth, (plan.below ?? WATER_BELOW) + 6);
   const runUp = plan.boost ? JUMP_BOOST_RUNUP : 0;
-  const start = placer.seek(EPIC_MARGIN + runUp, length + EPIC_MARGIN, EPIC_MAX_CURVE);
+  // `plan.zone`: de preferência dentro desse trecho do traçado (o cume dos Alpes); se não couber, onde der.
+  const zone = plan.zone ? track.zones[plan.zone] : null;
+  const start = (zone && placer.seek(EPIC_MARGIN + runUp, length + EPIC_MARGIN, EPIC_MAX_CURVE, zone)) ?? placer.seek(EPIC_MARGIN + runUp, length + EPIC_MARGIN, EPIC_MAX_CURVE);
   if (start === null) return;
   placer.reserve(start - EPIC_MARGIN - runUp, start + length + EPIC_MARGIN);
   const { py, gap: gaps, epic, bed, lift, flight } = track, { heightAt } = riverProfile(river);
@@ -485,11 +493,19 @@ function placeHazards(plans, placer, layout) {
         if (dist !== null) placer.reserve(dist - HAZARD_MARGIN, dist + HAZARD_MARGIN);
       }
       if (dist === null) continue;
-      const site = { kind, dist, side: side ?? (random() < 0.5 ? -1 : 1) };
+      const site = { kind, dist, side: side ?? (type.uphill ? uphillSide(dist) : random() < 0.5 ? -1 : 1) };
       layout.hazards.push(site);
       track.hazards.push(site);
     }
   }
+}
+
+// Lado da pista em que o terreno sobe (de onde a pedra rola encosta abaixo).
+const UPHILL_PROBE = 26;
+function uphillSide(dist) {
+  const t = trackAt(dist), [x, z, tx, tz] = [t.x, t.z, t.tx, t.tz];
+  const height = side => track.heightAt(x - tz * side * UPHILL_PROBE, z + tx * side * UPHILL_PROBE);
+  return height(1) >= height(-1) ? 1 : -1;
 }
 
 // Tubo: a estrada dá uma volta completa, passando pela parede e pelo teto.
@@ -545,7 +561,7 @@ function recomputeSlope() {
 }
 
 export function createMapLayout(plan, seed) {
-  const random = createRandom(seed + 5), placer = createPlacer(random);
+  const random = createRandom(seed + 5), placer = createPlacer(random, plan.keepOut);
   const layout = { tunnels: [], epics: [], hazards: [], storms: [], belts: [], gusts: [], boosts: [], ledges: [], splits: [] };
   if (plan.castle) placeCastle(plan.castle, placer, layout);   // o castelo já tem lugar marcado no traçado: vem antes de tudo
   // `narrow` ([{ zone, half }]): trecho marcado no traçado (track.zones) em que a pista fica mais estreita, com o

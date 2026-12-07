@@ -209,6 +209,38 @@ const BUILDERS = {
     add(body, box(0.22, 0.24, 0.2), belly, -0.86, 1.62, 0);       // rabo branco
     for (const [x, z] of [[0.62, 0.2], [0.62, -0.2], [-0.6, 0.2], [-0.6, -0.2]]) add(body, box(0.14, 1.08, 0.14), dark, x, 0.54, z);
   },
+  goat(body) {                                       // de frente para +x: bode-montês de pelo claro, chifres curvos para trás e barbicha
+    const fur = 0xe8e0cc, shade = 0xc8bca4, dark = 0x2a2420, horn = 0x6a5a48;
+    add(body, box(1.3, 0.62, 0.6), fur, 0, 1.0, 0);
+    add(body, box(1.0, 0.18, 0.5), shade, 0, 0.66, 0);
+    add(body, box(0.3, 0.55, 0.3), fur, 0.7, 1.38, 0).rotation.z = -0.35;   // pescoço
+    add(body, box(0.5, 0.3, 0.3), fur, 0.98, 1.7, 0);
+    add(body, box(0.16, 0.12, 0.2), dark, 1.24, 1.66, 0);          // focinho
+    add(body, box(0.1, 0.3, 0.1), shade, 1.12, 1.42, 0);           // barbicha
+    for (const z of [0.1, -0.1]) {
+      add(body, box(0.1, 0.42, 0.09), horn, 0.82, 2.0, z).rotation.z = 0.7;   // chifre: sobe e curva para trás
+      add(body, box(0.09, 0.28, 0.08), horn, 0.6, 2.18, z * 1.3).rotation.z = 1.5;
+      add(body, box(0.18, 0.06, 0.12), fur, 0.9, 1.8, z * 3);      // orelhas
+    }
+    add(body, box(0.14, 0.22, 0.12), shade, -0.7, 1.28, 0).rotation.z = 0.5;   // rabinho
+    const legs = [];
+    for (const [x, z] of [[0.48, 0.18], [0.48, -0.18], [-0.48, 0.18], [-0.48, -0.18]]) {
+      const leg = new THREE.Group();
+      leg.position.set(x, 0.72, z);
+      add(leg, box(0.13, 0.72, 0.13), shade, 0, -0.36, 0);
+      add(leg, box(0.15, 0.1, 0.15), dark, 0, -0.68, 0);           // casco
+      body.add(leg);
+      legs.push(leg);
+    }
+    let travelled = 0;
+    return {
+      roll(step) {                                   // trote: patas cruzadas e um pulinho a cada passo
+        travelled += step;
+        legs.forEach((leg, i) => { leg.rotation.z = Math.sin(travelled * 4.5 + (i === 0 || i === 3 ? 0 : Math.PI)) * 0.5; });
+        body.position.y = Math.abs(Math.sin(travelled * 4.5)) * 0.12;
+      },
+    };
+  },
   carriage(body) {                                   // de frente para +x: cavalo na frente, cocheiro e caixa com teto atrás
     const wood = 0x7a4a24, trim = 0xc8a040, red = 0x8a2a2a, horse = 0x4a3020;
     add(body, box(3.2, 1.7, 2.1), red, -1.3, 2.0, 0);              // caixa

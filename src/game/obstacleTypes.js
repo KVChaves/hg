@@ -29,6 +29,7 @@ export const OBSTACLE_TYPES = {
   cannonball: { id: 'cannonball', keep: 0.25, spin: 1.6, hitText: 'NA BALA DE CANHAO', halfLength: 1.1, halfWidth: 1.1, damage: 0.3, hp: 220, debris: [0x2a2a2e, 0x4a4a50, 0x8a8478] },
   rollingBarrel: { id: 'rollingBarrel', keep: 0.6, spin: 0.9, hitText: 'NO BARRIL', halfLength: 1.0, halfWidth: 1.1, damage: 0.15, hp: 45, radius: 0.8, debris: [0x7a4a24, 0x5a3a20, 0x3a3a3a] },
   boar: { id: 'boar', keep: 0.55, spin: 1.0, hitText: 'NO JAVALI', halfLength: 1.2, halfWidth: 0.8, damage: 0.18, hp: 70, debris: [0x4a3a2e, 0x2a201a] },
+  goat: { id: 'goat', keep: 0.65, spin: 0.8, hitText: 'NO BODE', halfLength: 1.1, halfWidth: 0.7, damage: 0.12, hp: 50, debris: [0xe8e0cc, 0x6a5a48, 0x2a2420] },
   deer: { id: 'deer', keep: 0.6, spin: 0.8, hitText: 'NO CERVO', halfLength: 1.5, halfWidth: 0.9, damage: 0.15, hp: 60, debris: [0x9a6a3a, 0xe8dcc8, 0x3a2a1a] },
   carriage: { id: 'carriage', solid: true, keep: 0.3, spin: 1.4, hitText: 'NA CARRUAGEM', halfLength: 3.6, halfWidth: 1.4, damage: 0.25, hp: 140, debris: [0x7a4a24, 0xc8a040, 0x5a3a20, 0x8a2a2a] },
   raptor: { id: 'raptor', keep: 0.6, spin: 0.9, hitText: 'NO RAPTOR', halfLength: 1.1, halfWidth: 1.5, damage: 0.16, hp: 60, debris: [0xc8642c, 0x4a2a1a] },

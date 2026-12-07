@@ -4,7 +4,7 @@ import { loadPng, pngNow } from '../cabin/pngPixels.js';
 // enquanto a imagem não carregou.
 
 const SILHOUETTES = ['chassis', 'consumable', 'engine', 'external', 'gun', 'medium', 'passive', 'servo', 'tires', 'transmission'];
-const MAPS = ['random', 'dinoValley', 'hauntedVillage', 'fireFactory', 'neonTokyo', 'stadium', 'winterMountain', 'desert', 'beach', 'space', 'windCanyon', 'candyLand', 'stormSwamp', 'kingsRoad', 'piratePort', 'ashVolcano', 'fjord', 'marsColony', 'neonCasino', 'outback', 'stormPolder', 'toxicRefinery', 'coalMine'];
+const MAPS = ['random', 'dinoValley', 'hauntedVillage', 'fireFactory', 'neonTokyo', 'stadium', 'winterMountain', 'desert', 'beach', 'space', 'windCanyon', 'candyLand', 'stormSwamp', 'kingsRoad', 'piratePort', 'ashVolcano', 'fjord', 'marsColony', 'neonCasino', 'outback', 'stormPolder', 'toxicRefinery', 'coalMine', 'alps'];
 const LOCK_FRAMES = 8;
 
 const ui = name => `assets/ui/${name}.png`;

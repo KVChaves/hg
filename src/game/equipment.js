@@ -43,20 +43,24 @@ export function savedParts(saved) {
   return Object.fromEntries(PART_KEYS.map(key => [key, isPartId(key, saved?.[key]) ? saved[key] : DEFAULT_PARTS[key]]));
 }
 
+// Uma compra gravada, trazida para o jogo de hoje: arma que saiu vira a que ficou no lugar dela, e melhoria ou peça
+// que falta ou não existe mais volta ao padrão. Vale para o equipamento atual e para os carros salvos.
+export function savedLoadout(saved) {
+  return {
+    weaponId: currentWeaponId(saved?.weaponId),
+    trunk: savedTrunk(saved),
+    upgrades: savedLevels(saved?.upgrades),
+    parts: savedParts(saved?.parts),
+    weaponParts: savedWeaponParts(saved?.weaponParts),
+  };
+}
+
 export function loadEquipment() {
   let saved = {};
   try { saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}'); } catch { /* sem armazenamento: usa o padrão */ }
 
   // `ownWeaponId` só existe enquanto uma arma sorteada está imposta: recarregar a página é sair da partida, então volta a dele.
-  // Arma que saiu do jogo vira a que ficou no lugar dela.
-  const weaponId = WEAPON_TYPES[saved.ownWeaponId] ? saved.ownWeaponId : saved.weaponId;
-  const equipment = {
-    weaponId: currentWeaponId(weaponId),
-    trunk: savedTrunk(saved),
-    upgrades: savedLevels(saved.upgrades),
-    parts: savedParts(saved.parts),
-    weaponParts: savedWeaponParts(saved.weaponParts),
-  };
+  const equipment = savedLoadout({ ...saved, weaponId: WEAPON_TYPES[saved.ownWeaponId] ? saved.ownWeaponId : saved.weaponId });
   // Se os preços mudaram e a compra salva não cabe mais, desfaz o que for preciso.
   if (!fitsBudget(equipment)) equipment.weaponParts[equipment.weaponId] = { ...DEFAULT_WEAPON_PARTS };
   if (!fitsBudget(equipment)) equipment.parts = { ...DEFAULT_PARTS };

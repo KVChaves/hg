@@ -4,6 +4,16 @@
 
 export const PATCH_NOTES = [
   {
+    title: 'NOVO MAPA: ALPES',
+    items: [
+      'Corrida lá no alto: a estrada de terra vai pelas cristas, bem acima de um mar de nuvens, com o chão despencando dos dois lados e picos nevados gigantes em volta. Nada de asfalto nem faixa pintada.',
+      'A volta tem uma subida longa até o cume, e no cume um salto sobre o precipício entre dois picos. Venha embalado: a placa de turbo antes da rampa ajuda.',
+      'Logo depois vem a serpentina: curvas de 180 graus uma atras da outra, descendo a encosta. Freie antes de cada uma.',
+      'Túneis atravessam picos por dentro, e no desfiladeiro há paredão de um lado e abismo do outro, sem muro.',
+      'Pedras rolam das encostas (na serpentina, do lado de cima) e bodes descem a montanha e cruzam a estrada.',
+    ],
+  },
+  {
     title: 'NOVO MAPA: MINA DE CARVAO',
     items: [
       'Uma corrida inteira dentro de uma caverna escura, com lampadas de mina penduradas no teto e trilhos no meio da pista.',

@@ -1,12 +1,12 @@
 import * as THREE from 'three';
 import { TRACK_WIDTH } from '../config.js';
 import { fbm } from '../art/shade.js';
-import { insertCastle, insertWaves, resample } from './trackShapes.js';
+import { insertCastle, insertSerpentine, insertWaves, resample } from './trackShapes.js';
 
 // Pista gerada por semente: uma curva fechada em volta do centro, reamostrada em passos iguais, apoiada
 // num relevo. `track` é sempre o mesmo objeto; gerar outra pista troca o conteúdo dele.
 
-export const track = { length: 1, count: 0, step: 1, px: null, py: null, pz: null, tx: null, tz: null, slope: null, curvature: null, turn: null, wall: null, shoulder: 0, roll: null, gap: null, epic: null, drop: null, bed: null, enclosed: null, lift: null, flight: null, bridge: null, ownFloor: null, pier: null, bridgeHalf: null, split: null, ledge: null, cliff: null, cliffSide: null, cliffFloor: null, castle: null, zones: {}, jumps: [], bridges: [], ledges: [], splits: [], darkZones: [], stormZones: [], belts: [], gusts: [], boosts: [], hazards: [], valley: null, openWall: 0, chasmRange: null, heightAt: () => 0, meshHeightAt: () => 0 };
+export const track = { length: 1, count: 0, step: 1, px: null, py: null, pz: null, tx: null, tz: null, slope: null, curvature: null, turn: null, wall: null, shoulder: 0, roll: null, gap: null, epic: null, drop: null, bed: null, enclosed: null, lift: null, flight: null, bridge: null, ownFloor: null, pier: null, bridgeHalf: null, split: null, ledge: null, cliff: null, cliffSide: null, cliffFloor: null, castle: null, mount: null, blendArms: false, zones: {}, jumps: [], bridges: [], ledges: [], splits: [], darkZones: [], stormZones: [], belts: [], gusts: [], boosts: [], hazards: [], valley: null, openWall: 0, chasmRange: null, heightAt: () => 0, meshHeightAt: () => 0 };
 
 const CONTROL_COUNT = 18, HARMONICS = [[2, 0.8], [3, 0.55], [4, 0.3]];
 export const OPEN_WALL = TRACK_WIDTH / 2 + 3;         // até onde o centro do carro pode sair da pista, onde ficam os muros
@@ -104,11 +104,12 @@ function sampleCurve(points) {
   return { length, count, step: length / count, points: curve.getSpacedPoints(count) };
 }
 
-function armsKeepApart({ count, points }) {
-  const limit = MIN_ARM_DISTANCE * MIN_ARM_DISTANCE;
+// `exempt` ([de, até], em amostras): trecho cujos braços podem ficar juntos entre si (a serpentina).
+function armsKeepApart({ count, points }, exempt = null) {
+  const limit = MIN_ARM_DISTANCE * MIN_ARM_DISTANCE, inExempt = i => exempt && i >= exempt[0] && i <= exempt[1];
   for (let i = 0; i < count; i += 4) {
     for (let k = i + ARM_INDEX_GAP; k < count; k += 4) {
-      if (Math.min(k - i, count - k + i) < ARM_INDEX_GAP) continue;
+      if (Math.min(k - i, count - k + i) < ARM_INDEX_GAP || (inExempt(i) && inExempt(k))) continue;
       const dx = points[i].x - points[k].x, dz = points[i].z - points[k].z;
       if (dx * dx + dz * dz < limit) return false;
     }
@@ -167,6 +168,11 @@ function measureRoad({ count, step, px, pz }, heightAt) {
 // (valleyRise). `track.lift` é o que a rampa ergueu a estrada: o chão fica na altura de antes.
 // Devolve a altura de verdade e a da malha grossa do chão, que no vale fica um pouco abaixo das encostas.
 // `shoulder` empurra o perfil todo para fora: o chão fica na altura da estrada (um pouco abaixo) por mais tantos metros.
+// Com `track.mount` (perfil da montanha, ver mountainProfile) o relevo em volta sobe junto com a estrada, sumindo até
+// MOUNT_TO metros dela. Com `track.blendArms` o chão de um ponto mistura o que os dois braços mais próximos pedem
+// (peso pelo inverso da distância): entre braços de alturas diferentes (as pernas da serpentina, a montanha e o vale)
+// vira uma encosta contínua, sem degrau na linha do meio.
+const MOUNT_FROM = 24, MOUNT_TO = 230, ARM_GAP_SAMPLES = 25, BLEND_POWER = 4, BLEND_SKIP = 0.002, BLEND_MESH_SINK = 2.2;
 function conformToRoad(terrainAt, { count, px, pz, tx, tz }, py, { banks = 0, bankRange: [bankFrom, bankTo] = [BANK_FROM, BANK_TO], valley = null, pier = null, shoulder = 0, chasmRange: [riverFrom, riverTo] = [RIVER_FROM, RIVER_TO] } = {}) {
   const height = (x, z, mesh) => {
     let nearest = Infinity, index = 0;
@@ -174,7 +180,25 @@ function conformToRoad(terrainAt, { count, px, pz, tx, tz }, py, { banks = 0, ba
       const dx = x - px[i], dz = z - pz[i], d = dx * dx + dz * dz;
       if (d < nearest) { nearest = d; index = i; }
     }
-    const distance = Math.sqrt(nearest), terrain = terrainAt(x, z), road = py[index] - track.lift[index] - ROAD_LIFT;
+    const own = groundFor(x, z, mesh, index, Math.sqrt(nearest));
+    if (!track.blendArms) return own;
+    // Outro braço: a amostra mais próxima a mais de ARM_GAP_SAMPLES amostras desta.
+    let second = Infinity, other = -1;
+    for (let i = 0; i < count; i++) {
+      const gap = Math.abs(i - index);
+      if (Math.min(gap, count - gap) < ARM_GAP_SAMPLES) continue;
+      const dx = x - px[i], dz = z - pz[i], d = dx * dx + dz * dz;
+      if (d < second) { second = d; other = i; }
+    }
+    const weight = other < 0 ? 0 : (nearest / Math.max(second, 1e-6)) ** (BLEND_POWER / 2);
+    const sink = mesh ? BLEND_MESH_SINK * (1 - smoothstep(TRACK_WIDTH / 2 + 3, TRACK_WIDTH / 2 + 15, Math.sqrt(nearest))) : 0;
+    if (weight < BLEND_SKIP) return own - sink;
+    const far = groundFor(x, z, mesh, other, Math.sqrt(second));
+    return (own + far * weight) / (1 + weight) - sink;
+  };
+  function groundFor(x, z, mesh, index, distance) {
+    const raise = track.mount ? track.mount[index] * (1 - smoothstep(MOUNT_FROM, MOUNT_TO, distance)) : 0;
+    const terrain = terrainAt(x, z) + raise, road = py[index] - track.lift[index] - ROAD_LIFT;
     const chasm = track.drop[index] * (1 - smoothstep(CHASM_FROM, CHASM_TO, distance));   // sob o tubo o terreno afunda
     let ground, sink = 0;
     if (pier) {
@@ -200,7 +224,7 @@ function conformToRoad(terrainAt, { count, px, pz, tx, tz }, py, { banks = 0, ba
     // O rio corta barrancos e encostas: o leito fica `bed` metros abaixo da estrada, por mais alto que o chão seja.
     const river = track.bed[index] > 0 ? 1 - smoothstep(riverFrom, riverTo, distance) : 0;
     return ground + (road - track.bed[index] - ground) * river - sink;
-  };
+  }
   return [(x, z) => height(x, z, false), (x, z) => height(x, z, true)];
 }
 
@@ -219,8 +243,20 @@ function countSharpCurves({ count, curvature }, radius) {
 export const CASTLE_RADIUS = 12;                     // raio das curvas de 90° do pátio do castelo
 const CASTLE_SHAPE = { radius: CASTLE_RADIUS, exit: 120, rejoin: 460, keepClear: [320, 220], maxRejoinCurve: 1 / 140 };
 const WAVE_SHAPE = { keepClear: [220, 160] };
+// Serpentina (`shape.serpentine`): zigue-zague de curvas de 180° descendo a montanha (insertSerpentine). Não se
+// combina com castelo nem ondas. Fica na segunda metade da volta, para a subida até o cume caber antes dela.
+const SERPENTINE_SHAPE = { radius: 22, hairpins: 4, reach: 62, rejoin: 150, maxRejoinCurve: 1 / 110 };
+const SERPENTINE_FROM = 0.5, SERPENTINE_FINISH_CLEAR = 260;
 function shapeTrack(sampled, random, shape) {
   let points = sampled.points.slice(0, sampled.count), castle = null, zones = {};
+  if (shape.serpentine) {
+    const spec = { ...SERPENTINE_SHAPE, ...shape.serpentine, keepClear: [sampled.length * SERPENTINE_FROM, SERPENTINE_FINISH_CLEAR] };
+    const result = insertSerpentine(points, sampled.step, random, spec);
+    if (!result) return null;
+    const { sampled: next, at } = resample(result.points, 3, result.marks);
+    zones = { serpentine: { start: at.serpFrom, length: at.serpTo - at.serpFrom } };
+    return { sampled: next, castle, zones, exempt: [Math.floor(at.serpFrom / next.step), Math.ceil(at.serpTo / next.step)] };
+  }
   if (shape.castle) {
     const { approach, inside } = shape.castle;
     const result = insertCastle(points, sampled.step, random, { ...CASTLE_SHAPE, approach, inside });
@@ -258,6 +294,32 @@ function flattenRoad(py, step, from, to) {
   }
 }
 
+// Perfil da montanha (metros a mais na estrada, por amostra): sobe com rampa suave até `height` m (no máximo
+// `climb` de inclinação média), segue no cume por `summit` m e desce pela serpentina inteira na mesma inclinação. As
+// pontas de cada rampa amaciam em EASE m. Acrescenta às zonas o cume (`summit`, onde fica o salto) e a subida (`climb`).
+const MOUNT = { height: 64, grade: 0.105, climb: 0.065, summit: 380 }, MOUNT_START_CLEAR = 160, MOUNT_EASE = 70;
+// Fração (0 a 1) de uma rampa de `length` m em `x`, com a inclinação crescendo e diminuindo nos `ease` m das pontas.
+function easedRamp(x, length, ease) {
+  const e = Math.min(ease, length / 2), t = Math.max(0, Math.min(length, x)), area = length - e;
+  if (t < e) return t * t / (2 * e) / area;
+  if (t <= length - e) return (e / 2 + t - e) / area;
+  return (area - (length - t) ** 2 / (2 * e)) / area;
+}
+function mountainProfile({ count, step }, zones, options) {
+  const { height: wanted, grade, climb, summit } = { ...MOUNT, ...(options.mountain ?? {}) };
+  const { start, length } = zones.serpentine, height = Math.min(wanted, length * grade);
+  const top = start - summit, climbLength = Math.min(height / climb, top - MOUNT_START_CLEAR), from = top - climbLength;
+  zones.summit = { start: top, length: summit };
+  zones.climb = { start: from, length: climbLength };
+  const mount = new Float32Array(count);
+  for (let i = 0; i < count; i++) {
+    const d = i * step;
+    if (d < from || d > start + length) continue;
+    mount[i] = d < top ? height * easedRamp(d - from, climbLength, MOUNT_EASE) : d < start ? height : height * (1 - easedRamp(d - start, length, MOUNT_EASE));
+  }
+  return mount;
+}
+
 // `shape` traz wiggle, targetLength, relief e hillScale, definidos por bioma.
 export function generateTrack(seed, shape) {
   const random = createRandom(seed);
@@ -270,8 +332,8 @@ export function generateTrack(seed, shape) {
     // Fora as curvas fechadas pedidas, nenhuma outra deve exigir freada (conta na curva sorteada, antes dos trechos à mão).
     const score = -Math.abs(sharp - wanted) * 2 - Math.abs(bends - wanted);
     if (score <= bestScore) continue;
-    const shaped = shape.castle || shape.waves ? shapeTrack(sampled, random, shape) : { sampled, castle: null, zones: {} };
-    if (!shaped || !armsKeepApart(shaped.sampled)) continue;
+    const shaped = shape.castle || shape.waves || shape.serpentine ? shapeTrack(sampled, random, shape) : { sampled, castle: null, zones: {} };
+    if (!shaped || !armsKeepApart(shaped.sampled, shaped.exempt)) continue;
     geometry = shaped.sampled === sampled ? base : fillGeometry(shaped.sampled);
     extras = shaped;
     bestScore = score;
@@ -279,13 +341,22 @@ export function generateTrack(seed, shape) {
   }
   if (!geometry) geometry = fillGeometry(sampleCurve(controlPoints(random, { ...shape, sharpCurves: 0 })));
 
-  let heights = shape.relief, road, heightAt;
+  let heights = shape.relief, road, heightAt, mount = null;
   for (let i = 0; i < MAX_RELIEF_RETRIES; i++) {
     heightAt = createHeightField(createRandom(seed + 1), { ...shape, relief: heights }, geometry.px[0], geometry.pz[0]);
     road = measureRoad(geometry, heightAt);
     if (extras.castle) {                             // o castelo e a ponte ficam no plano
       flattenRoad(road.py, geometry.step, extras.castle.gate - shape.castle.approach - 40, extras.castle.causewayEnd + 40);
       road.steepest = 0;
+      for (let k = 0; k < geometry.count; k++) {
+        road.slope[k] = (road.py[(k + 1) % geometry.count] - road.py[(k - 1 + geometry.count) % geometry.count]) / (2 * geometry.step);
+        road.steepest = Math.max(road.steepest, Math.abs(road.slope[k]));
+      }
+    }
+    if (extras.zones.serpentine) {                   // a serpentina desce a montanha: a estrada sobe antes até o cume
+      mount = mountainProfile(geometry, extras.zones, shape.serpentine);
+      road.steepest = 0;
+      for (let k = 0; k < geometry.count; k++) road.py[k] += mount[k];
       for (let k = 0; k < geometry.count; k++) {
         road.slope[k] = (road.py[(k + 1) % geometry.count] - road.py[(k - 1 + geometry.count) % geometry.count]) / (2 * geometry.step);
         road.steepest = Math.max(road.steepest, Math.abs(road.slope[k]));
@@ -306,7 +377,7 @@ export function generateTrack(seed, shape) {
     lift: new Float32Array(geometry.count), flight: new Uint8Array(geometry.count), bridge: new Uint8Array(geometry.count), ownFloor: new Uint8Array(geometry.count),
     bridgeHalf: new Float32Array(geometry.count), split: new Float32Array(geometry.count),
     ledge: new Int8Array(geometry.count), cliff: new Float32Array(geometry.count), cliffSide: new Int8Array(geometry.count), cliffFloor: new Float32Array(geometry.count),
-    castle: extras.castle, zones: extras.zones, jumps: [], bridges: [], ledges: [], splits: [], darkZones: [], stormZones: [], belts: [], gusts: [], boosts: [], hazards: [],
+    castle: extras.castle, zones: extras.zones, mount, blendArms: Boolean(mount), jumps: [], bridges: [], ledges: [], splits: [], darkZones: [], stormZones: [], belts: [], gusts: [], boosts: [], hazards: [],
     heightAt: groundAt, meshHeightAt: meshAt,
   });
 }

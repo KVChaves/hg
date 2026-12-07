@@ -142,3 +142,78 @@ export function insertWaves(points, step, random, { amplitude, wavelength, lengt
   }
   return { points: out, from: s * step, to: (s + span) * step };
 }
+
+// Serpentina descendo a montanha: num ponto `s` a pista vira 90° para um lado e desce em zigue-zague, com pernas
+// retas atravessadas em relação ao traçado, de até `reach` metros de cada lado dele, ligadas por `hairpins` curvas de
+// 180° de raio `radius` (cada uma avança dois raios). No fim outra curva de 90° volta à direção original e uma curva
+// longa e suave (Hermite) devolve a pista ao traçado `rejoin` m adiante. Escolhe, entre os `s` em que essa volta fica
+// mais suave, um que não chegue perto de outro braço da pista. Devolve { points, marks } (serpFrom e serpTo: onde o
+// zigue-zague começa e termina) ou nulo.
+const SERPENTINE_CLEAR = 72, SERPENTINE_PICKS = 6;
+export function insertSerpentine(points, step, random, spec) {
+  const { radius, hairpins, reach, rejoin, keepClear: [clearFrom, clearTo], maxRejoinCurve } = spec;
+  const n = points.length, forward = 2 * radius * (hairpins + 1), first = random() < 0.5 ? -1 : 1;
+  const candidates = [];
+  for (let s = Math.ceil(clearFrom / step); s < n; s += 3) {
+    const b = s + Math.round((forward + rejoin) / step);
+    if (b * step > n * step - clearTo) break;
+    const path = serpentinePath(points, s, b, spec, first);
+    const bend = maxCurvature(path.rejoinPoints);
+    if (bend <= maxRejoinCurve) candidates.push({ s, b, path, bend });
+  }
+  candidates.sort((p, q) => p.bend - q.bend);
+  // O zigue-zague sai bem para os lados do traçado: só serve se ficar longe dos outros braços.
+  const options = [];
+  for (const option of candidates) {
+    if (options.length >= SERPENTINE_PICKS) break;
+    if (staysClear(points, option)) options.push(option);
+  }
+  if (!options.length) return null;
+  const { s, b, path } = options[Math.floor(random() * options.length)];
+  const out = [...points.slice(0, s + 1)], base = out.length;
+  out.push(...path.points, ...path.rejoinPoints, ...points.slice(b));
+  return { points: out, marks: { serpFrom: base, serpTo: base + path.points.length - 1 } };
+}
+
+function serpentinePath(points, s, b, { radius: r, hairpins, reach }, first) {
+  const start = points[s], h = tangentAt(points, s), side = new THREE.Vector3(-h.z, 0, h.x).multiplyScalar(first);
+  const pts = [];
+  let p = start.clone(), heading = h;
+  const straight = length => {
+    for (let t = DENSE; t <= length + 1e-6; t += DENSE) pts.push(p.clone().addScaledVector(heading, t));
+    p = p.clone().addScaledVector(heading, length);
+  };
+  // Vira de `heading` na direção de `toward` (perpendicular) pelo ângulo pedido: 90° termina indo para `toward`, 180° volta.
+  const arc = (toward, angle) => {
+    const steps = Math.round(r * angle / DENSE), from = heading;
+    for (let k = 1; k <= steps; k++) {
+      const theta = k / steps * angle;
+      pts.push(p.clone().addScaledVector(from, r * Math.sin(theta)).addScaledVector(toward, r * (1 - Math.cos(theta))));
+    }
+    p = pts[pts.length - 1].clone();
+    heading = angle > 2 ? from.clone().negate() : toward.clone();
+  };
+  arc(side, Math.PI / 2);
+  straight(reach - 2 * r);
+  for (let k = 1; k <= hairpins; k++) {
+    arc(h, Math.PI);
+    straight(k < hairpins ? 2 * (reach - r) : reach - 2 * r);
+  }
+  arc(h, Math.PI / 2);
+  const target = points[b % points.length];
+  return { points: pts, rejoinPoints: hermite(p, h, target, tangentAt(points, b % points.length)) };
+}
+
+// Só o zigue-zague conta: a curva de volta encosta no traçado de propósito.
+const SERPENTINE_SKIP = 30;
+function staysClear(points, { s, b, path }) {
+  const n = points.length, limit = SERPENTINE_CLEAR * SERPENTINE_CLEAR;
+  for (let i = 0; i < path.points.length; i += 4) {
+    const q = path.points[i];
+    for (let k = b + SERPENTINE_SKIP; k < s - SERPENTINE_SKIP + n; k += 2) {
+      const o = points[k % n], dx = q.x - o.x, dz = q.z - o.z;
+      if (dx * dx + dz * dz < limit) return false;
+    }
+  }
+  return true;
+}

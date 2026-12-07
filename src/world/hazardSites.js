@@ -186,6 +186,20 @@ const BUILDERS = {
     addSign(group, dist - SIGN_AHEAD, diamondSign(ctx => { ctx.fillRect(10, 12, 12, 9); ctx.fillStyle = '#f0c020'; ctx.fillRect(10, 14, 12, 1); ctx.fillRect(10, 18, 12, 1); }));
   },
 
+  // Alpes: trilha dos bodes descendo a encosta até a estrada, com placa de bode (chifres para trás).
+  goatCrossing(group, site) {
+    const { dist } = site;
+    put(group, new THREE.PlaneGeometry(TRACK_WIDTH + 6, 2.4).rotateX(-Math.PI / 2), solid(0x7a6a52, { polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }), spot(dist, 0, 0.03, true), { y: Math.PI / 2 });
+    const stone = new THREE.DodecahedronGeometry(0.6, 0);
+    for (const side of [-1, 1]) for (let i = 0; i < 5; i++) put(group, stone, solid(i % 2 ? 0x8a8478 : 0x6a665e), spot(dist - 2.5 + Math.random() * 5, side * (HALF + 3 + i * 2.2), 0.2));
+    addSign(group, dist - SIGN_AHEAD, diamondSign(ctx => {
+      ctx.fillRect(9, 15, 12, 5); ctx.fillRect(19, 11, 4, 5); for (const x of [10, 13, 17, 19]) ctx.fillRect(x, 20, 2, 5);
+      ctx.fillRect(20, 8, 2, 3); ctx.fillRect(17, 7, 3, 2); ctx.fillRect(22, 16, 1, 2);
+    }));
+  },
+  // Serpentina: a mesma encosta de pedras soltas, do lado de cima da curva.
+  slopeRockfall(group, site) { BUILDERS.rockfall(group, site); },
+
   // Travessia de cervos na mata: a mesma trilha de terra e a placa de animais.
   deerCrossing(group, site) { BUILDERS.animalCrossing(group, site); },
   boarCrossing(group, site) { BUILDERS.animalCrossing(group, site); },

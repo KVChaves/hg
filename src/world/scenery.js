@@ -386,7 +386,7 @@ export function createWorldScene() {
     buildBoostSites(content, layout, animation => biomeAnimations.push(animation));
     const props = {
       pending: new Map(),
-      onUpdate: animation => biomeAnimations.push(animation), group: content, random: createRandom(seed + 2), bounds, heightAt: track.heightAt, spotIsClear: (() => { const isClear = spotChecker(), inCastle = castleFootprint(layout); return (x, z, distance) => isClear(x, z, distance) && !isOverChasm(x, z) && !inCastle(x, z); })(), isOpen: openCheck(layout),
+      onUpdate: animation => biomeAnimations.push(animation), group: content, layout, random: createRandom(seed + 2), bounds, heightAt: track.heightAt, spotIsClear: (() => { const isClear = spotChecker(), inCastle = castleFootprint(layout); return (x, z, distance) => isClear(x, z, distance) && !isOverChasm(x, z) && !inCastle(x, z); })(), isOpen: openCheck(layout),
     };
     buildRoadside(content, biome, props.isOpen);
     biome.addProps(props);

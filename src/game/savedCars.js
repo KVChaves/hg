@@ -1,4 +1,4 @@
-import { currentWeaponId } from './weaponTypes.js';
+import { savedLoadout } from './equipment.js';
 
 // Carros que o jogador guardou na garagem: aparência, cabine e compras. Salvos no navegador.
 
@@ -10,8 +10,8 @@ export function loadSavedCars() {
   let saved = [];
   try { saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]'); } catch { /* sem armazenamento: começa vazio */ }
   const slots = Array.from({ length: SAVED_CAR_SLOTS }, (_, i) => (Array.isArray(saved) && saved[i]) || null);
-  // Arma que saiu do jogo vira a que ficou no lugar dela (weaponTypes.currentWeaponId).
-  for (const slot of slots) if (slot?.equipment) slot.equipment.weaponId = currentWeaponId(slot.equipment.weaponId);
+  // Carro salvo numa versão antiga pode ter arma ou peça que saiu do jogo (equipment.savedLoadout).
+  for (const slot of slots) if (slot) slot.equipment = savedLoadout(slot.equipment);
   return slots;
 }
 

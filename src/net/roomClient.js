@@ -42,7 +42,7 @@ export function createRoomClient() {
     status: 'offline', id: null, rooms: [], room: null, notice: '', ranking: null, rankingWeeks: [], season: null, champions: null, history: null, historyPlayers: [], matchRaces: null, stats: null, statsPlayers: null, token: null, chat: [],
     playstyles: null,                                // como jogam os jogadores do ranking, para os bots imitarem (game/rankedPlay.js)
     online: null,                                    // jogadores conectados ao servidor (contando este); nulo sem conexão
-    ping: null,                                      // ida e volta até o servidor em ms, medida dentro de uma sala
+    ping: null,                                      // ida e volta até o servidor em ms; nulo sem conexão
     onStarted: () => {}, onEnded: () => {}, onGame: () => {}, onRoomChange: () => {}, onLeft: () => {},
     connect, setName, create, join, leave, kick, configure, start, endRace, endMatch, requestRanking, requestHistory, requestMatch, requestStats, requestPlaystyles, sendCombat, sendCar, sendChat, relay,
     get isAdmin() { return client.room?.hostId === client.id; },
@@ -146,7 +146,7 @@ export function createRoomClient() {
   }
 
   setInterval(() => {
-    if (client.room && client.status === 'online') send({ t: 'ping', s: performance.now() });
+    if (client.status === 'online') send({ t: 'ping', s: performance.now() });
     else client.ping = null;
   }, PING_MS);
 

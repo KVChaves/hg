@@ -29,6 +29,9 @@ function spoilerGeometry(kind, model) {
 
 const flashMaterial = new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide });
 
+// Carro destruído: até voltar, cada malha usa uma cópia do material tingida quase de preto, como lataria queimada.
+const CHAR_TINT = new THREE.Color(0x2a2420);
+
 // Camuflagem (game/cloak.js): um plano de corte anda do nariz (z negativo) até a traseira e o que fica à frente
 // dele não é desenhado. Cada malha do carro troca o material por uma cópia com o plano enquanto durar.
 const CLOAK_FRONT = -2.7, CLOAK_REAR = 2.9;
@@ -303,6 +306,27 @@ export function createCarModel(initialSpec, seed = 0) {
     object.userData.cloakOriginal = object.userData.cloakCopy = null;
   }
 
+  const charClones = new Map();
+  let charred = false;
+  const charredCopy = material => {
+    if (!charClones.has(material)) {
+      const copy = material.clone();
+      copy.color.multiply(CHAR_TINT);
+      charClones.set(material, copy);
+    }
+    return charClones.get(material);
+  };
+  function swapToChar(object) {
+    if (!object.material) return;
+    object.userData.charOriginal = object.material;
+    object.material = Array.isArray(object.material) ? object.material.map(charredCopy) : charredCopy(object.material);
+  }
+  function restoreFromChar(object) {
+    if (!object.userData.charOriginal) return;
+    object.material = object.userData.charOriginal;
+    object.userData.charOriginal = null;
+  }
+
   return {
     group,
     apply,
@@ -326,6 +350,16 @@ export function createCarModel(initialSpec, seed = 0) {
       if (active === flashing) return;
       flashing = active;
       body.material = spoiler.material = active ? flashMaterial : paint;
+    },
+    // Chamar a cada quadro, depois de `setFlash` e `setCloak` (destruído não há clarão nem camuflagem).
+    setCharred(active) {
+      if (neon) neon.group.visible = !active;        // o neon apaga junto
+      if (active === charred) return;
+      charred = active;
+      group.traverse(active ? swapToChar : restoreFromChar);
+      if (active) return;
+      for (const copy of charClones.values()) copy.dispose();
+      charClones.clear();
     },
     // `amount`: 0 inteiro, 1 todo escondido. Chamar depois de posicionar o carro no quadro.
     setCloak(amount) {

@@ -37,7 +37,7 @@ const OBSTACLE_SOUND = {
   barrier: 'crash',
   tree: 'obstacleWood', crates: 'obstacleWood', umbrella: 'obstacleWood', cactus: 'obstacleWood', coconut: 'obstacleWood', tumbleweed: 'obstacleWood',
   carriage: 'obstacleWood', rollingBarrel: 'obstacleWood',
-  animal: 'obstacleFlesh', deer: 'obstacleFlesh', boar: 'obstacleFlesh', camel: 'obstacleFlesh', crab: 'obstacleFlesh', kaiju: 'obstacleFlesh',
+  animal: 'obstacleFlesh', goat: 'obstacleFlesh', deer: 'obstacleFlesh', boar: 'obstacleFlesh', camel: 'obstacleFlesh', crab: 'obstacleFlesh', kaiju: 'obstacleFlesh',
   stalactite: 'obstacleIce', snowball: 'obstacleIce', crystal: 'obstacleCrystal',
   rock: 'obstacleRock', pillar: 'obstacleRock', meteor: 'obstacleRock', cannonball: 'obstacleRock',
   raptor: 'obstacleFlesh', triceratops: 'obstacleFlesh', gumdrops: 'obstacleFlesh', donut: 'obstacleFlesh',
@@ -392,6 +392,7 @@ export function createObstacles({ scene, race, car, isAuthority, onSound, onPlay
         const step = kind.speed * dt;
         ob.lane += ob.walk * step;
         if (ob.type.radius) ob.body.rotation.z -= ob.walk * step / ob.type.radius;   // a bola rola
+        ob.visual.roll?.(step);                      // bicho de patas marca o passo
         place(ob);
       }
       ob.body.rotation.y = ob.type.radius ? 0 : ob.walk > 0 ? 0 : Math.PI;
