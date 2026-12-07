@@ -29,7 +29,7 @@ from urllib.parse import unquote, urlsplit
 ROOT = Path(__file__).resolve().parent.parent
 RANKING_FILE = Path(__file__).resolve().parent / "ranking_v2.json"        # ranking da season 1: desempenho por corrida
 SEASONS_FILE = Path(__file__).resolve().parent / "seasons.json"   # season atual, dias jogados, carros usados nela e os campeões
-SEASON_DAYS = 10                                    # dias jogados (com corrida rankeada) que uma season dura
+SEASON_DAYS = 7                                     # dias jogados (com corrida rankeada) que uma season dura
 MAX_CAR_BYTES = 2000
 LEGACY_RANKING_FILE = Path(__file__).resolve().parent / "ranking.json"    # ranking antigo (medalhas): congelado, só leitura
 HISTORY_FILE = Path(__file__).resolve().parent / "history.jsonl"   # uma linha por corrida disputada, só acrescenta

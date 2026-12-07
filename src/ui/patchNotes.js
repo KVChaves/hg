@@ -105,7 +105,7 @@ export const PATCH_NOTES = [
   {
     title: 'SEASONS',
     items: [
-      'O ranking agora é dividido em seasons de 10 dias jogados (dias com corrida rankeada). A season 1 foi encerrada e a 2 começou, com ranking e estatísticas zerados. O histórico continua completo.',
+      'O ranking agora é dividido em seasons de 7 dias jogados (dias com corrida rankeada). A season 1 foi encerrada e a 2 começou, com ranking e estatísticas zerados. O histórico continua completo.',
       'Nova aba CAMPEÕES no ranking: o campeão de cada season e o último carro que ele usou nela. Clique numa season para ver o pódio.',
       'O filtro do ranking mostra a season atual, as anteriores, o GERAL (todas somadas) ou uma semana. As estatísticas seguem a season ou o GERAL escolhido.',
     ],
