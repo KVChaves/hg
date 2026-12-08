@@ -283,28 +283,20 @@ function placeCastle(plan, placer, layout) {
 }
 
 // `icy: false` faz uma ponte seca (de tábuas, no cânion): track.bridge vale 2 nela, e o carro não escorrega.
-// `style`: como epicVisuals.js desenha ('ice', 'wood' ou 'ship'). `half`: meia largura do tabuleiro (padrão: a
+// `style`: como epicVisuals.js desenha ('ice', 'wood', 'ship' ou 'building'). `half`: meia largura do tabuleiro (padrão: a
 // estrada toda). `rise` e `ramp`: o tabuleiro fica `rise` metros acima da estrada, com rampas de `ramp` metros nas
 // duas pontas — o navio atravessado no Porto dos Piratas, em que se sobe pela prancha, corre no convés e desce.
 // Nas rampas e no convés o carro pode sair do chão (voo livre), e quem sai pela beirada cai no mar.
-// `rampIn` e `rampOut` trocam `ramp` quando a subida e a descida têm tamanhos diferentes: o prédio caído do Fim do
-// Mundo sobe devagar pelo viaduto partido e desce a fachada numa ladeira íngreme. `maxCurve`: curva máxima aceita
-// no trecho (o prédio é reto); se a pista não tiver uma reta assim, vale o limite comum dos trechos épicos.
-// `zone`: a ponte ocupa um trecho marcado no traçado (track.zones), como a reta longa do prédio caído, em vez de
-// procurar lugar. Lá a ladeira já vem do perfil da pista: a gravidade puxa morro abaixo (flight) mesmo sem `rise`.
+// `zone`: a ponte ocupa um trecho marcado no traçado (track.zones), como a reta longa do prédio caído ('building', Fim
+// do Mundo), em vez de procurar lugar. Lá a ladeira já vem do perfil da pista: a gravidade puxa morro abaixo (flight)
+// mesmo sem `rise`.
 function placeBridge(plan, placer, layout) {
-  let { length } = plan, start = null;
-  const zone = plan.zone && track.zones[plan.zone];
+  const zone = plan.zone ? track.zones[plan.zone] : null;
   if (plan.zone && !zone) return;
-  if (zone) { start = zone.start; length = zone.length; }
-  else {
-    start = placer.seek(EPIC_MARGIN, length + EPIC_MARGIN, plan.maxCurve ?? EPIC_MAX_CURVE);
-    if (start === null && plan.maxCurve) start = placer.seek(EPIC_MARGIN, length + EPIC_MARGIN, EPIC_MAX_CURVE);
-  }
+  const length = zone ? zone.length : plan.length, start = zone ? zone.start : placer.seek(EPIC_MARGIN, length + EPIC_MARGIN, EPIC_MAX_CURVE);
   if (start === null) return;
   placer.reserve(start - EPIC_MARGIN, start + length + EPIC_MARGIN);
   const below = plan.below ?? 16, icy = plan.icy ?? true, half = plan.half ?? BRIDGE_HALF, rise = plan.rise ?? 0, ramp = plan.ramp ?? 0;
-  const rampIn = plan.rampIn ?? ramp, rampOut = plan.rampOut ?? ramp;
   forEachSample(start, length, (i, d) => {
     track.bridge[i] = icy ? 1 : 2;                  // sem voo livre: na ponte o carro só sai do chão pela beirada
     track.bridgeHalf[i] = half;
@@ -312,13 +304,12 @@ function placeBridge(plan, placer, layout) {
     track.bed[i] = Math.max(BRIDGE_DEPTH, below + 6);
     track.wall[i] = half + BRIDGE_REACH - BRIDGE_HALF;
     if (rise > 0) {
-      track.lift[i] = rise * easing(Math.min(1, d / rampIn, (length - d) / rampOut));
+      track.lift[i] = rise * easing(Math.min(1, d / ramp, (length - d) / ramp));
       track.py[i] += track.lift[i];
-      track.flight[i] = 1;
     }
-    if (zone) track.flight[i] = 1;
+    if (rise > 0 || zone) track.flight[i] = 1;
   });
-  const section = { type: 'bridge', start, length, gaps: [[start, start + length]], respawn: start - RESPAWN_BACK, water: 0, below, fallLabel: plan.fallLabel ?? 'CAIU', style: plan.style ?? 'ice', half, rise, ramp, rampIn, rampOut };
+  const section = { type: 'bridge', start, length, gaps: [[start, start + length]], respawn: start - RESPAWN_BACK, water: 0, below, fallLabel: plan.fallLabel ?? 'CAIU', style: plan.style ?? 'ice', half, rise, ramp };
   layout.epics.push(section);
   track.bridges.push(section);
 }

@@ -9,7 +9,7 @@ import { buildFerrisWheels } from './ferrisWheelVisual.js';
 import { buildCastle, castleFootprint } from './castle.js';
 import { buildBeltSites, buildBoostSites, buildGustSites, buildHazardSites, buildStormSites } from './hazardSites.js';
 import { createRandom, generateTrack, isOverChasm, surfaceAt, track, trackAt, valleyReach } from './track.js';
-import { noiseTexture, pixelTexture, surfaceTexture } from './textures.js';
+import { pixelTexture, surfaceTexture } from './textures.js';
 import { enableCulling } from './instancing.js';
 import { collectSolids, createShotBlock } from './shotBlock.js';
 import { flushProps } from './biomes/propKit.js';

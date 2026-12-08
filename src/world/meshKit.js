@@ -42,7 +42,7 @@ export function beam(from, to, w = 0.3, d = w) {
   return geometry.applyMatrix4(matrix);
 }
 
-// Formas básicas com o pé na origem quando faz sentido (`foot`), para montar de baixo para cima.
+// Formas básicas, centradas na origem (a posição vai no `transform` de `add`).
 export const shapes = {
   box: (w, h, d) => new THREE.BoxGeometry(w, h, d),
   cyl: (top, bottom, h, sides = 8) => new THREE.CylinderGeometry(top, bottom, h, sides),
@@ -50,7 +50,6 @@ export const shapes = {
   ball: (r, detail = 0) => new THREE.IcosahedronGeometry(r, detail),
   rock: (r) => new THREE.DodecahedronGeometry(r, 0),
   torus: (r, tube, sides = 6, segments = 24, arc = Math.PI * 2) => new THREE.TorusGeometry(r, tube, sides, segments, arc),
-  plane: (w, h) => new THREE.PlaneGeometry(w, h),
 };
 
 // Modelo por cores. `glow`: cores que brilham através da neblina (lâmpadas, lava, olhos).

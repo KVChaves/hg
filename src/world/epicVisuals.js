@@ -575,7 +575,6 @@ function addFallenBuilding(group, { start, length, half, below }, onUpdate) {
   const top = new THREE.MeshBasicMaterial({ map: facadeTexture(), side: THREE.DoubleSide });
   group.add(new THREE.Mesh(buildingFace(start, end, [-outer, 0], [outer, 0]), top));
   const sideMap = facadeTexture({ lit: 0.08, broken: 0.3, fire: 0.08, tone: 0.78 });
-  sideMap.repeat.set(1, 1);
   const side = new THREE.MeshBasicMaterial({ map: sideMap, side: THREE.DoubleSide });
   for (const s of [-1, 1]) group.add(new THREE.Mesh(buildingFace(start, end, [s * outer, -0.02], [s * outer, 'bottom'], bottomOf, depth), side));
   const corner = new THREE.MeshBasicMaterial({ color: 0xc8c2b8 });
@@ -652,14 +651,13 @@ function addFallenBuilding(group, { start, length, half, below }, onUpdate) {
   const tip = box(0.8, 0.8, 0.8, at(mast, mastSide * (outer + 24), mast.y - 5), yawAt(mast), warn);
   // Letreiro: moldura de ferro saindo da lateral, perto do topo, com as letras de neon (umas apagadas).
   const signAt = sample(start + 30), signSide = tankSide, neon = new THREE.MeshBasicMaterial({ map: signTexture('HOTEL', '#ff3a6a', '#5a0a20', 80, 18), transparent: true, alphaTest: 0.2, side: THREE.DoubleSide, fog: false });
-  const frame = box(0.6, 7, 26, at(signAt, signSide * (outer + 0.3), signAt.y - 6), yawAt(signAt), dark, -slopeAt(signAt));
+  box(0.6, 7, 26, at(signAt, signSide * (outer + 0.3), signAt.y - 6), yawAt(signAt), dark, -slopeAt(signAt));
   const panel = new THREE.Mesh(new THREE.PlaneGeometry(24, 5.4), neon);
   panel.position.copy(at(signAt, signSide * (outer + 0.7), signAt.y - 6));
   panel.rotation.order = 'YXZ';
   panel.rotation.set(0, yawAt(signAt) + signSide * Math.PI / 2, 0);
   panel.rotateZ(signSide * slopeAt(signAt));
   group.add(panel);
-  frame.visible = true;
 
   // Pé do prédio na ponta de baixo: concreto arrancado, vergalhões tortos, a marquise do saguão esmagada e entulho.
   const foot = sample(end), rebar = new THREE.MeshBasicMaterial({ color: 0x6a3a24 });
