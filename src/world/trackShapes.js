@@ -217,3 +217,47 @@ function staysClear(points, { s, b, path }) {
   }
   return true;
 }
+
+// Reta longa (`shape.straight`): num ponto `s` a pista segue reto na direção dela por `length` m e uma curva longa
+// e suave (Hermite) a devolve ao traçado `rejoin` m adiante. Serve para trechos que precisam ser retos de verdade,
+// como o prédio caído do Fim do Mundo. Escolhe, entre os `s` com a volta mais suave, um em que a reta passa longe
+// dos outros braços. Devolve { points, marks } (straightFrom e straightTo) ou nulo.
+const STRAIGHT_PICKS = 6;
+export function insertStraight(points, step, random, spec) {
+  const { length, rejoin, keepClear: [clearFrom, clearTo], maxRejoinCurve, clear = 70 } = spec;
+  const n = points.length, candidates = [];
+  for (let s = Math.ceil(clearFrom / step); s < n; s += 3) {
+    const b = s + Math.round((length + rejoin) / step);
+    if (b * step > n * step - clearTo) break;
+    const start = points[s], h = tangentAt(points, s), pts = [];
+    for (let t = DENSE; t <= length + 1e-6; t += DENSE) pts.push(start.clone().addScaledVector(h, t));
+    const end = pts[pts.length - 1], target = points[b % n];
+    const rejoinPoints = hermite(end, h, target, tangentAt(points, b % n));
+    const bend = maxCurvature(rejoinPoints);
+    if (bend <= maxRejoinCurve) candidates.push({ s, b, path: { points: pts, rejoinPoints }, bend });
+  }
+  candidates.sort((p, q) => p.bend - q.bend);
+  const options = [];
+  for (const option of candidates) {
+    if (options.length >= STRAIGHT_PICKS) break;
+    if (passesClear(points, option, clear)) options.push(option);
+  }
+  if (!options.length) return null;
+  const { s, b, path } = options[Math.floor(random() * options.length)];
+  const out = [...points.slice(0, s + 1)], base = out.length;
+  out.push(...path.points, ...path.rejoinPoints, ...points.slice(b));
+  return { points: out, marks: { straightFrom: base - 1, straightTo: base + path.points.length - 1 } };
+}
+
+// A reta e a volta não podem chegar a menos de `clear` m de outro braço (fora das pontas, que emendam nele).
+function passesClear(points, { s, b, path }, clear) {
+  const n = points.length, limit = clear * clear, all = [...path.points, ...path.rejoinPoints];
+  for (let i = 0; i < all.length; i += 4) {
+    const q = all[i];
+    for (let k = b + SERPENTINE_SKIP; k < s - SERPENTINE_SKIP + n; k += 2) {
+      const o = points[k % n], dx = q.x - o.x, dz = q.z - o.z;
+      if (dx * dx + dz * dz < limit) return false;
+    }
+  }
+  return true;
+}

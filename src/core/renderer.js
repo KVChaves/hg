@@ -1,9 +1,10 @@
 import * as THREE from 'three';
 import { VIEW, SKY_COLOR } from '../config.js';
 
-// Renderiza em baixa resolução; o CSS amplia com pixels nítidos.
+// Renderiza em baixa resolução; o CSS amplia com pixels nítidos. O canvas aceita transparência para a capa do menu
+// aparecer atrás do carro; nas outras telas tudo é desenhado opaco.
 export function createRenderer(canvas) {
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: true, powerPreference: 'high-performance' });
   renderer.setPixelRatio(1);
   renderer.setSize(VIEW.width, VIEW.height, false);
   renderer.autoClear = false;

@@ -6,14 +6,16 @@ import { biomeLabel } from '../world/biomes/index.js';
 import { ACTIONS, codeLabel, defaultBindings, saveSettings, SETTINGS_RANGE } from '../game/settings.js';
 import { QUALITY, QUALITY_LEVELS } from '../game/quality.js';
 import { WEAPON_TYPES } from '../game/weaponTypes.js';
-import { chamferRect, COLOR, drawButton, drawHeading, drawLogo, drawRowStripe, drawRule, drawSlider, inside, markClickable, MEDALS, outline, panelBox, pointerOnStage } from './panelKit.js';
+import { chamferRect, COLOR, drawButton, drawHeading, drawRowStripe, drawRule, drawSlider, inside, markClickable, MEDALS, outline, panelBox, pointerOnStage } from './panelKit.js';
 
 // Menu inicial: Singleplayer, Multiplayer, Garagem, Ranking, Configurações e Sair.
 
-const BUTTON = { x: 24, y: 112, width: 176, height: 30, gap: 8 };
-// Jogar em destaque, depois o resto do menu e, por último, sair: altura, largura e escala do texto de cada grupo.
-const TIERS = { play: { height: 30, width: 190, scale: 2, gap: 6 }, more: { height: 22, width: 168, scale: 1, gap: 5 }, quit: { height: 18, width: 120, scale: 1, gap: 0 } };
-const TIER_GAP = 12;
+// A tela inicial fica no meio da capa, entre os pilotos desenhados dos dois lados: o título (imagem em index.html) no
+// alto, o carro girando e os botões embaixo. Jogar em destaque, depois garagem e ranking e, na linha menor, o resto.
+const MENU = { x: 231, width: 178, half: 88 };
+const left = (y, height) => ({ x: MENU.x, y, width: MENU.half, height });
+const right = (y, height) => ({ x: MENU.x + MENU.width - MENU.half, y, width: MENU.half, height });
+const wide = y => ({ x: MENU.x, y, width: MENU.width, height: 20 });
 const PANEL = { x: 130, y: 44, width: 380, height: 272 };
 const BACK = { x: 245, y: 278, width: 150, height: 28 };
 const SETTINGS_BACK = { x: 170, y: 278, width: 145, height: 28 };
@@ -89,7 +91,6 @@ const MATCH_BUTTON = { x: 46, y: 268, width: 150, height: 24 };
 const FILTER_PREV = { x: 46, y: 57, width: 18, height: 13 };
 const FILTER_NAME = { x: 68, y: 57, width: 150, height: 13 };
 const FILTER_NEXT = { x: 222, y: 57, width: 18, height: 13 };
-const TITLE_SCALE = 4;
 const NOTES_PANEL = { x: 30, y: 28, width: 580, height: 268 };
 const NOTES_BACK = { x: 245, y: 302, width: 150, height: 26 };
 const NOTES_VIEW = { x: 44, y: 78, width: 552, height: 210 };   // área que rola (o texto é cortado nela)
@@ -128,7 +129,7 @@ function weekLabel(monday) {
 const meters = distance => (distance ? `${distance} M` : '-');
 const formatTime = seconds => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`;
 
-export function createMainMenu({ stage, settings, net, getName = () => '', carPortrait, onRankingOpen = () => {}, onSingleplayer, onMultiplayer, onGarage, onSettingChange, onEffectsPreview, onQuit }) {
+export function createMainMenu({ stage, settings, net, getName = () => '', carPortrait, onRankingOpen = () => {}, onSingleplayer, onMultiplayer, onGarage, onSettingChange, onEffectsPreview }) {
   let page = 'main', helpOpen = false, notesScroll = 0, pointer = { x: -1, y: -1 }, dragging = null, rebinding = null, swallowClick = false, queued = null, view = 'ranking', selectedRace = null, viewingMatch = null, historyFilter = null, historyScroll = 0, rankingWeek = null, rankingSeason = null, rankingSort = 'rating', statsPlayer = null, statsPage = 'general', championPage = 0, podiumSeason = null;
 
   const screen = { isOpen: true, isRebinding: () => rebinding !== null };
@@ -148,24 +149,17 @@ export function createMainMenu({ stage, settings, net, getName = () => '', carPo
     rebinding = null;
   }
 
-  let nextY = BUTTON.y - 10, lastTier = null;
+  // Trocar de tela só no próximo quadro evita que este clique acione também a tela seguinte.
+  const leave = go => () => { queued = () => { screen.isOpen = false; go(); }; };
   const entries = [
-    // Trocar de tela só no próximo quadro evita que este clique acione também a tela seguinte.
-    { tier: 'play', label: 'SINGLEPLAYER', action: () => { queued = () => { screen.isOpen = false; onSingleplayer(); }; } },
-    { tier: 'play', label: 'MULTIPLAYER', action: () => { queued = () => { screen.isOpen = false; onMultiplayer(); }; } },
-    { tier: 'more', label: 'GARAGEM', action: () => { queued = () => { screen.isOpen = false; onGarage(); }; } },
-    { tier: 'more', label: 'RANKING', action: () => setPage('ranking') },
-    { tier: 'more', label: 'PATCH NOTES', action: () => { notesScroll = 0; setPage('notes'); } },
-    { tier: 'more', label: 'CONFIGURACOES', action: () => setPage('settings') },
-    { tier: 'quit', label: 'SAIR', action: () => { setPage('bye'); onQuit(); } },
-  ].map(entry => {
-    const tier = TIERS[entry.tier];
-    if (lastTier && lastTier !== entry.tier) nextY += TIER_GAP;
-    const box = { ...entry, x: BUTTON.x, y: nextY, width: tier.width, height: tier.height, scale: tier.scale };
-    nextY += tier.height + tier.gap;
-    lastTier = entry.tier;
-    return box;
-  });
+    { ...left(264, 30), label: 'SINGLEPLAYER', action: leave(onSingleplayer) },
+    { ...right(264, 30), label: 'MULTIPLAYER', style: 'primary', action: leave(onMultiplayer) },
+    { ...wide(297), label: 'GARAGEM', action: leave(onGarage) },
+    { ...wide(320), label: 'RANKING', action: () => setPage('ranking') },
+    { ...left(343, 15), label: 'PATCH NOTES', action: () => { notesScroll = 0; setPage('notes'); } },
+    { ...right(343, 15), label: 'CONFIGURACOES', action: () => setPage('settings') },
+  ];
+  Object.defineProperty(screen, 'onCover', { get: () => page === 'main' });
 
   function dragTo(x) {
     const { key } = SLIDERS[dragging], [low, high] = SETTINGS_RANGE[key];
@@ -384,16 +378,6 @@ export function createMainMenu({ stage, settings, net, getName = () => '', carPo
   const historyMax = () => Math.max(0, (net.history?.length ?? 0) - RANKING_ROWS);
   const visibleRaces = () => (net.history ?? []).slice(historyScroll, historyScroll + RANKING_ROWS);
 
-  // Logo inclinado e, embaixo, a faixa de corrida em três tons.
-  function drawTitle(ctx) {
-    drawLogo(ctx, 'CTI RACERS 2', BUTTON.x, 46, TITLE_SCALE);
-    const y = 46 + 7 * TITLE_SCALE + 8, width = textWidth('CTI RACERS 2', TITLE_SCALE);
-    [[COLOR.selected, 0, width], [COLOR.ember, 4, width - 30], [COLOR.rust, 8, width - 70]].forEach(([color, dy, length], i) => {
-      ctx.fillStyle = color;
-      ctx.fillRect(BUTTON.x + i * 6, y + dy, length, 2);
-    });
-  }
-
   function drawBack(ctx, label = '< VOLTAR', box = BACK) {
     drawButton(ctx, box, label, inside(box, pointer.x, pointer.y));
   }
@@ -415,12 +399,10 @@ export function createMainMenu({ stage, settings, net, getName = () => '', carPo
   }
 
   function drawMain(ctx) {
-    drawTitle(ctx);
     drawOnlineCount(ctx);
     for (const entry of entries) {
       const hovered = inside(entry, pointer.x, pointer.y);
-      if (entry.tier === 'quit') drawButton(ctx, entry, entry.label, hovered, 'danger');
-      else drawButton(ctx, entry, entry.label, hovered, { style: 'menu', scale: entry.scale });
+      drawButton(ctx, entry, entry.label, hovered, entry.style);
     }
   }
 
@@ -892,7 +874,7 @@ export function createMainMenu({ stage, settings, net, getName = () => '', carPo
   function drawNotes(ctx) {
     panelBox(ctx, NOTES_PANEL);
     drawHeading(ctx, 'PATCH NOTES', NOTES_PANEL.x + 22, NOTES_PANEL.y + 12, { align: 'left' });
-    ctxText(ctx, 'DESDE O ULTIMO COMMIT   (RODA DO MOUSE ROLA)', NOTES_PANEL.x + 22, NOTES_PANEL.y + 34, COLOR.muted);
+    ctxText(ctx, 'VERSAO 3   (RODA DO MOUSE ROLA)', NOTES_PANEL.x + 22, NOTES_PANEL.y + 34, COLOR.muted);
     ctx.save();
     ctx.beginPath();
     ctx.rect(NOTES_VIEW.x, NOTES_VIEW.y, NOTES_VIEW.width, NOTES_VIEW.height);
@@ -913,15 +895,7 @@ export function createMainMenu({ stage, settings, net, getName = () => '', carPo
     drawButton(ctx, NOTES_BACK, '< VOLTAR', inside(NOTES_BACK, pointer.x, pointer.y));
   }
 
-  function drawBye(ctx) {
-    panelBox(ctx, PANEL);
-    heading(ctx, 'ATE LOGO');
-    const message = 'PODE FECHAR ESTA ABA';
-    ctxText(ctx, message, Math.round(VIEW.width / 2 - textWidth(message) / 2), PANEL.y + 110, COLOR.text);
-    drawBack(ctx);
-  }
-
-  const pages = { main: drawMain, settings: drawSettings, controls: drawControls, ranking: drawRanking, notes: drawNotes, bye: drawBye };
+  const pages = { main: drawMain, settings: drawSettings, controls: drawControls, ranking: drawRanking, notes: drawNotes };
   screen.draw = ctx => pages[page](ctx);
   screen.update = () => {
     if (!queued) return;

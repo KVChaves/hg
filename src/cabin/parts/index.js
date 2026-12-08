@@ -15,6 +15,6 @@ export const PARTS = {
   nitro: { label: 'Cilindro de nitro', options: NITROS, default: 'standard' },
   extinguisher: { label: 'Tanque do extintor', options: EXTINGUISHERS, default: 'standard' },
   charm: { label: 'Enfeite do retrovisor', options: CHARMS, default: 'cross' },
-  cabinColor: { label: 'Cor da cabine', options: CABIN_COLORS, default: 'standard' },
+  cabinColor: { label: 'Cabine', options: CABIN_COLORS, default: 'standard' },
   hands: { label: 'Maos', options: HANDS, default: 'glove' },
 };

@@ -1,8 +1,79 @@
-// Texto da tela PATCH NOTES do menu inicial: o que mudou no multiplayer desde o último commit ("novas fases").
+// Texto da tela PATCH NOTES do menu inicial: as novidades da versão 3 no topo e o histórico anterior embaixo.
 // Cada seção tem um título e uma lista de itens; a tela quebra as linhas e rola com a roda do mouse.
 // A fonte desenha os acentos das minúsculas; nas maiúsculas fica só a letra (art/font.js).
 
 export const PATCH_NOTES = [
+  {
+    title: 'CTI RACERS 3: VISUAL NOVO',
+    items: [
+      'Menus de cara nova, no estilo grid de largada: preto, amarelo-limão e vermelho.',
+      'Menu inicial com capa, título e logo novos. O seu carro gira no centro da capa.',
+      'O botão SAIR saiu do menu inicial.',
+    ],
+  },
+  {
+    title: 'GARAGEM REFEITA',
+    items: [
+      'Uma categoria por vez, nas abas de baixo: CARRO, VISUAL, PEÇAS, CABINE, ARMA e ITENS. As partes ficam à esquerda e o nome do que está escolhido fica sempre à vista.',
+      'À direita ficam o saldo, os atalhos (MEUS CARROS, FICHA DO CARRO, OFICINA e MENU) e barras de VIDA, NITRO, DANO e CADÊNCIA.',
+      'Os AJUSTES entre as corridas usam a mesma tela, só com PEÇAS, ARMA e ITENS.',
+    ],
+  },
+  {
+    title: '12 CARROS DE CINEMA E DESENHO',
+    items: [
+      'Carrocerias novas: Mach 5, Batmóvel 89, Batmóvel 66, Interceptor, Fusca 53, DeLorean, DB5, 308 GTS, Hot Rod 32, Testarossa, Supra e McQueen.',
+      'Cada um vem de fábrica como o original, e depois dá para trocar qualquer peça. Ao voltar para uma carroceria comum, o seu visual anterior volta junto.',
+      'Mach 5 e Batmóvel 66 não têm teto: por dentro a cabine também é aberta, sem colunas nem janelas.',
+    ],
+  },
+  {
+    title: 'MAIS PEÇAS DE VISUAL',
+    items: [
+      'Três partes novas: FRENTE (turbina ou rosto de desenho), LATERAL (escapes) e PERSIANA no vidro de trás.',
+      'Mais pinturas, acabamentos, adesivos, números, frisos, aerofólios, capôs e enfeites de teto.',
+      'Os bots trocam de carro a cada corrida.',
+    ],
+  },
+  {
+    title: 'CABINE',
+    items: [
+      'Interior redesenhado, com volante maior.',
+      'Os dois mostradores ficam juntos atrás do volante, com os km/h num visor no meio.',
+      'Olhar para trás agora é só com a tecla Q (no celular, o botão ATRAS). Levar o mouse todo para a esquerda não põe mais a cabeça para fora da janela.',
+    ],
+  },
+  {
+    title: 'VOTAÇÃO E PÓDIO',
+    items: [
+      'A votação virou um mapa de percurso em papel: as corridas já feitas ficam para trás, as estradas azuis são as opções de agora e as próximas aparecem fechadas.',
+      'Pódio novo: os três primeiros com os carros em cima dos degraus, e do 4º ao 8º em cartões com a miniatura de cada carro.',
+    ],
+  },
+  {
+    title: 'MINA DE CARVÃO',
+    items: ['As paredes dos dois túneis da bifurcação agora seguram o carro: não dá mais para atravessar a rocha nem cair no poço por dentro dela.'],
+  },
+  {
+    title: 'ITENS',
+    items: [
+      'BARREIRA INFLÁVEL bem maior: agora fecha metade da pista.',
+      'FUMAÇA mais larga: a nuvem passou de 13 para 20 metros, atravessa a pista e fica 12 segundos (antes 9).',
+    ],
+  },
+  {
+    title: 'ABATES DÃO ITENS',
+    items: [
+      'Além de munição, nitro e extintor, cada abate agora dá um item do bagageiro, mesmo que você não o tenha levado.',
+      'Os pontos do abate decidem a força do item (sequência, pancada, no ar, às cegas e armadilha somam) e a distância até o líder decide o tipo.',
+      'Na frente vêm itens para atrapalhar quem está atrás; lá atrás, itens que acertam quem está na frente ou protegem você.',
+      'Sem ninguém atrás não vem item de largar na pista. Com o Pacto de Sangue não vem item de defesa, e item no limite não se repete.',
+    ],
+  },
+  {
+    title: 'ANTES DA VERSÃO 3',
+    items: [],
+  },
   {
     title: 'NOVO MAPA: ALPES',
     items: [

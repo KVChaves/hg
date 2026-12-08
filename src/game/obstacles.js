@@ -6,6 +6,7 @@ import { crashDamage } from './car.js';
 import { damageOpponent } from './opponents.js';
 import { HAZARD_KINDS } from './hazardKinds.js';
 import { OBSTACLE_TYPES } from './obstacleTypes.js';
+import { CAR_HALF_LENGTH, CAR_HALF_WIDTH, obstacleSpan } from './botAvoidance.js';
 
 // Obstáculos dos pontos de perigo (hazardKinds.js): cada ponto fixo da pista dispara quando um carro chega perto,
 // avisa (sombra e poeira, árvore balançando, bicho parado na beira) e depois recarrega. Qualquer carro dispara;
@@ -16,8 +17,8 @@ const COOLDOWN = [20, 35], FIRST_COOLDOWN = [6, 14], MAX_ACTIVE = 2;   // segund
 const LEAD_FOR_DOUBLE = 60, MAX_PRESSURE = 2;        // metros de vantagem do líder que dobram o ritmo da recarga
 const RESPAWN_CLEAR = 150;                           // o que fica esperando (árvore, obras) só volta sem ninguém a essa distância
 const FALL_TIME = 0.55, TOPPLE_TIME = 0.9, TOPPLE_SOLID_AT = 0.65, TOPPLE_LEAN = 0.12, WOBBLE = 0.06, WOBBLE_RATE = 18;
-const SHAKE = 0.25, SHAKE_RATE = 30, DUST_COLORS = { rock: [0x8a867e, 0x6a665e], stalactite: [0xd8f4ff, 0x9ad8f0], barrels: [0xe8c020, 0x5a5a5a], crates: [0x9a7038, 0x5a5a5a], pillar: [0xe0b078, 0xc88a50], meteor: [0x8a8480, 0x5a5450], coconut: [0xd8c090, 0xa89a70], cactus: [0xd8c090, 0x9a8a60], cannonball: [0x5a5a5e, 0x8a8a8e], caveRock: [0x6a6258, 0x3a342e], coalPile: [0x3a3a42, 0x1a1a1e] };
-const LEAF_COLORS = [0x2f7a2a, 0x3a8c30, 0x5a3a20], TOPPLE_DUST = { deadTree: [0x4a3c54, 0x2e2436], candyCane: [0xffffff, 0xffc0d8] };
+const SHAKE = 0.25, SHAKE_RATE = 30, DUST_COLORS = { rock: [0x8a867e, 0x6a665e], stalactite: [0xd8f4ff, 0x9ad8f0], barrels: [0xe8c020, 0x5a5a5a], crates: [0x9a7038, 0x5a5a5a], pillar: [0xe0b078, 0xc88a50], meteor: [0x8a8480, 0x5a5450], coconut: [0xd8c090, 0xa89a70], cactus: [0xd8c090, 0x9a8a60], cannonball: [0x5a5a5e, 0x8a8a8e], caveRock: [0x6a6258, 0x3a342e], coalPile: [0x3a3a42, 0x1a1a1e], slab: [0x8a847e, 0x5a5450], cage: [0x4a2a1a, 0x8a1010] };
+const LEAF_COLORS = [0x2f7a2a, 0x3a8c30, 0x5a3a20], TOPPLE_DUST = { deadTree: [0x4a3c54, 0x2e2436], candyCane: [0xffffff, 0xffc0d8], bonePillar: [0xe8dcc0, 0x8a7a60] };
 const CANNON_SMOKE = [0xd8d4cc, 0xa8a49c, 0xffb040], SPLINTERS = [0x7a5430, 0x5a3a20, 0x2a2a2e];
 
 // Mira no chão onde a bala de canhão vai cair: anel vermelho com uma cruz, que pisca até o tiro chegar.
@@ -45,18 +46,19 @@ const OBSTACLE_SOUND = {
   lavaBomb: 'obstacleRock', tombstones: 'obstacleRock', dinoEggs: 'obstacleIce', ghost: 'obstacleCrystal', candyCane: 'obstacleCrystal',
   barrels: 'obstacleMetal', antenna: 'obstacleMetal', rover: 'obstacleMetal', minecart: 'obstacleMetal',
   coalPile: 'obstacleRock', caveRock: 'obstacleRock',
+  bumperCar: 'obstacleMetal', teacup: 'obstacleCrystal', clownHead: 'obstacleWood',
+  slab: 'obstacleRock', wreck: 'obstacleMetal',
+  bonePillar: 'obstacleRock', cage: 'obstacleMetal', stakes: 'obstacleWood',
 };
-const CAR_HALF_WIDTH = 0.95, CAR_HALF_LENGTH = 1.8, HIT_SLOWDOWN = 0.55, LEADER_HIT_SLOWDOWN = 0.2, LEADER_SPIN = 2.5;   // fração da velocidade que sobra
+const HIT_SLOWDOWN = 0.55, LEADER_HIT_SLOWDOWN = 0.2, LEADER_SPIN = 2.5;   // fração da velocidade que sobra
 const PASSED_MARGIN = 35, LINGER = 8, CLEAR_VIEW = 120;   // caído na pista sem ninguém por perto, some depois de LINGER s
-const EDGE_LANE = TRACK_WIDTH / 2 - 1.2, CROSS_FROM = TRACK_WIDTH / 2 + 4, BOT_LANE_LIMIT = TRACK_WIDTH / 2 - 1.2;
-const DODGE_CHANCE = 0.65, DODGE_SIGHT = 55, DODGE_CLEARANCE = 2.4, DODGE_HOLD = 1;
+const EDGE_LANE = TRACK_WIDTH / 2 - 1.2, CROSS_FROM = TRACK_WIDTH / 2 + 4;
 const DRIVE_PASSED_RANGE = 400;
 // Batida em obstáculo sólido: fração da velocidade de encontro com que se quica, velocidade que sobra de lado e
 // impactos (m/s) mínimo e de dano cheio.
 const BUMP_BOUNCE = 0.25, BUMP_SIDE_KEEP = 0.85, BUMP_REHIT = 0.6, BUMP_MIN_IMPACT = 2, BUMP_FULL_IMPACT = 25;                      // carroça: sai quando todos já a passaram (e ninguém ficou muito para trás nela)
 
 const between = ([low, high]) => low + Math.random() * (high - low);
-const clamp = (v, limit) => Math.max(-limit, Math.min(limit, v));
 const kindOf = site => HAZARD_KINDS[site.kind];
 const typeFor = kind => (Array.isArray(kind.obstacle) ? kind.obstacle[Math.floor(Math.random() * kind.obstacle.length)] : kind.obstacle);
 
@@ -64,15 +66,10 @@ const typeFor = kind => (Array.isArray(kind.obstacle) ? kind.obstacle[Math.floor
 // `onCaught(racer, ob)`: alguém simulado aqui bateu numa barreira inflável (ob.owner é quem a soltou).
 export function createObstacles({ scene, race, car, isAuthority, onSound, onPlayerHit, onSpawned, onBroken, onCaught = () => {} }) {
   const obstacles = { active: [] };
+  race.obstacles = obstacles.active;                // os bots enxergam daqui (botAvoidance.js)
   const debris = [];
   let nextId = 1, sites = [];
   const position = new THREE.Vector3();
-
-  // Faixa que o obstáculo ocupa: a árvore caída cobre da base até a outra ponta.
-  function bounds(ob) {
-    if (ob.motion === 'topple') return { lane: ob.lane - ob.side * ob.type.length / 2, halfWidth: ob.type.length / 2 };
-    return { lane: ob.lane, halfWidth: ob.type.halfWidth };
-  }
 
   function place(ob) {
     const t = trackAt(ob.dist), pitch = Math.atan(t.slope), yaw = Math.atan2(-t.tx, -t.tz);
@@ -272,31 +269,8 @@ export function createObstacles({ scene, race, car, isAuthority, onSound, onPlay
   }
 
   function touches(racer, ob) {
-    const { lane, halfWidth } = bounds(ob);
+    const { lane, halfWidth } = obstacleSpan(ob);
     return Math.abs(wrapDistance(racer.dist - ob.dist)) < ob.type.halfLength + CAR_HALF_LENGTH && Math.abs(racer.lane - lane) < halfWidth + CAR_HALF_WIDTH;
-  }
-
-  // Os bots nem sempre percebem: cada um decide uma vez se desvia de cada obstáculo.
-  function steerBots(ob) {
-    const { lane, halfWidth } = bounds(ob);
-    if (ob.motion === 'cross' && Math.abs(lane) > TRACK_WIDTH / 2 + halfWidth) return;   // ainda (ou já) fora da pista
-    for (const racer of race.field) {
-      if (racer.isPlayer || racer.remote || racer.dead > 0) continue;
-      const ahead = wrapDistance(ob.dist - racer.dist);
-      if (ahead <= 0 || ahead > DODGE_SIGHT || Math.abs(racer.lane - lane) > halfWidth + DODGE_CLEARANCE) continue;
-      if (!ob.decisions.has(racer)) ob.decisions.set(racer, Math.random() < DODGE_CHANCE);
-      if (!ob.decisions.get(racer)) continue;
-      let target;
-      if (ob.motion === 'topple') target = -ob.side * BOT_LANE_LIMIT;
-      else if (ob.motion === 'cross') target = -ob.walk * BOT_LANE_LIMIT;        // passa por trás de quem atravessa
-      else {
-        const direction = racer.lane >= lane ? 1 : -1;
-        target = lane + direction * (halfWidth + DODGE_CLEARANCE);
-        if (Math.abs(target) > BOT_LANE_LIMIT) target = lane - direction * (halfWidth + DODGE_CLEARANCE);
-      }
-      racer.laneTarget = clamp(target, BOT_LANE_LIMIT);
-      racer.laneHold = DODGE_HOLD;
-    }
   }
 
   // Algum carro vindo, entre 0 e `range` metros antes do ponto.
@@ -447,7 +421,6 @@ export function createObstacles({ scene, race, car, isAuthority, onSound, onPlay
     if (isAuthority()) updateSites(dt);
     for (const ob of [...obstacles.active]) {
       animate(ob, dt);
-      steerBots(ob);
       if (ob.solid) {
         if (ob.spared) { for (const racer of ob.spared) if (!touches(racer, ob)) ob.spared.delete(racer); }
         const hitter = race.field.find(racer => !ob.spared?.has(racer) && !racer.remote && racer.dead <= 0 && !racer.airborne && !(racer.isPlayer && (car.wrecked > 0 || car.overturned || car.airborne)) && touches(racer, ob));

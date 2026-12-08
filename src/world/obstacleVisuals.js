@@ -171,15 +171,18 @@ const BUILDERS = {
     }
   },
   barrier(body) {                                    // dois rolos infláveis empilhados, de través na pista (eixo x), com listras
+    const big = new THREE.Group();                     // as medidas abaixo são metade do tamanho final
+    big.scale.setScalar(2);
+    body.add(big);                                     // por fora do `body`, que é quem a animação de encher escala
     const roll = (y, radius) => {
-      add(body, cylinder(radius, radius, 1.4, 10).rotateZ(Math.PI / 2), 0xd02820, 0, y, 0);
-      for (const x of [-0.7, 0.7]) add(body, ball(radius, 1), 0xd02820, x, y, 0);   // pontas arredondadas: 2,2 m, a largura de um carro
-      for (const x of [-0.35, 0.35]) add(body, cylinder(radius + 0.03, radius + 0.03, 0.26, 10).rotateZ(Math.PI / 2), 0xf0ece4, x, y, 0);
+      add(big, cylinder(radius, radius, 3.6, 10).rotateZ(Math.PI / 2), 0xd02820, 0, y, 0);
+      for (const x of [-1.8, 1.8]) add(big, ball(radius, 1), 0xd02820, x, y, 0);   // pontas arredondadas: 8,8 m, metade da pista
+      for (const x of [-1.25, -0.42, 0.42, 1.25]) add(big, cylinder(radius + 0.03, radius + 0.03, 0.26, 10).rotateZ(Math.PI / 2), 0xf0ece4, x, y, 0);
     };
     roll(0.42, 0.42);
     roll(1.2, 0.38);
-    add(body, box(0.12, 0.2, 0.12), 0x3a3a40, 0.6, 1.62, 0);   // válvula
-    for (const x of [-0.65, 0.65]) add(body, box(0.5, 0.06, 1.0), 0x7a1810, x, 0.03, 0);   // abas no chão
+    add(big, box(0.12, 0.2, 0.12), 0x3a3a40, 1.5, 1.62, 0);   // válvula
+    for (const x of [-1.7, 0, 1.7]) add(big, box(0.5, 0.06, 1.0), 0x7a1810, x, 0.03, 0);   // abas no chão
   },
   boar(body) {                                       // de frente para +x: corpo baixo e peludo, focinho comprido e presas
     const fur = 0x4a3a2e, dark = 0x2a201a;
@@ -443,6 +446,104 @@ const BUILDERS = {
       add(body, box(0.8, 1.2, 0.7), 0x2f8a3e, 0, 0.6, z);
       add(body, box(0.7, 0.3, 0.3), 0x3a9a4a, 0.8, 2.6, z * 1.8);
     }
+  },
+  // ---- Parque de Diversões ----
+  bumperCar(body) {                                  // de frente para +x: para-choque de borracha, casco, banco e a antena de faísca
+    add(body, cylinder(1.35, 1.35, 0.45, 14), 0x2a2a2e, 0, 0.35, 0).scale.set(1.05, 1, 0.75);
+    add(body, box(2.2, 0.55, 1.45), 0xd8343a, 0, 0.82, 0);
+    add(body, box(0.9, 0.35, 1.3), 0xd8343a, 0.75, 1.15, 0).rotation.z = -0.35;
+    add(body, box(2.25, 0.12, 1.5), 0xf0d030, 0, 1.08, 0);
+    add(body, box(0.3, 0.85, 1.2), 0x3a2a40, -0.65, 1.45, 0);
+    add(body, cylinder(0.3, 0.3, 0.06, 10).rotateZ(Math.PI / 2 - 0.4), 0x1a1a1a, 0.2, 1.4, 0);
+    add(body, cylinder(0.04, 0.04, 2.4, 4), 0x8a8a90, -0.95, 2.3, 0);
+    add(body, box(0.25, 0.25, 0.25), 0x80d0ff, -0.95, 3.5, 0, { fog: false });
+    for (const z of [-0.45, 0.45]) add(body, box(0.1, 0.22, 0.3), 0xfff0a0, 1.12, 0.85, z, { fog: false });
+    add(body, box(0.05, 0.4, 0.4), 0xf4ecd8, 0.4, 0.9, 0.74);   // número na lateral
+  },
+  teacup(body) {                                     // a xícara gira sobre o pires enquanto atravessa
+    add(body, cylinder(1.7, 1.7, 0.2, 16), 0xf4ecd8, 0, 0.1, 0);
+    const cup = new THREE.Group();
+    cup.position.y = 0.2;
+    body.add(cup);
+    add(cup, cylinder(1.4, 0.95, 1.3, 14), 0xe84a90, 0, 0.65, 0);
+    add(cup, new THREE.TorusGeometry(1.4, 0.1, 5, 18).rotateX(Math.PI / 2), 0xf4ecd8, 0, 1.3, 0);
+    add(cup, new THREE.TorusGeometry(0.4, 0.12, 5, 10, Math.PI).rotateZ(-Math.PI / 2), 0xe84a90, 1.45, 0.7, 0);
+    for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2; add(cup, ball(0.13, 0), 0xf4ecd8, Math.cos(a) * 1.18, 0.7, Math.sin(a) * 1.18); }
+    add(cup, cylinder(0.08, 0.08, 0.9, 5), 0x8a8a90, 0, 1.4, 0);
+    add(cup, cylinder(0.35, 0.35, 0.08, 10).rotateX(0.3), 0x3a3a40, 0, 1.85, 0);   // volante do meio
+    return { roll(step) { cup.rotation.y += step * 0.9; } };
+  },
+  clownHead(body) {                                  // caiu da fachada de alguma atração e ficou de lado, sorrindo
+    const head = new THREE.Group();
+    head.rotation.z = 0.35;
+    body.add(head);
+    add(head, ball(1.35, 1), 0xf4ecd8, 0, 1.35, 0);
+    for (const z of [-1, 1]) add(head, ball(0.75, 0), 0xf07a20, -0.2, 1.6, z * 1.1);   // cabelo
+    for (const z of [-0.45, 0.45]) {
+      add(head, box(0.12, 0.45, 0.25), 0x2a60c0, 1.28, 1.7, z).rotation.x = 0.7;
+      add(head, box(0.14, 0.12, 0.12), 0x1a1020, 1.32, 1.65, z);
+    }
+    add(head, ball(0.32, 1), 0xe02020, 1.45, 1.35, 0);
+    add(head, box(0.15, 0.22, 1.0), 0xe02020, 1.25, 0.85, 0);
+    add(head, cone(0.8, 1.6, 6), 0x8a48c0, 0, 3.1, 0).rotation.z = -0.3;
+    add(head, ball(0.25, 0), 0xf0d030, 0.25, 3.95, 0);
+    add(body, box(1.6, 0.25, 1.6), 0x5a3a2a, -0.4, 0.12, 0.3);   // pedaço da placa em que estava presa
+  },
+  // ---- Fim do Mundo ----
+  slab(body) {                                       // pedaço de viaduto: laje de concreto, asfalto por cima e vergalhões
+    const slab = new THREE.Group();
+    slab.rotation.set(0.15, 0.4, -0.12);
+    body.add(slab);
+    add(slab, box(3.4, 0.9, 2.4), 0x7a746e, 0, 0.6, 0);
+    add(slab, box(3.4, 0.2, 2.4), 0x3a3634, 0, 1.12, 0);
+    add(slab, box(0.5, 0.05, 2.2), 0xc8a040, 0.2, 1.24, 0);
+    for (let i = 0; i < 6; i++) add(slab, box(0.08, 1.4, 0.08), 0x5a2a1a, 1.7 + Math.random() * 0.3, 0.9, -1 + i * 0.4).rotation.z = -0.9 - Math.random() * 0.4;
+    add(body, new THREE.DodecahedronGeometry(0.6, 0), 0x5a5450, -1.4, 0.4, 1.2);
+    add(body, new THREE.DodecahedronGeometry(0.4, 0), 0x8a847e, 1.6, 0.3, -1.1);
+  },
+  wreck(body) {                                      // carro de capota para baixo, queimando
+    add(body, box(3.8, 0.85, 1.75), 0x4a3a34, 0, 1.05, 0);
+    add(body, box(1.9, 0.6, 1.5), 0x2a2224, -0.1, 0.32, 0);
+    for (const x of [-1.25, 1.25]) for (const z of [-0.8, 0.8]) add(body, cylinder(0.38, 0.38, 0.3, 8).rotateX(Math.PI / 2), 0x161618, x, 1.65, z);
+    add(body, box(0.1, 0.3, 1.2), 0x8a2a1a, 1.92, 1.05, 0);
+    add(body, cone(0.7, 2.2, 5), 0xff7a20, 0.6, 2.3, 0.2, { fog: false });
+    add(body, cone(0.5, 1.6, 5), 0xff4a10, -0.7, 2.1, -0.3, { fog: false });
+    add(body, cone(0.35, 1.1, 5), 0xffe070, 0.3, 1.95, -0.2, { fog: false });
+    add(body, ball(0.9, 0), 0x2a2624, 0.2, 3.8, 0).scale.set(1.3, 0.8, 1.3);   // fumaça
+  },
+  // ---- Inferno ----
+  bonePillar(body) {                                 // base na origem, coluna de vértebras para cima (tomba girando em z)
+    for (let i = 0; i < 7; i++) {
+      add(body, cylinder(0.55, 0.65, 0.8, 7), 0xe8dcc0, 0, 0.4 + i * 1.12, 0);
+      add(body, cylinder(0.32, 0.32, 0.32, 6), 0xc8b898, 0, 0.96 + i * 1.12, 0);
+      add(body, box(1.9, 0.18, 0.25), 0xd8ccb0, 0, 0.5 + i * 1.12, 0).rotation.y = i * 0.6;   // processos laterais
+    }
+    add(body, ball(0.85, 1), 0xf0e8d0, 0, 8.6, 0);
+    for (const z of [-0.3, 0.3]) add(body, ball(0.2, 0), 0xff3a10, 0.7, 8.7, z, { fog: false });
+    add(body, box(0.4, 0.3, 0.6), 0xf0e8d0, 0.55, 8.1, 0);
+    for (const z of [-1, 1]) add(body, cone(0.2, 1.1, 5), 0x3a2a24, 0, 9.5, z * 0.5).rotation.x = -z * 0.5;
+  },
+  cage(body) {                                       // jaula de ferro com um esqueleto dentro e o pedaço de corrente
+    add(body, cylinder(1.35, 1.35, 0.25, 10), 0x3a3436, 0, 0.12, 0);
+    add(body, cylinder(1.35, 1.35, 0.2, 10), 0x3a3436, 0, 2.6, 0);
+    for (let i = 0; i < 10; i++) { const a = i / 10 * Math.PI * 2; add(body, box(0.1, 2.5, 0.1), 0x4a4446, Math.cos(a) * 1.28, 1.35, Math.sin(a) * 1.28); }
+    add(body, cone(1.35, 0.9, 10), 0x3a3436, 0, 3.15, 0);
+    for (let k = 0; k < 4; k++) add(body, new THREE.TorusGeometry(0.25, 0.07, 4, 8).rotateY(k % 2 ? Math.PI / 2 : 0), 0x5a5456, 0, 3.8 + k * 0.42, 0);
+    add(body, ball(0.36, 0), 0xe8dcc0, 0.2, 1.4, 0);
+    add(body, box(0.18, 0.8, 0.5), 0xe8dcc0, 0.2, 0.75, 0);
+    for (const z of [-0.12, 0.12]) add(body, box(0.06, 0.08, 0.08), 0xff3a10, 0.52, 1.45, z, { fog: false });
+  },
+  stakes(body) {                                     // estacas de obsidiana fincadas, com a ponta em brasa
+    for (const [x, z, h, lean] of [[0, 0, 2.6, 0.12], [0.7, 0.6, 1.9, -0.25], [-0.6, -0.5, 2.2, 0.3], [0.4, -0.8, 1.5, -0.1]]) {
+      const stake = new THREE.Group();
+      stake.position.set(x, 0, z);
+      stake.rotation.set(lean, 0, lean * 0.7);
+      body.add(stake);
+      add(stake, cone(0.32, h, 5), 0x1a1014, 0, h / 2, 0);
+      add(stake, cone(0.14, h * 0.3, 5), 0xff5a10, 0, h * 0.86, 0, { fog: false });
+    }
+    add(body, cylinder(1.4, 1.6, 0.15, 10), 0x2a0a08, 0, 0.07, 0);
+    add(body, cylinder(0.9, 0.9, 0.17, 10), 0xc02a10, 0, 0.08, 0, { fog: false });   // poça de brasa
   },
 };
 

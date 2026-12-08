@@ -1,5 +1,5 @@
 import { VIEW } from '../config.js';
-import { ctxText, plotText, textWidth } from '../art/font.js';
+import { ctxText, textWidth } from '../art/font.js';
 import { loadPng, pngNow } from '../cabin/pngPixels.js';
 
 // Peças visuais compartilhadas pelas telas de menu, no estilo "grid de largada": quase preto, branco,
@@ -358,33 +358,6 @@ export function drawTooltip(ctx, info, pointerX, y) {
   chamferRect(ctx, shrink(box, 1), 1, COLOR.tooltip);
   ctxText(ctx, info.title, x + 8, box.y + 5, COLOR.selected);
   lines.forEach((line, i) => ctxText(ctx, line, x + 8, box.y + 17 + i * 10, COLOR.muted));
-}
-
-// Logo inclinado (itálico em pixels), com contorno escuro, sombra vermelha e preenchimento de branco a amarelo.
-// São milhares de pixels: desenha uma vez numa tela própria e depois só copia.
-const logos = new Map();
-function paintLogo(text, scale) {
-  const height = 7 * scale, lean = py => Math.floor((height - py) / (scale * 1.5)), pad = 2;
-  const canvas = document.createElement('canvas');
-  canvas.width = textWidth(text, scale) + lean(0) + pad + 4;
-  canvas.height = height + pad + 4;
-  const ctx = canvas.getContext('2d');
-  const bands = ['#ffffff', '#ffffff', '#f6ff9a', '#e8ff3a', '#c8de18'];
-  const plot = (dx, dy, color) => plotText(text, (px, py) => {
-    ctx.fillStyle = typeof color === 'function' ? color(py) : color;
-    ctx.fillRect(pad + px + lean(py) + dx, pad + py + dy, 1, 1);
-  }, scale);
-  for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1], [3, 3], [2, 3], [3, 2]]) plot(dx, dy, COLOR.ink);
-  plot(2, 2, '#e6243a');
-  plot(0, 0, py => bands[Math.min(bands.length - 1, Math.floor(py / height * bands.length))]);
-  return { canvas, pad };
-}
-
-export function drawLogo(ctx, text, x, y, scale = 4) {
-  const key = `${scale}:${text}`;
-  if (!logos.has(key)) logos.set(key, paintLogo(text, scale));
-  const { canvas, pad } = logos.get(key);
-  ctx.drawImage(canvas, x - pad, y - pad);
 }
 
 export function pointerOnStage(event, stage) {

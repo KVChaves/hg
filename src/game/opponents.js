@@ -14,6 +14,7 @@ import { absorbShield } from './shield.js';
 import { OPPONENT_PROFILES } from './opponentProfiles.js';
 import { styleOf } from './botStyles.js';
 import { createTactics, planTactics, steerByTactics } from './botTactics.js';
+import { avoidObstacles } from './botAvoidance.js';
 import { TRAP_TYPES } from './trapTypes.js';
 import { upgradeFactor } from './shop.js';
 import { buildWeapon, bulletHit } from './weaponParts.js';
@@ -448,7 +449,7 @@ function steerToJumpBoost(op) {
   op.laneHold = Math.max(op.laneHold, 0.3);
 }
 
-export function updateOpponent(op, dt, field, racing, activeTraps, time = 0) {
+export function updateOpponent(op, dt, field, racing, activeTraps, time = 0, obstacles = []) {
   op.nitroActive = false;
   if (op.sunk > 0) { sinkOpponent(op, dt); return; }
   if (op.dead > 0) {
@@ -473,6 +474,11 @@ export function updateOpponent(op, dt, field, racing, activeTraps, time = 0) {
     dodgeTraps(op, activeTraps);
     if (track.boosts.length) steerToJumpBoost(op);
     if (track.splits.length || track.bridges.some(bridge => bridge.half < TRACK_WIDTH / 2)) steerForNarrows(op);
+    // Por último, para nada acima apontar a faixa de volta para um obstáculo.
+    const sample = Math.floor((((op.dist % track.length) + track.length) % track.length) / track.step) % track.count;
+    let room = Math.min(LANE_LIMIT, track.wall[sample] - WALL_MARGIN);
+    if (onBridge(op.dist)) room = Math.min(room, bridgeHalfAt(op.dist) - DECK_MARGIN);
+    target = Math.min(target, avoidObstacles(op, obstacles, room));
     op.dodgeTime -= dt;
     shiftGear(op, op.v, !op.airborne && op.v < target, dt);
     const accel = engineAccel(op, op.v, topSpeed) + (op.nitroActive ? NITRO_ACCEL * (op.blueNitro > 0 ? BLUE_NITRO.accel : 1) : 0);

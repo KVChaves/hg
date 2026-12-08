@@ -7,7 +7,9 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <link rel="manifest" href="manifest.json">
-  <title>CTI Racers 2</title>
+  <link rel="icon" type="image/png" href="assets/ui/logo-64.png">
+  <link rel="apple-touch-icon" href="assets/ui/logo-192.png">
+  <title>CTI Racers 3</title>
   <link rel="stylesheet" href="css/style.css">
   <script type="importmap">
     { "imports": { "three": "./vendor/three/three.module.js" } }
@@ -16,6 +18,11 @@
 <body>
   <div id="wrap">
     <div id="stage">
+      <!-- Capa e título da tela inicial, em resolução cheia, atrás do canvas transparente do carro. -->
+      <div id="cover" hidden>
+        <img id="cover-art" src="assets/ui/capa.jpeg" alt="">
+        <img id="cover-title" src="assets/ui/titulo.png" alt="CTI Racers 3">
+      </div>
       <canvas id="gl"></canvas>
       <canvas id="hud"></canvas>
     </div>

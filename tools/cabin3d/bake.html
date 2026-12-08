@@ -5,7 +5,7 @@
 // Fotografa o modelo (model.js) do olho do piloto, uma vez para cada parede da caixa de cabin/shell/shell.js.
 // Como todas as fotos saem do mesmo ponto, as emendas fecham sozinhas. Chamado por bake.py.
 import * as THREE from 'three';
-import { buildCabin, loadTextures } from './model.js';
+import { buildCabin, loadTextures, THEMES } from './model.js';
 
 const HH = Math.tan(35 * Math.PI / 180), HW = HH * 16 / 9;
 const BACK = 1.1, BOTTOM = -1.3;
@@ -36,13 +36,15 @@ function shoot(scene, { size, look, up, distance, rect: [left, right, top, botto
 }
 
 try {
-  await loadTextures();
-  for (const open of [false, true]) {
-    const scene = new THREE.Scene();
-    scene.add(buildCabin({ open }));
-    for (const [name, view] of Object.entries(VIEWS)) {
-      if (open && (name === 'ceiling' || name === 'front-skirt')) continue;
-      await fetch(`/save/${name}${open ? '-open' : ''}`, { method: 'POST', body: shoot(scene, view) });
+  for (const [theme, { output }] of Object.entries(THEMES)) {
+    await loadTextures(theme);
+    for (const open of [false, true]) {
+      const scene = new THREE.Scene();
+      scene.add(buildCabin({ open, theme }));
+      for (const [name, view] of Object.entries(VIEWS)) {
+        if (open && (name === 'ceiling' || name === 'front-skirt')) continue;
+        await fetch(`/save/${output}/${name}${open ? '-open' : ''}`, { method: 'POST', body: shoot(scene, view) });
+      }
     }
   }
   await fetch('/done', { method: 'POST' });

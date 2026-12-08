@@ -5,6 +5,7 @@ import { createAtmosphere } from './atmosphere.js';
 import { buildTunnels } from './tunnels.js';
 import { buildWalls } from './walls.js';
 import { buildEpicSections, buildLedges } from './epicVisuals.js';
+import { buildFerrisWheels } from './ferrisWheelVisual.js';
 import { buildCastle, castleFootprint } from './castle.js';
 import { buildBeltSites, buildBoostSites, buildGustSites, buildHazardSites, buildStormSites } from './hazardSites.js';
 import { createRandom, generateTrack, isOverChasm, surfaceAt, track, trackAt, valleyReach } from './track.js';
@@ -62,12 +63,13 @@ function addGround(group, biome, bounds, groundMaterial) {
   const minX = bounds.minX - GROUND_MARGIN, minZ = bounds.minZ - GROUND_MARGIN;
   const width = bounds.maxX + GROUND_MARGIN - minX, depth = bounds.maxZ + GROUND_MARGIN - minZ;
   const nx = Math.ceil(width / GROUND_CELL), nz = Math.ceil(depth / GROUND_CELL);
+  const tile = biome.ground.tile ?? GROUND_TILE;     // metros por repetição da textura do chão
   const pos = new Float32Array((nx + 1) * (nz + 1) * 3), uv = new Float32Array((nx + 1) * (nz + 1) * 2), index = [];
   for (let j = 0; j <= nz; j++) {
     for (let i = 0; i <= nx; i++) {
       const x = minX + width * i / nx, z = minZ + depth * j / nz, v = j * (nx + 1) + i;
       pos.set([x, track.meshHeightAt(x, z), z], v * 3);
-      uv.set([x / GROUND_TILE, z / GROUND_TILE], v * 2);
+      uv.set([x / tile, z / tile], v * 2);
       if (i < nx && j < nz) index.push(v, v + nx + 1, v + 1, v + 1, v + nx + 1, v + nx + 2);
     }
   }
@@ -306,12 +308,14 @@ function spotChecker() {
 }
 
 // Trechos sem túnel nem parte épica, onde cabem enfeites na beira ou por cima da pista.
-function openCheck({ tunnels, epics }) {
+const WHEEL_CLEAR = 30;                               // a roda-gigante e os cavaletes dela: nada de cenário colado
+function openCheck({ tunnels, epics, wheels = [] }) {
   const inside = (d, start, length) => {
     const offset = ((d - start) % track.length + track.length) % track.length;
     return offset < length || offset > track.length - OPEN_MARGIN;
   };
-  return d => ![...tunnels, ...epics].some(t => inside(d, t.start - OPEN_MARGIN, t.length + OPEN_MARGIN * 2));
+  const closed = [...tunnels, ...epics, ...wheels.map(wheel => ({ start: wheel.dist - WHEEL_CLEAR, length: WHEEL_CLEAR * 2 }))];
+  return d => !closed.some(t => inside(d, t.start - OPEN_MARGIN, t.length + OPEN_MARGIN * 2));
 }
 
 function disposeGroup(group) {
@@ -374,6 +378,14 @@ export function createWorldScene() {
     const structuresFrom = content.children.length;
     buildTunnels(content, layout, biome.tunnel);
     biomeAnimations = [];
+    // Chão que corre (lava, água) e pulsa de brilho: `ground.flow` = [u, v] por segundo, `ground.pulse` = quanto escurece.
+    if (biome.ground.flow) {
+      const [u, v] = biome.ground.flow, pulse = biome.ground.pulse ?? 0;
+      biomeAnimations.push(t => {
+        texture.offset.set(t * u, t * v);
+        if (pulse) groundMaterial.color.setScalar(1 - pulse * (0.5 + 0.5 * Math.sin(t * 1.3)));
+      });
+    }
     buildEpicSections(content, layout, biome, animation => biomeAnimations.push(animation));
     buildCastle(content, layout, biome, animation => biomeAnimations.push(animation));
     buildLedges(content, layout, biome, animation => biomeAnimations.push(animation));
@@ -384,6 +396,7 @@ export function createWorldScene() {
     buildBeltSites(content, layout, animation => biomeAnimations.push(animation));
     buildGustSites(content, layout, animation => biomeAnimations.push(animation));
     buildBoostSites(content, layout, animation => biomeAnimations.push(animation));
+    buildFerrisWheels(content, layout, animation => biomeAnimations.push(animation));
     const props = {
       pending: new Map(),
       onUpdate: animation => biomeAnimations.push(animation), group: content, layout, random: createRandom(seed + 2), bounds, heightAt: track.heightAt, spotIsClear: (() => { const isClear = spotChecker(), inCastle = castleFootprint(layout); return (x, z, distance) => isClear(x, z, distance) && !isOverChasm(x, z) && !inCastle(x, z); })(), isOpen: openCheck(layout),

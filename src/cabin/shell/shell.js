@@ -14,17 +14,25 @@ const SKIRT_HEIGHT = -HH - BOTTOM_Y;
 const materials = [];
 const loader = new THREE.TextureLoader();
 
-// Pinturas em assets/cabin/shell, geradas do modelo 3D por tools/cabin3d/bake.py. As `-open` são as dos carros sem teto.
-function shellTexture(name, onLoad) {
-  const texture = loader.load(`assets/cabin/shell/${name}.png`, onLoad);
-  texture.magFilter = texture.minFilter = THREE.NearestFilter;
-  texture.generateMipmaps = false;
-  return texture;
+// Pinturas em assets/cabin/<acabamento>, geradas do modelo 3D por tools/cabin3d/bake.py. As `-open` são as dos carros
+// sem teto.
+const NAMES = ['front', 'front-skirt', 'left', 'right', 'ceiling', 'front-open', 'left-open', 'right-open'];
+const skins = new Map();                             // pasta -> promessa das texturas
+
+function loadSkin(folder) {
+  if (!skins.has(folder)) {
+    skins.set(folder, Promise.all(NAMES.map(async name => {
+      const texture = await loader.loadAsync(`assets/cabin/${folder}/${name}.png`);
+      texture.magFilter = texture.minFilter = THREE.NearestFilter;
+      texture.generateMipmaps = false;
+      return [name, texture];
+    })).then(Object.fromEntries));
+  }
+  return skins.get(folder);
 }
 
-function panel(parent, name, width, height, position, rotation) {
-  const material = new THREE.MeshBasicMaterial({ alphaTest: 0.5, visible: false });   // aparece quando a imagem chega
-  material.map = shellTexture(name, () => { material.visible = true; });
+function panel(parent, width, height, position, rotation) {
+  const material = new THREE.MeshBasicMaterial({ alphaTest: 0.5, visible: false });   // aparece quando as imagens chegam
   materials.push(material);
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(width, height), material);
   mesh.position.set(...position);
@@ -33,20 +41,37 @@ function panel(parent, name, width, height, position, rotation) {
   return mesh;
 }
 
-// Devolve `setOpen`: troca entre a cabine fechada e a de carro sem teto.
+// Devolve `setOpen` (cabine fechada ou de carro sem teto) e `setSkin` (acabamento).
 export function buildShell(parent) {
-  const front = panel(parent, 'front', 2 * HW, 2 * HH, [0, 0, FRONT_Z], [0, 0, 0]);
-  panel(parent, 'front-skirt', 2 * HW, SKIRT_HEIGHT, [0, -HH - SKIRT_HEIGHT / 2, FRONT_Z], [0, 0, 0]);
-  const left = panel(parent, 'left', LENGTH, WALL_HEIGHT, [-HW, WALL_MID_Y, MID_Z], [0, Math.PI / 2, 0]);
-  const right = panel(parent, 'right', LENGTH, WALL_HEIGHT, [HW, WALL_MID_Y, MID_Z], [0, -Math.PI / 2, 0]);
-  const ceiling = panel(parent, 'ceiling', 2 * HW, LENGTH, [0, HH, MID_Z], [Math.PI / 2, 0, 0]);
+  const walls = {
+    front: panel(parent, 2 * HW, 2 * HH, [0, 0, FRONT_Z], [0, 0, 0]),
+    'front-skirt': panel(parent, 2 * HW, SKIRT_HEIGHT, [0, -HH - SKIRT_HEIGHT / 2, FRONT_Z], [0, 0, 0]),
+    left: panel(parent, LENGTH, WALL_HEIGHT, [-HW, WALL_MID_Y, MID_Z], [0, Math.PI / 2, 0]),
+    right: panel(parent, LENGTH, WALL_HEIGHT, [HW, WALL_MID_Y, MID_Z], [0, -Math.PI / 2, 0]),
+    ceiling: panel(parent, 2 * HW, LENGTH, [0, HH, MID_Z], [Math.PI / 2, 0, 0]),
+  };
 
-  const closed = [front, left, right].map(mesh => mesh.material.map);
-  const openMaps = ['front-open', 'left-open', 'right-open'].map(name => shellTexture(name));
+  let open = false, folder = null, textures = null;
+  function paint() {
+    walls.ceiling.visible = !open;
+    if (!textures) return;
+    for (const [name, mesh] of Object.entries(walls)) {
+      mesh.material.map = textures[open && textures[`${name}-open`] ? `${name}-open` : name];
+      mesh.material.visible = true;
+    }
+  }
   return {
-    setOpen(open) {
-      [front, left, right].forEach((mesh, i) => { mesh.material.map = open ? openMaps[i] : closed[i]; });
-      ceiling.visible = !open;
+    setOpen(next) {
+      open = next;
+      paint();
+    },
+    async setSkin(next) {
+      if (next === folder) return;
+      folder = next;
+      const loaded = await loadSkin(next);
+      if (folder !== next) return;                   // trocaram de novo enquanto carregava
+      textures = loaded;
+      paint();
     },
   };
 }

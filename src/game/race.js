@@ -1,5 +1,5 @@
 import { CAR_MAX_HP, LAPS, TRACK_WIDTH } from '../config.js';
-import { beltPush, boostAt, bridgeHalfAt, CLIFF_EDGE, splitAt, gustAt, hazardAt, raceClock, inFlightZone, inGap, isEpic, ledgeAt, nearestIndex, onBridge, OPEN_WALL, surfaceAt, track, trackAt, valleyRise, valleySlope, wrapDistance } from '../world/track.js';
+import { beltPush, boostAt, bridgeHalfAt, CLIFF_EDGE, splitAt, forkAt, gustAt, hazardAt, raceClock, inFlightZone, inGap, isEpic, ledgeAt, nearestIndex, onBridge, OPEN_WALL, surfaceAt, track, trackAt, valleyRise, valleySlope, wrapDistance } from '../world/track.js';
 import { gridDistance, gridLane } from './startGrid.js';
 import { BOOST_SPEED, BOOST_TIME, crashDamage, damagePlayer, resetCar, trackCapsizes } from './car.js';
 import { resetRig, rigLean } from './carRoll.js';
@@ -97,6 +97,25 @@ export function createRace(car, opponents, { onCrash, onDestroyed, onContact }) 
     car.yaw += Math.sign(error) * Math.min(Math.abs(error), WALL_TURN_RATE * dt);
   }
 
+  // Leva o carro até `limit` metros do centro da pista, tirando a velocidade contra a parede. `into`: lado em que ela
+  // está (1 direita, -1 esquerda). Devolve o novo afastamento.
+  function hitWall(i, offset, limit, into, dt) {
+    const nx = -track.tz[i], nz = track.tx[i], push = limit - offset;
+    car.x += nx * push;
+    car.z += nz * push;
+    const vn = car.vx * nx + car.vz * nz;
+    if (vn * into > 0) {
+      const impact = Math.abs(vn), enclosed = track.enclosed[i] === 1;       // no túnel a parede raspa em vez de rebater
+      const bounce = 1 + (enclosed ? TUNNEL_WALL_BOUNCE : WALL_BOUNCE);
+      reportWallCrash(impact);
+      car.vx -= nx * vn * bounce;
+      car.vz -= nz * vn * bounce;
+      crashDamage(car, Math.max(0, impact - (enclosed ? TUNNEL_SCRAPE_SPEED : 0)) * IMPACT_DAMAGE / CAR_MAX_HP);
+    }
+    turnAlongWall(nx * into, nz * into, track.tx[i], track.tz[i], dt);
+    return limit;
+  }
+
   function updatePlayerOnTrack(dt) {
     const { length, step, px, pz, tx, tz } = track;
     const i = car.trackIndex = nearestIndex(car.x, car.z, car.trackIndex);
@@ -111,21 +130,12 @@ export function createRace(car, opponents, { onCrash, onDestroyed, onContact }) 
     const flying = car.airborne || car.sunk > 0, jumping = car.jump?.type === 'jump' || car.jump?.type === 'castle';
     car.overboard = flying && !track.gap[i] && jumping && Math.abs(offset) > wall + PARAPET_GRAB;
     if ((flying && track.gap[i]) || car.overboard) wall = car.jump?.sideWall ?? Infinity;   // `sideWall`: a rocha da ravina da mina
-    if (Math.abs(offset) > wall) {
-      const sign = Math.sign(offset), nx = -tz[i], nz = tx[i], push = wall * sign - offset;
-      car.x += nx * push;
-      car.z += nz * push;
-      offset = wall * sign;
-      const vn = car.vx * nx + car.vz * nz;
-      if (vn * sign > 0) {
-        const impact = Math.abs(vn), enclosed = track.enclosed[i] === 1;     // no túnel a parede raspa em vez de rebater
-        const bounce = 1 + (enclosed ? TUNNEL_WALL_BOUNCE : WALL_BOUNCE);
-        reportWallCrash(impact);
-        car.vx -= nx * vn * bounce;
-        car.vz -= nz * vn * bounce;
-        crashDamage(car, Math.max(0, impact - (enclosed ? TUNNEL_SCRAPE_SPEED : 0)) * IMPACT_DAMAGE / CAR_MAX_HP);
-      }
-      turnAlongWall(nx * sign, nz * sign, tx[i], tz[i], dt);
+    const fork = forkAt(s);                            // bifurcação da mina: parede no meio e a de fora mais justa
+    if (fork) wall -= fork.room;
+    if (Math.abs(offset) > wall) offset = hitWall(i, offset, wall * Math.sign(offset), Math.sign(offset), dt);
+    if (fork && Math.abs(offset) < fork.inner) {
+      const side = Math.sign(offset) || 1;
+      offset = hitWall(i, offset, fork.inner * side, -side, dt);
     }
     car.enclosed = track.enclosed[i] === 1;
     car.icy = track.bridge[i] === 1;
@@ -473,7 +483,7 @@ export function createRace(car, opponents, { onCrash, onDestroyed, onContact }) 
     }
     for (const op of opponents) {
       if (op.remote) updateRemoteRacer(op, dt);
-      else updateOpponent(op, dt, field, race.started, activeTraps, race.time);
+      else updateOpponent(op, dt, field, race.started, activeTraps, race.time, race.obstacles);
       if (op.remote) op.effects.cloak = Math.max(0, op.effects.cloak - dt);   // entre um retrato e outro da rede
       else if (op.dead > 0) op.effects.cloak = 0;    // destruído, a camuflagem acaba
       op.model.setCloak(cloakLevel(op));

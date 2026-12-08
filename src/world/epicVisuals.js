@@ -40,6 +40,27 @@ function addTube(group, { start, length }, style) {
   for (let d = 0; d <= to - from; d += RIB_EVERY) group.add(new THREE.Mesh(tubeBand(from + d - 0.5, from + d + 0.5, TUBE_RADIUS - 0.3, 0, full), material(style.rib)));
   for (const line of style.lines) group.add(new THREE.Mesh(tubeBand(from, to, TUBE_RADIUS - 0.4, line.angle - line.width, line.angle + line.width), material(line.color, { fog: false })));
   for (const d of [from, to]) group.add(new THREE.Mesh(tubeBand(d - PORTAL_DEPTH / 2, d + PORTAL_DEPTH / 2, TUBE_RADIUS + PORTAL_GROW, 0, full), material(style.portal)));
+  if (style.teeth) addTeeth(group, from, style.teeth);
+}
+
+// Boca de besta na entrada do tubo (Inferno): presas em volta da borda, apontando para o eixo. Vão da parede até
+// TEETH_REACH m do eixo, sempre por fora da faixa em que a estrada gira, então não encostam em ninguém.
+const TEETH = 20, TEETH_REACH = 11.2;
+function addTeeth(group, distance, color) {
+  const t = trackAt(distance), center = new THREE.Vector3(t.x, t.y + TWIST_RADIUS, t.z), material = new THREE.MeshBasicMaterial({ color });
+  const gum = new THREE.MeshBasicMaterial({ color: 0x5a0a10 }), up = new THREE.Vector3(0, 1, 0);
+  for (let i = 0; i < TEETH; i++) {
+    const theta = i / TEETH * Math.PI * 2, length = (TUBE_RADIUS + PORTAL_GROW - TEETH_REACH) * (i % 2 ? 0.7 : 1);
+    const dir = new THREE.Vector3(-t.tz * Math.cos(theta), Math.sin(theta), t.tx * Math.cos(theta));
+    const tooth = new THREE.Mesh(new THREE.ConeGeometry(0.9, length, 5), material);
+    tooth.quaternion.setFromUnitVectors(up, dir.clone().negate());
+    tooth.position.copy(center).addScaledVector(dir, TUBE_RADIUS + PORTAL_GROW - length / 2);
+    group.add(tooth);
+  }
+  const lip = new THREE.Mesh(new THREE.TorusGeometry(TUBE_RADIUS + PORTAL_GROW + 0.6, 1.4, 6, 32), gum);
+  lip.position.copy(center);
+  lip.rotation.y = Math.atan2(-t.tx, -t.tz);
+  group.add(lip);
 }
 
 // Faixa sólida que acompanha a pista entre `from` e `to`, de `left` a `right` metros do centro, com o topo e a
@@ -461,6 +482,216 @@ function addVolcano(group, { gaps: [[from, to]], water, floor }, onUpdate) {
   });
 }
 
+// Prédio caído (Fim do Mundo): um arranha-céu de 144 andares tombado numa fenda. A pista chega ao alto de um morro,
+// passa para a fachada dele e desce a fachada inteira numa reta só, sem mureta nenhuma. O prédio é o deck da
+// ponte: fachada de vidro e concreto em cima (andares de 3,6 m passando por baixo do carro, colunas de janelas no
+// sentido da pista), laterais com janelas estouradas e pegando fogo, e corpo até o fundo da fenda. Números de andar
+// pintados no vidro contam a descida. Na ponta de cima, a coroa do prédio com a caixa d'água, a antena e o letreiro
+// de neon caído para o lado; na de baixo, o pé arrancado com vergalhões e o saguão esmagado.
+const FLOOR = 3.6, BAY = 2.75, BUILDING_SKIRT = 0.6, WARNING_EVERY = 18, FLOOR_SIGN_EVERY = 10;
+function facadeTexture({ lit = 0.1, broken = 0.18, fire = 0.04, tone = 1 } = {}) {
+  const cell = 16, size = cell * 4, canvas = document.createElement('canvas');
+  canvas.width = canvas.height = size;
+  const ctx = canvas.getContext('2d'), shade = hex => { const n = parseInt(hex.slice(1), 16), f = c => Math.min(255, Math.round(c * tone)); return `rgb(${f(n >> 16)},${f((n >> 8) & 255)},${f(n & 255)})`; };
+  ctx.fillStyle = shade('#8a8682'); ctx.fillRect(0, 0, size, size);               // concreto entre as janelas
+  for (let i = 0; i < 220; i++) { ctx.fillStyle = shade(Math.random() < 0.5 ? '#7a7672' : '#9a9692'); ctx.fillRect(Math.random() * size | 0, Math.random() * size | 0, 1, 1); }
+  // Cada célula: um vão (coluna, através da pista) por um andar (ao longo da pista). A faixa de concreto do
+  // andar (peitoril) atravessa a pista; as colunas correm no sentido dela.
+  for (let floor = 0; floor < 4; floor++) for (let bay = 0; bay < 4; bay++) {
+    const x = bay * cell, y = floor * cell, roll = Math.random();
+    ctx.fillStyle = shade('#6a6662'); ctx.fillRect(x, y, 2, cell);                   // coluna
+    ctx.fillStyle = shade('#b0aca6'); ctx.fillRect(x, y + cell - 4, cell, 4);        // peitoril claro
+    ctx.fillStyle = shade('#5a5652'); ctx.fillRect(x, y + cell - 1, cell, 1);
+    const gx = x + 3, gy = y + 1, gw = cell - 4, gh = cell - 6;
+    if (roll < fire) {                                                               // janela em chamas
+      ctx.fillStyle = '#ff7a18'; ctx.fillRect(gx, gy, gw, gh);
+      ctx.fillStyle = '#ffd060'; ctx.fillRect(gx + 2, gy + 3, gw - 4, gh - 5);
+      ctx.fillStyle = 'rgba(20,14,12,.7)'; ctx.fillRect(gx, gy - 1, gw, 2);
+    } else if (roll < fire + lit) {                                                  // luz acesa lá dentro
+      ctx.fillStyle = '#e8b050'; ctx.fillRect(gx, gy, gw, gh);
+      ctx.fillStyle = '#f8d890'; ctx.fillRect(gx + 1, gy + 1, 3, gh - 2);
+    } else if (roll < fire + lit + broken) {                                         // estourada: buraco escuro e cacos
+      ctx.fillStyle = '#0c0a0a'; ctx.fillRect(gx, gy, gw, gh);
+      ctx.fillStyle = shade('#a8b4c0'); ctx.fillRect(gx, gy, 3, 2); ctx.fillRect(gx + gw - 2, gy + gh - 3, 2, 3); ctx.fillRect(gx + 5, gy + gh - 1, 3, 1);
+    } else {                                                                         // vidro espelhado com reflexo
+      ctx.fillStyle = shade(roll < 0.7 ? '#2a3442' : '#34404e'); ctx.fillRect(gx, gy, gw, gh);
+      ctx.fillStyle = shade('#4e5e70'); for (let k = 0; k < 4; k++) ctx.fillRect(gx + 1 + k * 2, gy + gh - 2 - k * 2, 2, 1);
+      ctx.fillStyle = shade('#1e2630'); ctx.fillRect(gx + gw / 2 | 0, gy, 1, gh);   // montante do caixilho
+    }
+  }
+  ctx.fillStyle = 'rgba(16,12,10,.5)';                                                // rachaduras e fuligem
+  for (let i = 0; i < 4; i++) { let x = Math.random() * size, y = Math.random() * size; for (let k = 0; k < 18; k++) { ctx.fillRect(x | 0, y | 0, 1, 1); x += Math.random() * 2 - 1; y += Math.random() * 2 - 0.4; } }
+  const texture = pixelTexture(canvas);
+  texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+  return texture;
+}
+
+// Faixa ao longo do prédio entre dois cantos da seção ([lateral, altura a partir da pista]); as coordenadas de
+// textura seguem a fachada: `u` atravessa (4 vãos por imagem) e `v` corre com os andares (4 por imagem).
+// `bottomOf` (com 'bottom' no lugar da altura): canto que desce até o fundo da fenda, a `span` m do outro.
+function buildingFace(from, to, [la, ya], [lb, yb], bottomOf = null, span = 0) {
+  const steps = Math.max(1, Math.round((to - from) / track.step)), pos = [], uv = [], index = [];
+  const across = (bottomOf ? span : Math.hypot(lb - la, yb - ya)) / (BAY * 4);
+  for (let i = 0; i <= steps; i++) {
+    const distance = from + (to - from) * i / steps, t = trackAt(distance), v = (distance - from) / (FLOOR * 4);
+    const yOf = y => (bottomOf && y === 'bottom' ? bottomOf(t) : t.y + y);
+    pos.push(t.x - t.tz * la, yOf(ya), t.z + t.tx * la, t.x - t.tz * lb, yOf(yb), t.z + t.tx * lb);
+    uv.push(0, v, across, v);
+    if (i < steps) index.push(i * 2, i * 2 + 2, i * 2 + 1, i * 2 + 1, i * 2 + 2, i * 2 + 3);
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  geometry.setIndex(index);
+  return geometry;
+}
+
+function signTexture(text, color, glow, width = 64, height = 16) {
+  const canvas = document.createElement('canvas');
+  canvas.width = width; canvas.height = height;
+  const ctx = canvas.getContext('2d');
+  ctx.font = `bold ${height - 3}px monospace`;
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  if (glow) { ctx.fillStyle = glow; for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) ctx.fillText(text, width / 2 + dx, height / 2 + 1 + dy); }
+  ctx.fillStyle = color; ctx.fillText(text, width / 2, height / 2 + 1);
+  return pixelTexture(canvas);
+}
+
+function addFallenBuilding(group, { start, length, half, below }, onUpdate) {
+  const end = start + length, outer = half + BUILDING_SKIRT, depth = below + 6, yawAt = t => Math.atan2(-t.tx, -t.tz);
+  const bottomOf = t => t.y - depth, sample = d => ({ ...trackAt(d) });   // trackAt devolve sempre o mesmo objeto
+  const at = (t, lateral, y) => new THREE.Vector3(t.x - t.tz * lateral, y, t.z + t.tx * lateral);
+  const box = (w, h, d, position, yaw, material, tilt = 0, roll = 0) => {
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), material);
+    mesh.position.copy(position);
+    mesh.rotation.order = 'YXZ';
+    mesh.rotation.set(tilt, yaw, roll);
+    group.add(mesh);
+    return mesh;
+  };
+  const slopeAt = t => Math.atan(t.slope ?? 0);
+
+  // Corpo: fachada de cima (a pista), as duas laterais até o fundo da fenda e a quina clara.
+  const top = new THREE.MeshBasicMaterial({ map: facadeTexture(), side: THREE.DoubleSide });
+  group.add(new THREE.Mesh(buildingFace(start, end, [-outer, 0], [outer, 0]), top));
+  const sideMap = facadeTexture({ lit: 0.08, broken: 0.3, fire: 0.08, tone: 0.78 });
+  sideMap.repeat.set(1, 1);
+  const side = new THREE.MeshBasicMaterial({ map: sideMap, side: THREE.DoubleSide });
+  for (const s of [-1, 1]) group.add(new THREE.Mesh(buildingFace(start, end, [s * outer, -0.02], [s * outer, 'bottom'], bottomOf, depth), side));
+  const corner = new THREE.MeshBasicMaterial({ color: 0xc8c2b8 });
+  for (const s of [-1, 1]) group.add(new THREE.Mesh(slabGeometry(start, end, s > 0 ? outer - 0.5 : -outer - 0.1, s > 0 ? outer + 0.1 : -outer + 0.5, t => t.y + 0.04, t => t.y - 0.8), corner));
+  // Colunas de concreto saltadas nas laterais, de cima a baixo do prédio (seis por lado, a cada vão duplo).
+  const rib = new THREE.MeshBasicMaterial({ color: 0x7a7672 });
+  for (const s of [-1, 1]) for (let k = 1; k < 6; k++) {
+    const y = -depth * k / 6;
+    group.add(new THREE.Mesh(slabGeometry(start, end, s > 0 ? outer : -outer - 0.5, s > 0 ? outer + 0.5 : -outer, t => t.y + y + 0.35, t => t.y + y - 0.35), rib));
+  }
+
+  // Números de andar pintados no vidro, de dez em dez, descendo até o térreo.
+  const floors = Math.round(length / FLOOR), paint = new THREE.MeshBasicMaterial({ transparent: true, alphaTest: 0.3, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4, side: THREE.DoubleSide });
+  for (let floor = Math.floor(floors / FLOOR_SIGN_EVERY) * FLOOR_SIGN_EVERY; floor > 0; floor -= FLOOR_SIGN_EVERY) {
+    const d = start + (floors - floor) * FLOOR;
+    if (d < start + 12 || d > end - 12) continue;
+    const material = paint.clone();
+    material.map = signTexture(String(floor), '#e8dcc0', null, 32, 16);
+    const quad = buildingFace(d - 1.6, d + 1.6, [-3.2, 0.03], [3.2, 0.03]);
+    // A imagem do número vai inteira no quadrado (sem repetir) e de frente para quem desce.
+    const uv = quad.attributes.uv;
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, i % 2, Math.floor(i / 2) / (uv.count / 2 - 1));
+    group.add(new THREE.Mesh(quad, material));
+  }
+
+  // Luzes vermelhas de aviso nas quinas, piscando: a beira do prédio, sem mureta.
+  const warn = new THREE.MeshBasicMaterial({ color: 0xff2010, fog: false });
+  for (let d = start + 6; d < end - 4; d += WARNING_EVERY) {
+    const t = trackAt(d);
+    for (const s of [-1, 1]) box(0.5, 0.35, 0.5, at(t, s * (outer - 0.2), t.y + 0.2), yawAt(t), warn);
+  }
+
+  // Aparelhos de ar e janelas em chamas saindo das laterais, em várias alturas.
+  const unit = new THREE.MeshBasicMaterial({ color: 0x9a9690 }), grille = new THREE.MeshBasicMaterial({ color: 0x3a3836 });
+  const flame = new THREE.MeshBasicMaterial({ color: 0xff8a20, fog: false }), core = new THREE.MeshBasicMaterial({ color: 0xffe070, fog: false });
+  const smoke = new THREE.MeshBasicMaterial({ color: 0x2a2220, transparent: true, opacity: 0.55, depthWrite: false });
+  const flames = [], plumes = [];
+  for (let d = start + 6; d < end - 6; d += 4 + Math.random() * 6) {
+    const t = trackAt(d), s = Math.random() < 0.5 ? -1 : 1, y = t.y - 2 - Math.random() * (depth - 6);
+    if (Math.random() < 0.55) {
+      box(1.3, 1, 1.5, at(t, s * (outer + 0.65), y), yawAt(t), unit);
+      box(0.05, 0.7, 1.1, at(t, s * (outer + 1.32), y), yawAt(t), grille);
+    } else {
+      const fire = box(3, 1.8, 2.6, at(t, s * (outer + 1.4), y + 0.6), yawAt(t), flame, 0, s * 1.2);
+      const inner = box(1.8, 1, 1.6, at(t, s * (outer + 0.9), y + 0.4), yawAt(t), core, 0, s * 1.2);
+      flames.push({ fire, inner, phase: Math.random() * 6 });
+    }
+  }
+  for (let d = start + 40; d < end - 30; d += 70 + Math.random() * 40) {   // colunas de fumaça subindo das laterais
+    const t = trackAt(d), s = Math.random() < 0.5 ? -1 : 1;
+    for (let k = 0; k < 5; k++) {
+      const puff = new THREE.Mesh(new THREE.DodecahedronGeometry(3 + k * 1.6, 0), smoke);
+      puff.position.copy(at(t, s * (outer + 4 + k * 1.5), t.y + 2 + k * 6));
+      group.add(puff);
+      plumes.push({ puff, base: puff.position.y, phase: Math.random() * 6 + k });
+    }
+  }
+
+  // Coroa do prédio na ponta de cima: platibanda e casa de máquinas encostadas no morro, caixa d'água tombada,
+  // antena treliçada deitada para fora e o letreiro de neon pendurado na lateral, piscando.
+  const head = sample(start), concrete = new THREE.MeshBasicMaterial({ color: 0x8a847e }), dark = new THREE.MeshBasicMaterial({ color: 0x3a3634 });
+  box(outer * 2 + 1.2, depth, 1.6, at(head, 0, head.y - depth / 2), yawAt(head), concrete);
+  const tankSide = Math.random() < 0.5 ? -1 : 1;
+  const tank = new THREE.Mesh(new THREE.CylinderGeometry(3.2, 3.2, 7, 12), new THREE.MeshBasicMaterial({ color: 0x5a3a2a }));
+  tank.position.copy(at(head, tankSide * (outer + 4.5), head.y + 1));
+  tank.rotation.set(Math.PI / 2, yawAt(head) + 0.4, 0);
+  group.add(tank);
+  for (const s of [-1, 1]) box(0.3, 7, 0.3, at(head, tankSide * (outer + 4.5) + s * 2.2, head.y - 2.5), yawAt(head), dark, 0, s * 0.3);
+  // Antena: mastro treliçado saindo da quina de cima para o lado, com a luz vermelha ainda piscando na ponta.
+  const mastSide = -tankSide, mast = sample(start + 8);
+  for (let k = 0; k < 8; k++) box(0.25, 0.25, 0.25, at(mast, mastSide * (outer + 3 + k * 3), mast.y - 1 - k * 0.6), yawAt(mast), dark);
+  box(0.35, 0.35, 24, at(mast, mastSide * (outer + 12), mast.y - 3.2), yawAt(mast) + Math.PI / 2, dark, -0.07);
+  box(0.35, 0.35, 24, at(mast, mastSide * (outer + 12), mast.y - 4.6), yawAt(mast) + Math.PI / 2, dark, -0.07);
+  const tip = box(0.8, 0.8, 0.8, at(mast, mastSide * (outer + 24), mast.y - 5), yawAt(mast), warn);
+  // Letreiro: moldura de ferro saindo da lateral, perto do topo, com as letras de neon (umas apagadas).
+  const signAt = sample(start + 30), signSide = tankSide, neon = new THREE.MeshBasicMaterial({ map: signTexture('HOTEL', '#ff3a6a', '#5a0a20', 80, 18), transparent: true, alphaTest: 0.2, side: THREE.DoubleSide, fog: false });
+  const frame = box(0.6, 7, 26, at(signAt, signSide * (outer + 0.3), signAt.y - 6), yawAt(signAt), dark, -slopeAt(signAt));
+  const panel = new THREE.Mesh(new THREE.PlaneGeometry(24, 5.4), neon);
+  panel.position.copy(at(signAt, signSide * (outer + 0.7), signAt.y - 6));
+  panel.rotation.order = 'YXZ';
+  panel.rotation.set(0, yawAt(signAt) + signSide * Math.PI / 2, 0);
+  panel.rotateZ(signSide * slopeAt(signAt));
+  group.add(panel);
+  frame.visible = true;
+
+  // Pé do prédio na ponta de baixo: concreto arrancado, vergalhões tortos, a marquise do saguão esmagada e entulho.
+  const foot = sample(end), rebar = new THREE.MeshBasicMaterial({ color: 0x6a3a24 });
+  const rubble = [0x6a6460, 0x4a4440, 0x8a847e].map(color => new THREE.MeshBasicMaterial({ color }));
+  for (let i = 0; i < 14; i++) {
+    const lateral = -outer + Math.random() * outer * 2, y = foot.y - 1 - Math.random() * depth * 0.8;
+    box(0.14, 2 + Math.random() * 3, 0.14, at(foot, lateral, y), yawAt(foot), rebar, 1.2 + Math.random() * 0.6, Math.random() - 0.5);
+  }
+  for (const s of [-1, 1]) box(4 + Math.random() * 3, 3, 5, at(foot, s * (outer - 2), foot.y - 2.2), yawAt(foot) + s * 0.3, rubble[1], 0.2, s * 0.3);
+  box(outer * 2 + 4, 0.5, 4, at(sample(end - 4), 0, foot.y - 4), yawAt(foot), concrete, 0.2);   // marquise
+  for (let i = 0; i < 36; i++) {
+    const s = Math.random() < 0.5 ? -1 : 1, t = trackAt(end - 10 + Math.random() * 40), size = 0.8 + Math.random() * 2.8;
+    const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(size, 0), rubble[i % 3]);
+    rock.position.copy(at(t, s * (outer + 2 + Math.random() * 12), t.y - size * 0.3));
+    rock.rotation.set(Math.random() * 3, Math.random() * 3, 0);
+    group.add(rock);
+  }
+
+  onUpdate?.(time => {
+    for (const { fire, inner, phase } of flames) {
+      const k = 0.75 + 0.35 * Math.abs(Math.sin(time * 7 + phase)) + 0.15 * Math.sin(time * 19 + phase * 3);
+      fire.scale.set(k, 1, 1);
+      inner.scale.set(1.6 - k * 0.5, 1, 1);
+    }
+    for (const { puff, base, phase } of plumes) puff.position.y = base + Math.sin(time * 0.6 + phase) * 1.2;
+    const blink = Math.floor(time * 2) % 2 === 0;
+    warn.visible = blink;
+    tip.visible = blink;
+    neon.opacity = Math.sin(time * 23) > -0.7 || Math.floor(time * 3) % 5 ? 1 : 0.15;   // o neon falha de vez em quando
+  });
+}
+
 export function buildEpicSections(group, layout, biome, onUpdate) {
   for (const section of layout.epics) {
     if (section.type === 'twist') {
@@ -472,6 +703,7 @@ export function buildEpicSections(group, layout, biome, onUpdate) {
     } else if (section.type === 'bridge') {
       addRiver(group, section, section.water, biome.epic.abyss, false, onUpdate);
       if (section.style === 'wood') addWoodBridge(group, section);
+      else if (section.style === 'building') addFallenBuilding(group, section, onUpdate);
       else addBridge(group, section);
     } else {
       // Com vulcão a lava em volta fica lá no fundo do buraco; a que importa é a da cratera.

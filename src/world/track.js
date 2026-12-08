@@ -1,12 +1,12 @@
 import * as THREE from 'three';
 import { TRACK_WIDTH } from '../config.js';
 import { fbm } from '../art/shade.js';
-import { insertCastle, insertSerpentine, insertWaves, resample } from './trackShapes.js';
+import { insertCastle, insertSerpentine, insertStraight, insertWaves, resample } from './trackShapes.js';
 
 // Pista gerada por semente: uma curva fechada em volta do centro, reamostrada em passos iguais, apoiada
 // num relevo. `track` é sempre o mesmo objeto; gerar outra pista troca o conteúdo dele.
 
-export const track = { length: 1, count: 0, step: 1, px: null, py: null, pz: null, tx: null, tz: null, slope: null, curvature: null, turn: null, wall: null, shoulder: 0, roll: null, gap: null, epic: null, drop: null, bed: null, enclosed: null, lift: null, flight: null, bridge: null, ownFloor: null, pier: null, bridgeHalf: null, split: null, ledge: null, cliff: null, cliffSide: null, cliffFloor: null, castle: null, mount: null, blendArms: false, zones: {}, jumps: [], bridges: [], ledges: [], splits: [], darkZones: [], stormZones: [], belts: [], gusts: [], boosts: [], hazards: [], valley: null, openWall: 0, chasmRange: null, heightAt: () => 0, meshHeightAt: () => 0 };
+export const track = { length: 1, count: 0, step: 1, px: null, py: null, pz: null, tx: null, tz: null, slope: null, curvature: null, turn: null, wall: null, shoulder: 0, roll: null, gap: null, epic: null, drop: null, bed: null, enclosed: null, lift: null, flight: null, bridge: null, ownFloor: null, pier: null, bridgeHalf: null, split: null, ledge: null, cliff: null, cliffSide: null, cliffFloor: null, castle: null, mount: null, blendArms: false, zones: {}, jumps: [], bridges: [], ledges: [], splits: [], darkZones: [], stormZones: [], belts: [], gusts: [], boosts: [], hazards: [], wheels: [], valley: null, openWall: 0, chasmRange: null, heightAt: () => 0, meshHeightAt: () => 0 };
 
 const CONTROL_COUNT = 18, HARMONICS = [[2, 0.8], [3, 0.55], [4, 0.3]];
 export const OPEN_WALL = TRACK_WIDTH / 2 + 3;         // até onde o centro do carro pode sair da pista, onde ficam os muros
@@ -247,8 +247,19 @@ const WAVE_SHAPE = { keepClear: [220, 160] };
 // combina com castelo nem ondas. Fica na segunda metade da volta, para a subida até o cume caber antes dela.
 const SERPENTINE_SHAPE = { radius: 22, hairpins: 4, reach: 62, rejoin: 150, maxRejoinCurve: 1 / 110 };
 const SERPENTINE_FROM = 0.5, SERPENTINE_FINISH_CLEAR = 260;
+// Reta longa (`shape.straight`: { length, height, climb }): fica na segunda metade da volta, e a estrada sobe antes
+// dela até `height` m para descê-la inteira numa ladeira reta (straightProfile).
+const STRAIGHT_SHAPE = { rejoin: 220, maxRejoinCurve: 1 / 110 }, STRAIGHT_FROM = 0.45, STRAIGHT_FINISH_CLEAR = 200;
 function shapeTrack(sampled, random, shape) {
   let points = sampled.points.slice(0, sampled.count), castle = null, zones = {};
+  if (shape.straight) {
+    const spec = { ...STRAIGHT_SHAPE, ...shape.straight, keepClear: [sampled.length * STRAIGHT_FROM, STRAIGHT_FINISH_CLEAR] };
+    const result = insertStraight(points, sampled.step, random, spec);
+    if (!result) return null;
+    const { sampled: next, at } = resample(result.points, 3, result.marks);
+    zones = { straight: { start: at.straightFrom, length: at.straightTo - at.straightFrom } };
+    return { sampled: next, castle, zones };
+  }
   if (shape.serpentine) {
     const spec = { ...SERPENTINE_SHAPE, ...shape.serpentine, keepClear: [sampled.length * SERPENTINE_FROM, SERPENTINE_FINISH_CLEAR] };
     const result = insertSerpentine(points, sampled.step, random, spec);
@@ -305,6 +316,24 @@ function easedRamp(x, length, ease) {
   if (t <= length - e) return (e / 2 + t - e) / area;
   return (area - (length - t) ** 2 / (2 * e)) / area;
 }
+// Ladeira reta (`shape.straight`): na reta a estrada perde o relevo (fica uma linha entre as duas pontas) e ganha
+// `height` m no começo, descendo até zero no fim numa inclinação só (as pontas amaciam em STRAIGHT_EASE m). Antes da
+// reta ela sobe com inclinação `climb`, como a subida da montanha. Mexe em `py` (tira o relevo da reta) e devolve os
+// metros a mais por amostra.
+const STRAIGHT_EASE = 22, STRAIGHT_CLIMB_EASE = 60;
+function straightProfile({ count, step }, py, { start, length }, { height = 100, climb = 0.1 } = {}) {
+  const a = Math.round(start / step) % count, b = Math.round((start + length) / step) % count;
+  for (let k = a; k <= b; k++) py[k % count] = py[a] + (py[b] - py[a]) * (k - a) / (b - a);
+  const climbLength = Math.min(height / climb, start - MOUNT_START_CLEAR), from = start - climbLength;
+  const lift = new Float32Array(count);
+  for (let i = 0; i < count; i++) {
+    const d = i * step;
+    if (d < from || d > start + length) continue;
+    lift[i] = d < start ? height * easedRamp(d - from, climbLength, STRAIGHT_CLIMB_EASE) : height * (1 - easedRamp(d - start, length, STRAIGHT_EASE));
+  }
+  return lift;
+}
+
 function mountainProfile({ count, step }, zones, options) {
   const { height: wanted, grade, climb, summit } = { ...MOUNT, ...(options.mountain ?? {}) };
   const { start, length } = zones.serpentine, height = Math.min(wanted, length * grade);
@@ -332,7 +361,7 @@ export function generateTrack(seed, shape) {
     // Fora as curvas fechadas pedidas, nenhuma outra deve exigir freada (conta na curva sorteada, antes dos trechos à mão).
     const score = -Math.abs(sharp - wanted) * 2 - Math.abs(bends - wanted);
     if (score <= bestScore) continue;
-    const shaped = shape.castle || shape.waves || shape.serpentine ? shapeTrack(sampled, random, shape) : { sampled, castle: null, zones: {} };
+    const shaped = shape.castle || shape.waves || shape.serpentine || shape.straight ? shapeTrack(sampled, random, shape) : { sampled, castle: null, zones: {} };
     if (!shaped || !armsKeepApart(shaped.sampled, shaped.exempt)) continue;
     geometry = shaped.sampled === sampled ? base : fillGeometry(shaped.sampled);
     extras = shaped;
@@ -362,6 +391,17 @@ export function generateTrack(seed, shape) {
         road.steepest = Math.max(road.steepest, Math.abs(road.slope[k]));
       }
     }
+    if (extras.zones.straight) {                     // a ladeira reta: sobe antes e desce a reta inteira
+      mount = straightProfile(geometry, road.py, extras.zones.straight, shape.straight);
+      for (let k = 0; k < geometry.count; k++) road.py[k] += mount[k];
+      const { start, length } = extras.zones.straight;
+      road.steepest = 0;
+      for (let k = 0; k < geometry.count; k++) {
+        road.slope[k] = (road.py[(k + 1) % geometry.count] - road.py[(k - 1 + geometry.count) % geometry.count]) / (2 * geometry.step);
+        const d = k * geometry.step;
+        if (d < start - 20 || d > start + length + 20) road.steepest = Math.max(road.steepest, Math.abs(road.slope[k]));   // a ladeira é de propósito
+      }
+    }
     if (road.steepest <= MAX_SLOPE) break;
     heights *= RELIEF_REDUCTION;
   }
@@ -377,7 +417,7 @@ export function generateTrack(seed, shape) {
     lift: new Float32Array(geometry.count), flight: new Uint8Array(geometry.count), bridge: new Uint8Array(geometry.count), ownFloor: new Uint8Array(geometry.count),
     bridgeHalf: new Float32Array(geometry.count), split: new Float32Array(geometry.count),
     ledge: new Int8Array(geometry.count), cliff: new Float32Array(geometry.count), cliffSide: new Int8Array(geometry.count), cliffFloor: new Float32Array(geometry.count),
-    castle: extras.castle, zones: extras.zones, mount, blendArms: Boolean(mount), jumps: [], bridges: [], ledges: [], splits: [], darkZones: [], stormZones: [], belts: [], gusts: [], boosts: [], hazards: [],
+    castle: extras.castle, zones: extras.zones, mount, blendArms: Boolean(mount), jumps: [], bridges: [], ledges: [], splits: [], darkZones: [], stormZones: [], belts: [], gusts: [], boosts: [], hazards: [], wheels: [],
     heightAt: groundAt, meshHeightAt: meshAt,
   });
 }
@@ -453,6 +493,21 @@ export const bridgeHalfAt = distance => track.bridgeHalf[sampleIndex(distance)];
 export const splitAt = distance => track.split[sampleIndex(distance)];             // meia largura do buraco no meio da pista dividida (0: sem buraco)   // -1 ou 1: lado aberto do penhasco; 0: sem penhasco
 
 const offsetInto = (distance, from) => (((distance - from) % track.length) + track.length) % track.length;
+
+// Bifurcação com paredes (mina): `inner` é o mais perto do meio que o centro do carro chega e `room` o quanto o limite
+// de fora recua, para a lataria não entrar na rocha. Os dois crescem aos poucos nos metros antes da boca (e somem depois
+// da saída), então quem chega pelo meio é desviado para um lado em vez de pular de lugar. Nulo fora dela.
+const FORK_LEAD = 8, FORK_CAR_HALF = 1, FORK_MIN_HOLE = 0.25;
+export function forkAt(distance) {
+  for (const split of track.splits) {
+    if (!split.walled) continue;
+    const into = offsetInto(distance, split.start - FORK_LEAD), span = split.length + FORK_LEAD * 2;
+    if (into >= span) continue;
+    const k = Math.min(1, into / FORK_LEAD, (span - into) / FORK_LEAD);
+    return { inner: (Math.max(FORK_MIN_HOLE, splitAt(distance)) + FORK_CAR_HALF) * k, room: FORK_CAR_HALF * k };
+  }
+  return null;
+}
 
 // Trecho perigoso (vão de um salto, ponte sem borda ou beira de penhasco) que contém `distance`, ou nulo. É dele a água em que o
 // carro cai e o ponto para onde volta.

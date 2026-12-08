@@ -32,7 +32,7 @@ export const CAR_MAX_HP = 250;                       // escala do dano: tiros, b
 // `car.armor` (main.js) e os bots no `maxHp` (opponents.js).
 export const CAR_TOUGHNESS = 1.15;
 export const LOOK = { maxYaw: 1.3, maxPitchUp: 0.16, maxPitchDown: 0.1 };
-// Visão pela janela (olhar demais para a esquerda): a cabeça sai pela janela do motorista (deslocamento em metros a partir do olho, `head`)
+// Visão pela janela (tecla de olhar para trás): a cabeça sai pela janela do motorista (deslocamento em metros a partir do olho, `head`)
 // e pode virar até olhar para trás por cima do ombro esquerdo (yaw positivo é para a esquerda) e um pouco além, para pegar
 // quem vem atrás pelo outro lado. `backYaw`: para onde a tecla de olhar para trás aponta.
 export const WINDOW_VIEW = { head: { x: -0.92, y: 0.2, z: 0.15 }, minYaw: -0.45, maxYaw: 3.35, backYaw: 3.05, maxPitchUp: 0.45, maxPitchDown: 0.35 };

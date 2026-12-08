@@ -51,12 +51,11 @@ const UPGRADE_PANEL = { x: 150, y: 246, width: 170 };   // a altura sai do núme
 const TRUNK_BUTTON = { x: 328, y: 246, width: 162, height: 70 };
 const BANNER_Y = 4, BANNER_HEIGHT = 18;              // aviso do próximo mapa, no alto
 
-const INTERIOR_SHORT = { wheel: 'VOLANTE', shifter: 'CAMBIO', nitro: 'NITRO', extinguisher: 'EXTINT', health: 'VIDA', charm: 'ENFEITE', cabinColor: 'COR', hands: 'MAOS' };
-const COLOR_ONLY_INTERIOR = new Set(['cabinColor']);
+const INTERIOR_SHORT = { wheel: 'VOLANTE', shifter: 'CAMBIO', nitro: 'NITRO', extinguisher: 'EXTINT', health: 'VIDA', charm: 'ENFEITE', cabinColor: 'ACABAM', hands: 'MAOS' };
 const NO_COLOR_INTERIOR = new Set(['hands']);
 // As mãos são peça da cabine (a vista mostra o interior), mas o painel CABINE está cheio: ficam ao lado da arma.
 const CABIN_PANEL_KEYS = Object.keys(PARTS).filter(key => key !== 'hands');
-const ORIGINAL_SWATCH = { nitro: 0x8c251a, extinguisher: 0xc8261a, cabinColor: 0x4b2825 };   // amostra quando a peça está na cor original
+const ORIGINAL_SWATCH = { nitro: 0x8c251a, extinguisher: 0xc8261a };   // amostra quando a peça está na cor original
 
 // Dado de pixel para o botão de sortear o visual.
 function diceThumb() {
@@ -93,7 +92,7 @@ export function createGarageScreen({ stage, cabin, customs, equipment, getName, 
   });
 
   const slots = [
-    ...Object.keys(PARTS).map(key => makeSlot('interior', 'cabine', key, INTERIOR_SHORT[key], interiorThumb, COLOR_ONLY_INTERIOR.has(key) ? null : PARTS[key].options, !NO_COLOR_INTERIOR.has(key))),
+    ...Object.keys(PARTS).map(key => makeSlot('interior', 'cabine', key, INTERIOR_SHORT[key], interiorThumb, PARTS[key].options, !NO_COLOR_INTERIOR.has(key))),
     ...[...lookKeys, ...performanceKeys].map(key => makeSlot('exterior', categoryOfCarKey(key), key, CAR_SLOTS[key].short, exteriorThumb, CAR_SLOTS[key].options ?? null, CAR_SLOTS[key].colorDefault !== undefined)),
   ];
 
@@ -317,13 +316,14 @@ export function createGarageScreen({ stage, cabin, customs, equipment, getName, 
     if (slot.group === 'gunpart') return !fitsBudget(withGunPart(slot, id));
     return slot.group === 'equipment' && ((lockedWeapon && id !== lockedWeapon) || !fitsBudget(withChoice(slot, id)));
   };
+  const originalSwatch = slot => (slot.key === 'cabinColor' ? PARTS.cabinColor.options[cabin.loadout.cabinColor].swatch : ORIGINAL_SWATCH[slot.key]);
   const strip = createOptionStrip({
     x: STRIP.x, width: STRIP.width, top: stripTop, bottom: STRIP.bottom,
     placement: stripPlacement,
     getSlot: stripSlot, currentId, currentColor,
     priceOf: priceOfEquipment,
     isLocked: isLockedOption,
-    originalSwatch: slot => ORIGINAL_SWATCH[slot.key],
+    originalSwatch,
     onChoose: choose, onColor: setColor,
   });
 
@@ -413,7 +413,7 @@ export function createGarageScreen({ stage, cabin, customs, equipment, getName, 
       const slot = chip.slot, color = slot && currentColor(slot);
       drawSlotTile(ctx, chip, {
         image: chip.random ? chip.image : slot.options ? slot.thumbs[currentId(slot)] : null,
-        color: slot ? color ?? ORIGINAL_SWATCH[slot.key] : null,
+        color: slot ? color ?? originalSwatch(slot) : null,
         chipColor: slot?.hasColor && !inMatch() ? color : null,
         active: slot !== null && slot === activeSlot(),
         hovered: inside(chip, pointer.x, pointer.y),
@@ -516,7 +516,7 @@ export function createGarageScreen({ stage, cabin, customs, equipment, getName, 
     carScene.update(dt);
     strip.applyPending();
   };
-  screen.renderCar = renderer => carScene.render(renderer, screen.isOpen ? CAR_LIFT : 0);
+  screen.renderCar = (renderer, onCover = false) => carScene.render(renderer, { lift: screen.isOpen ? CAR_LIFT : 0, onCover });
   screen.open = () => {
     savedCarsPanel.cancelNaming();
     trunkPanel.isOpen = false;

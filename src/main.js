@@ -84,6 +84,7 @@ import { gapToLeader } from './game/deficit.js';
 import { giveKillReward } from './game/killReward.js';
 import { createCombatStats } from './game/combatStats.js';
 import { createObstacles } from './game/obstacles.js';
+import { createFerrisWheels } from './game/ferrisWheel.js';
 import { createLightning } from './game/lightning.js';
 import { createFoamEffect } from './world/foamEffect.js';
 import { BIOMES, pickMatchBiome } from './world/biomes/index.js';
@@ -99,6 +100,8 @@ const PAN_FULL_DISTANCE = 6;                         // perto disso o som vem do
 
 const glCanvas = document.getElementById('gl');
 const hudCanvas = document.getElementById('hud');
+const cover = document.getElementById('cover');       // capa e título atrás do carro na tela inicial
+const coverArt = document.getElementById('cover-art');
 const renderer = createRenderer(glCanvas);
 const worldPass = createWorldPass(renderer);
 const camera = new THREE.PerspectiveCamera(VIEW.fov, VIEW.width / VIEW.height, 0.1, 400);
@@ -165,13 +168,14 @@ function creditKill(victim, cause, via) {
   if (victim) featFeed.setCount(victim, 'Abate', weapon.kills);
 }
 
-// Abate rende pontos (ver game/killReward.js) convertidos em munição, nitro e extintor. Bots só ganham os pontos de sequência/pancada/armadilha.
+// Abate rende pontos (ver game/killReward.js) convertidos em munição, nitro e extintor, mais um item. Bots só ganham os pontos de sequência/pancada/armadilha.
 // Só quem é simulado neste navegador recebe aqui; os outros recebem no navegador que os simula.
 function rewardKillFor(racer, victim, context = {}) {
   if (!racer || racer.remote || !race.started || race.finished) return;
   const supplies = roadsideHelp.suppliesFor(racer);
   if (!supplies) return;
-  const labels = giveKillReward(supplies, { ...context, gap: gapToLeader(racer, race.field) });
+  const someoneBehind = race.field.some(other => other !== racer && other.dist < racer.dist && !race.hasFinished(other));
+  const labels = giveKillReward(supplies, { ...context, gap: gapToLeader(racer, race.field), someoneBehind, pact: Boolean(racer.isPlayer && car.parts.pact) });
   if (!racer.isPlayer) return;
   roadsideHelp.showMessage(labels.map(label => `+${label}`).join(' '));
   audio.playWorldSound('itemCollected', 0, 0);
@@ -308,6 +312,11 @@ const obstacles = createObstacles({
   onBroken: ob => online.sendObstacleBreak(ob),
   onCaught: (racer, ob) => onTrapCaught(racer, TRAP_TYPES.barrier, ob.owner.isPlayer ? null : ob.owner, ob.id),   // barreira inflável de alguém
 });
+// Roda-gigante do Parque de Diversões: as cabines varrem a pista (game/ferrisWheel.js).
+const ferrisWheels = createFerrisWheels({
+  race, car, onSound: playAt,
+  onPlayerHit: () => featFeed.announce('BATEU NA RODA-GIGANTE', { color: '#f06050' }),
+});
 const lightning = createLightning({
   scene: world, race, car, onSound: playAt,
   isAuthority: () => !online.active || net.isAdmin,
@@ -428,7 +437,6 @@ const mainMenu = createMainMenu({
   onGarage: () => garage.openFromMenu(),
   onSettingChange: (key, value) => SETTING_APPLIERS[key](value),
   onEffectsPreview: () => audio.playWeaponSound('r8', 'fire'),
-  onQuit: () => window.close(),                      // o navegador só permite em abas abertas por script
 });
 let playerName = loadPlayerName();
 const changePlayerName = name => {
@@ -946,6 +954,7 @@ function beginRace(chosenBiome, seed, grid) {
   combat.reset();
   roadsideHelp.reset();
   obstacles.reset();
+  ferrisWheels.reset();
   lightning.configure(biome.lightning);
   damageEffects.reset();
   look.yaw = look.pitch = 0;
@@ -991,11 +1000,11 @@ function finishRaceFlow(frameTime) {
 function aimsBackward() { return Math.abs(look.yaw) > Math.PI / 2; }
 function shotBlocked() { return !backShotsAllowed() && aimsBackward(); }
 
-// Virar demais para a esquerda (além do limite da cabine) coloca a cabeça para fora da janela: dá para olhar e atirar para trás
-// sem perder velocidade. Voltar o olhar para perto da frente da cabine recolhe a cabeça sozinho.
+// Com a cabeça para fora da janela dá para olhar e atirar para trás sem perder velocidade. Só a tecla de olhar para trás
+// põe a cabeça para fora: o mouse para no limite da cabine. Voltar o olhar para perto da frente recolhe a cabeça sozinho.
 const WINDOW_OPEN_YAW = LOOK.maxYaw + 0.02, WINDOW_CLOSE_YAW = LOOK.maxYaw - 0.2;
-const NORMAL_LOOK = { minYaw: -LOOK.maxYaw, maxYaw: LOOK.maxYaw + 0.1, maxPitchUp: LOOK.maxPitchUp, maxPitchDown: LOOK.maxPitchDown };
-// Q vira o olhar para trás, como se o piloto arrastasse o mouse até o fim: a cabeça sai pela janela, dá para atirar para trás
+const NORMAL_LOOK = { minYaw: -LOOK.maxYaw, maxYaw: LOOK.maxYaw, maxPitchUp: LOOK.maxPitchUp, maxPitchDown: LOOK.maxPitchDown };
+// Q vira o olhar para trás: a cabeça sai pela janela, dá para atirar para trás
 // (a regra da sala sobre tiro para trás vale igual) e o mouse continua girando a vista. Q de novo volta o olhar para a frente.
 function toggleLookBack() {
   if (inMenus() || spectator.active || outOfAction()) return;
@@ -1054,6 +1063,7 @@ function step(frameTime) {
   powerVisuals.update(race.field, dt);
   burning.update(dt);
   obstacles.update(dt);
+  ferrisWheels.update(dt);
   lightning.update(dt);
   if (car.boostKick) {
     car.boostKick = false;
@@ -1090,8 +1100,11 @@ function step(frameTime) {
 }
 
 function drawFrame() {
+  // Sem a imagem da capa carregada, o carro aparece no mesmo fundo da garagem.
+  const onTitle = mainMenu.isOpen && mainMenu.onCover, onCover = onTitle && coverArt.naturalWidth > 0;
+  cover.hidden = !onTitle;
   if (mainMenu.isOpen || multiplayer.isOpen || matchSetup.isOpen || garage.isOpen && garage.view === 'car') {
-    garage.renderCar(renderer);
+    garage.renderCar(renderer, onCover);
   } else if (spectator.active) {
     fitViewDistance(spectator.camera);
     worldPass.render(world, spectator.camera);

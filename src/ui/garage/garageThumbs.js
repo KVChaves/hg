@@ -664,6 +664,7 @@ const INTERIOR = {
   hands: resolveImage,
   nitro: nitroThumb,
   extinguisher: extinguisherThumb,
+  cabinColor: option => canvasFromPng(`assets/cabin/${option.shell}/front.png`),
   health: option => {
     const meter = option.create(null);
     meter.draw(1);

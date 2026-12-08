@@ -91,7 +91,6 @@ export function createVoteScreen({ stage, onVote, onVeto = () => {} }) {
       const voters = [...state.votes].filter(([, choice]) => choice === id).map(([player]) => player);
       const count = voters.reduce((sum, player) => sum + (player === state.double ? 2 : 1), 0);
       if (count) badge(ctx, node.x + 14, node.y + 11, String(count), '#ffffff', voters.includes(state.myId) ? PLAYER_COLOR : INK);
-      badge(ctx, node.x - 15, node.y - 12, String(state.candidates.indexOf(biome) + 1), '#d8d4c8');
     }
     if (canVeto()) drawVetoButton(ctx, box, id);
   }
@@ -200,7 +199,7 @@ export function createVoteScreen({ stage, onVote, onVeto = () => {} }) {
     drawGraph(ctx, time);
     drawPrivileges(ctx);
     drawPlates(ctx);
-    const hint = state.winner ? 'MAPA ESCOLHIDO' : canVeto() ? 'CLIQUE NO X PARA EXCLUIR UM MAPA E NO MAPA PARA VOTAR' : 'CLIQUE NUM MAPA (OU TECLAS 1 A 3) - EMPATE: SORTEIO';
+    const hint = state.winner ? 'MAPA ESCOLHIDO' : canVeto() ? 'CLIQUE NO X PARA EXCLUIR UM MAPA E NO MAPA PARA VOTAR' : 'CLIQUE NUM MAPA - EMPATE: SORTEIO';
     centered(ctx, hint, 344, '#b8b4ac');
   };
   return screen;

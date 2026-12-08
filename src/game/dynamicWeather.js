@@ -25,6 +25,8 @@ const BY_BIOME = {
   winterMountain: ['snow', 'fog'],
   alps: ['snow', 'fog', 'rain'],
   neonTokyo: ['fog'], stormSwamp: ['fog'],     // já chove o tempo todo
+  worldsEnd: ['fog'],                          // só a fumaça engrossa: a chuva de lá é de cinza
+  inferno: [],                                 // no inferno não chove
 };
 const DEFAULT_TYPES = ['rain', 'fog'];
 

@@ -68,4 +68,15 @@ export const HAZARD_KINDS = {
   goatCrossing: { obstacle: 'goat', motion: 'cross', speed: 5.5, warning: 0.8, range: 70, opening: true },
   slopeRockfall: { obstacle: 'rock', motion: 'drop', height: 16, lanes: [0.5, 5], warning: 1.3, range: 64, zone: 'serpentine', uphill: true },
   kaijuCrossing: { obstacle: 'kaiju', motion: 'cross', speed: 3.2, warning: 1.5, range: 95, opening: true },
+  // Parque de Diversões: carrinho de bate-bate fugido da pista dele, xícara giratória solta e cabeça de palhaço caída.
+  bumperCars: { obstacle: 'bumperCar', motion: 'cross', speed: 6.5, warning: 0.9, range: 72, opening: true },
+  teacupSpin: { obstacle: 'teacup', motion: 'cross', speed: 5, warning: 1, range: 74, opening: true },
+  clownHeads: { obstacle: 'clownHead', motion: 'static', lanes: [2.5, 5.5], idle: true },
+  // Fim do Mundo: pedaço de viaduto que despenca, carro capotado pegando fogo (e a chuva de meteoros, lá de cima).
+  slabFall: { obstacle: 'slab', motion: 'drop', height: 13, lanes: [0.5, 6], warning: 1.4, range: 64 },
+  burningWreck: { obstacle: 'wreck', motion: 'static', lanes: [2.5, 5.5], idle: true },
+  // Inferno: coluna de ossos que desaba, jaula de ferro que cai da corrente e estacas em brasa fincadas na pista.
+  boneColumn: { obstacle: 'bonePillar', motion: 'topple', warning: 1.2, range: 60, idle: true },
+  cageDrop: { obstacle: 'cage', motion: 'drop', height: 16, lanes: [-5, 5], warning: 1.5, range: 66 },
+  emberStakes: { obstacle: 'stakes', motion: 'static', lanes: [2.5, 5.5], idle: true },
 };

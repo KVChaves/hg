@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Gera as pinturas da cabine a partir de model.js, usando o Firefox sem janela (precisa do Pillow).
 
-Uso: python3 tools/cabin3d/bake.py [pasta de saida]    (padrao: assets/cabin/shell, a do jogo)
+Uso: python3 tools/cabin3d/bake.py [pasta de saida]    (padrao: assets/cabin, a do jogo)
+Grava uma pasta por acabamento (THEMES em model.js).
 """
 import base64
 import functools
@@ -16,7 +17,7 @@ import threading
 from PIL import Image
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-OUT = os.path.abspath(sys.argv[1]) if len(sys.argv) > 1 else os.path.join(ROOT, 'assets', 'cabin', 'shell')
+OUT = os.path.abspath(sys.argv[1]) if len(sys.argv) > 1 else os.path.join(ROOT, 'assets', 'cabin')
 PREFS = {
     'webgl.force-enabled': 'true', 'webgl.forbid-software': 'false', 'gfx.webrender.software': 'true',
     'browser.cache.disk.enable': 'false', 'toolkit.startup.max_resumed_crashes': '-1',
@@ -49,7 +50,9 @@ class Handler(http.server.SimpleHTTPRequestHandler):
     def do_POST(self):
         body = self.rfile.read(int(self.headers.get('Content-Length', 0))).decode()
         if self.path.startswith('/save/'):
-            name = os.path.basename(self.path) + '.png'
+            folder, file = self.path.split('/')[-2:]
+            name = os.path.join(os.path.basename(folder), os.path.basename(file) + '.png')
+            os.makedirs(os.path.join(OUT, os.path.dirname(name)), exist_ok=True)
             pixel_art(base64.b64decode(body.split(',')[1])).save(os.path.join(OUT, name), optimize=True)
             print(name)
         elif self.path == '/error':
@@ -73,7 +76,7 @@ def main():
             env={**os.environ, 'LIBGL_ALWAYS_SOFTWARE': '1', 'MOZ_WEBRENDER': '0'},
             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
         )
-        finished = done.wait(90)
+        finished = done.wait(400)
         browser.terminate()
         browser.wait(20)
     if failed or not finished:

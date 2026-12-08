@@ -1,10 +1,13 @@
 import * as THREE from 'three';
 import { createCarModel } from '../../world/car/carModel.js';
-import { VIEW } from '../../config.js';
+import { SKY_COLOR, VIEW } from '../../config.js';
 
-// Carro do jogador sobre uma plataforma giratória.
+// Carro do jogador sobre uma plataforma giratória. Na tela inicial ele gira sobre a capa: sem fundo nem plataforma.
 
 const AUTO_SPIN = 0.3;
+// Enquadramento sobre a capa: menor, para caber entre os pilotos, e centrado no círculo de marcas de pneu da imagem
+// (`lift` sobe e `shift` leva para a direita, em pixels de 640 x 360).
+const COVER = { zoom: 0.8, lift: 16, shift: 5 };
 
 // Fundo chapado (sem degradê, para casar com o pixel art): quase preto, com duas faixas inclinadas de luz atrás do carro.
 function startBackdrop() {
@@ -43,6 +46,13 @@ export function createGarageScene(spec) {
   glow.position.y = 0.002;
   scene.add(glow);
 
+  const backdrop = scene.background, platform = [floor, rim, glow];
+  const shadow = new THREE.Mesh(new THREE.CircleGeometry(2.2, 40), new THREE.MeshBasicMaterial({ color: 0x1a0c04, transparent: true, opacity: 0.22, depthWrite: false }));
+  shadow.rotation.x = -Math.PI / 2;
+  shadow.position.y = 0.004;
+  shadow.visible = false;
+  scene.add(shadow);
+
   const model = createCarModel(spec, 11);
   model.group.rotation.y = 2.5;
   scene.add(model.group);
@@ -59,9 +69,21 @@ export function createGarageScene(spec) {
     rotateBy(angle) { model.group.rotation.y += angle; },
     update(dt) { if (!dragging) model.group.rotation.y += AUTO_SPIN * dt; },
     // `lift` sobe o carro na tela (em pixels de 360), para ele não ficar atrás das faixas de baixo da garagem.
-    render(renderer, lift = 0) {
-      if (lift) camera.setViewOffset(VIEW.width, VIEW.height, 0, lift, VIEW.width, VIEW.height);
+    // Com `onCover` o fundo fica transparente, para a capa aparecer por trás.
+    render(renderer, { lift = 0, onCover = false } = {}) {
+      scene.background = onCover ? null : backdrop;
+      for (const part of platform) part.visible = !onCover;
+      shadow.visible = onCover;
+      camera.zoom = onCover ? COVER.zoom : 1;
+      const up = onCover ? COVER.lift : lift, aside = onCover ? COVER.shift : 0;
+      if (up || aside) camera.setViewOffset(VIEW.width, VIEW.height, -aside, up, VIEW.width, VIEW.height);
       else camera.clearViewOffset();
+      camera.updateProjectionMatrix();
+      if (onCover) {
+        renderer.setClearColor(0x000000, 0);
+        renderer.clear();
+        renderer.setClearColor(SKY_COLOR);
+      }
       renderer.render(scene, camera);
     },
   };

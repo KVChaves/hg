@@ -17,7 +17,6 @@ const PILLARS = {
   left: { foot: [186, 249, 1.35], head: [77, 81, 0.75], door: 1.33, rail: 0.657 },
   right: { foot: [555, 245, 1.35], head: [825, 70, 0.65], door: 1.225, rail: 0.5 },
 };
-const STRIPE = 12;                        // largura do filete na borda do vidro
 const HEADER = [[77, 81, 0.75], [401, 60, 0.9], [535, 58, 0.85], [640, 66, 0.8], [825, 70, 0.65]];   // borda de baixo do teto
 // Tampo do painel: do pé de uma coluna ao da outra, com o pico no meio, e o lábio.
 const PEAK = [373, 227, 1.42];
@@ -30,36 +29,107 @@ const HALF_HEIGHT = Math.tan(35 * Math.PI / 180), HALF_WIDTH = HALF_HEIGHT * 16 
 const atPixel = (px, py, depth) => [(px / 320 - 1) * HALF_WIDTH * depth, (1 - py / 180) * HALF_HEIGHT * depth, -depth];
 const lerp = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
 
-// Materiais: textura (tirada da arte gerada, em textures/) e a cor que a multiplica.
-const TEXELS = 190;                       // pixels de textura por unidade
-const TONE = {
-  roof: ['liner', 0xffffff, 1.35], pillar: ['red', 0xd8d0cc], dash: ['red', 0xffffff], face: ['plate', 0xffffff, 1.6],
-  panel: ['plate', 0xffffff, 2.6], hole: [null, 0x0c0806], door: ['red', 0xb09088], vinyl: ['vinyl', 0xffffff, 1.7],
-  trim: ['steel', 0xc8c0b8], floor: ['plate', 0xb0b0b0], bolt: ['steel', 0xffffff, 1.9], stripe: ['steel', 0xd8d0c8],
-  mark: ['red', 0x70504c], stitch: [null, 0x6a5844], thread: [null, 0x0e0906],
+// Acabamentos. Cada material é [textura, cor que a multiplica, ganho, aceso?]; `texels` é quantos pixels da textura
+// cabem numa unidade (quanto maior, menor o desenho). As texturas saem de materials.py.
+// `stripe`: largura do filete na borda do vidro. `rivets`, `marks` (remendos nas colunas), `stitching` (pespontos) e
+// `roofStitch` ligam os detalhes; com um material `led`, o painel e as portas ganham filetes acesos.
+const COMMON = { hole: [null, 0x0c0806], glass: [null, 0xd8f0ee], glassShade: [null, 0x24282c] };
+export const THEMES = {
+  // Vermelho gasto: filete largo, rebites e remendos.
+  race: {
+    textures: 'textures', output: 'shell', texels: {}, stripe: 12, rivets: true, marks: true, roofStitch: true,
+    tones: {
+      ...COMMON,
+      roof: ['liner', 0xffffff, 1.35], pillar: ['paint', 0xd8d0cc], dash: ['paint', 0xffffff], face: ['plate', 0xffffff, 1.6],
+      panel: ['plate', 0xffffff, 2.6], door: ['paint', 0xb09088], vinyl: ['vinyl', 0xffffff, 1.7],
+      trim: ['steel', 0xc8c0b8], floor: ['plate', 0xb0b0b0], bolt: ['steel', 0xffffff, 1.9], stripe: ['steel', 0xd8d0c8],
+      mark: ['paint', 0x70504c], stitch: [null, 0x6a5844], thread: [null, 0x0e0906],
+    },
+  },
+  // Luxo: couro preto, alcantara, carbono, alumínio fino, matelassê caramelo, pespontos e luz ambiente.
+  luxury: {
+    textures: 'textures-luxo', output: 'shell-luxo', texels: { paint: 330, plate: 420, vinyl: 520 }, stripe: 5, stitching: true,
+    tones: {
+      ...COMMON,
+      roof: ['liner', 0xffffff, 0.5], pillar: ['paint', 0xffffff, 1.35], dash: ['paint', 0xffffff, 1.9], face: ['plate', 0xffffff, 1.1],
+      panel: ['plate', 0xffffff, 1.8], door: ['paint', 0xffffff, 1.4], vinyl: ['vinyl', 0xffffff, 0.8],
+      trim: ['steel', 0xffffff, 0.85], floor: ['plate', 0xffffff, 0.7], bolt: ['steel', 0xffffff, 0.9], stripe: ['steel', 0xffffff, 0.95],
+      stitch: [null, 0xb87c4c], thread: [null, 0x121212], led: [null, 0x58d0ff, 1, true],
+    },
+  },
+  // Neon: preto azulado, trama roxa, circuito, cromado azul, colmeia e filetes magenta.
+  neon: {
+    textures: 'textures-neon', output: 'shell-neon', texels: { paint: 300, liner: 260, plate: 300, vinyl: 420 }, stripe: 5,
+    tones: {
+      ...COMMON,
+      roof: ['liner', 0xffffff, 0.8], pillar: ['paint', 0xffffff, 3], dash: ['paint', 0xffffff, 4.5], face: ['plate', 0xffffff, 1.8],
+      panel: ['plate', 0xffffff, 3], door: ['paint', 0xffffff, 3], vinyl: ['vinyl', 0xffffff, 1.4],
+      trim: ['steel', 0xffffff, 2], floor: ['plate', 0xffffff, 1.2], bolt: ['steel', 0xffffff, 2.4], stripe: ['steel', 0xffffff, 2.4],
+      thread: [null, 0x0a0814], led: [null, 0xff2ea8, 1, true],
+    },
+  },
+  // Anos 60: nogueira, vinil creme furado, carpete, cromado e couro vinho em gomos.
+  sixties: {
+    textures: 'textures-anos60', output: 'shell-anos60', texels: { paint: 250, liner: 460, plate: 300, vinyl: 460 }, stripe: 7, stitching: true,
+    tones: {
+      ...COMMON,
+      roof: ['liner', 0xffffff, 0.5], pillar: ['paint', 0xffffff, 0.8], dash: ['paint', 0xffffff, 1.15], face: ['plate', 0xffffff, 1.5],
+      panel: ['paint', 0xffffff, 0.75], door: ['paint', 0xffffff, 0.8], vinyl: ['vinyl', 0xffffff, 0.9],
+      trim: ['steel', 0xffffff, 0.75], floor: ['plate', 0xffffff, 1], bolt: ['steel', 0xffffff, 0.85], stripe: ['steel', 0xffffff, 0.75],
+      stitch: [null, 0xd8c8a0], thread: [null, 0x6a5a44],
+    },
+  },
+  // Caminhoneiro: azul estampado, veludo vermelho, chapa antiderrapante, latão, matelassê roxo, rebites e pespontos.
+  trucker: {
+    textures: 'textures-caminhoneiro', output: 'shell-caminhoneiro', texels: { paint: 380, liner: 480, plate: 380, vinyl: 380 }, stripe: 9,
+    rivets: true, stitching: true, roofStitch: true,
+    tones: {
+      ...COMMON,
+      roof: ['liner', 0xffffff, 0.6], pillar: ['paint', 0xffffff, 0.85], dash: ['paint', 0xffffff, 1.1], face: ['plate', 0xffffff, 1.2],
+      panel: ['plate', 0xffffff, 2], door: ['paint', 0xffffff, 0.85], vinyl: ['vinyl', 0xffffff, 1.2],
+      trim: ['steel', 0xffffff, 0.9], floor: ['plate', 0xffffff, 0.9], bolt: ['steel', 0xffffff, 1.4], stripe: ['steel', 0xffffff, 1],
+      stitch: [null, 0xe8c050], thread: [null, 0x24060a],
+    },
+  },
+  // Inferno: couro escamado, cinza, rocha rachada em brasa, osso, pregas pretas, remendos, rebites e filetes em brasa.
+  inferno: {
+    textures: 'textures-inferno', output: 'shell-inferno', texels: { paint: 280, liner: 200, plate: 220, steel: 220, vinyl: 460 }, stripe: 10,
+    rivets: true, marks: true, roofStitch: true,
+    tones: {
+      ...COMMON,
+      roof: ['liner', 0xffffff, 0.7], pillar: ['paint', 0xffffff, 0.8], dash: ['paint', 0xffffff, 1.05], face: ['plate', 0xffffff, 2.2],
+      panel: ['plate', 0xffffff, 3], door: ['paint', 0xffffff, 0.75], vinyl: ['vinyl', 0xffffff, 1.2],
+      trim: ['steel', 0xffffff, 0.55], floor: ['plate', 0xffffff, 1.4], bolt: ['steel', 0xffffff, 0.85], stripe: ['steel', 0xffffff, 0.55],
+      mark: ['paint', 0x705050], stitch: [null, 0x8a1c14], thread: [null, 0x0c0606], led: [null, 0xff6a10, 1, true],
+    },
+  },
 };
+const TEXELS = 190;                       // padrão
 const LIGHT = new THREE.Vector3(0.25, 0.85, 0.45).normalize();
 
-const textures = {};
-export async function loadTextures() {
+const loaded = {};                        // texturas por acabamento
+export async function loadTextures(theme) {
   const loader = new THREE.TextureLoader();
-  for (const name of new Set(Object.values(TONE).map(([map]) => map).filter(Boolean))) {
-    const texture = await loader.loadAsync(new URL(`./textures/${name}.png`, import.meta.url).href);
+  const { textures, tones } = THEMES[theme];
+  loaded[theme] = {};
+  for (const name of new Set(Object.values(tones).map(([map]) => map).filter(Boolean))) {
+    const texture = await loader.loadAsync(new URL(`./${textures}/${name}.png`, import.meta.url).href);
     texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
     texture.colorSpace = THREE.SRGBColorSpace;
-    textures[name] = texture;
+    loaded[theme][name] = texture;
   }
 }
 
 // Escurece o que fica abaixo da janela, como sombra do próprio interior.
 const shadeAt = y => Math.max(0.5, Math.min(1, 1 + (y + 0.38) * 0.7));
 
-export function buildCabin({ open = false } = {}) {
+export function buildCabin({ open = false, theme = 'race' } = {}) {
   const group = new THREE.Group();
+  const { tones: TONE, texels, stripe: STRIPE, rivets, marks, stitching, roofStitch } = THEMES[theme];
 
   // Sem luz na cena: o tom de cada vértice vem do ângulo da face e da altura; a textura é projetada pelo eixo mais
   // de frente para a face.
-  function mesh(geometry, [map, color, gain = 1]) {
+  function mesh(geometry, [map, color, gain = 1, lit = false]) {
     const flat = geometry.index ? geometry.toNonIndexed() : geometry;
     flat.computeVertexNormals();
     const position = flat.attributes.position, normal = flat.attributes.normal;
@@ -68,15 +138,16 @@ export function buildCabin({ open = false } = {}) {
     for (let i = 0; i < position.count; i++) {
       n.fromBufferAttribute(normal, i);
       p.fromBufferAttribute(position, i);
-      const k = (0.62 + 0.38 * Math.abs(n.dot(LIGHT))) * shadeAt(p.y) * gain;
+      const k = lit ? gain : (0.62 + 0.38 * Math.abs(n.dot(LIGHT))) * shadeAt(p.y) * gain;
       colors.push(base.r * k, base.g * k, base.b * k);
       const ax = Math.abs(n.x), ay = Math.abs(n.y), az = Math.abs(n.z);
       const [u, v] = ax >= ay && ax >= az ? [p.z, p.y] : ay >= az ? [p.x, p.z] : [p.x, p.y];
-      uvs.push(u * TEXELS / 256, v * TEXELS / 256);
+      const scale = (texels[map] ?? TEXELS) / 256;
+      uvs.push(u * scale, v * scale);
     }
     flat.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
     flat.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
-    group.add(new THREE.Mesh(flat, new THREE.MeshBasicMaterial({ vertexColors: true, map: textures[map] ?? null, side: THREE.DoubleSide })));
+    group.add(new THREE.Mesh(flat, new THREE.MeshBasicMaterial({ vertexColors: true, map: loaded[theme][map] ?? null, side: THREE.DoubleSide })));
   }
 
   // Polígono plano e convexo.
@@ -88,7 +159,7 @@ export function buildCabin({ open = false } = {}) {
     mesh(geometry, tone);
   }
 
-  function tube(from, to, radius, tone = TONE.tube) {
+  function tube(from, to, radius, tone) {
     const a = new THREE.Vector3(...from), b = new THREE.Vector3(...to), direction = b.clone().sub(a);
     const geometry = new THREE.CylinderGeometry(radius, radius, direction.length(), 8);
     const turn = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), direction.normalize());
@@ -138,9 +209,21 @@ export function buildCabin({ open = false } = {}) {
     // Filete e detalhes ficam bem à frente da chapa: vistos do olho, a distância não muda o desenho.
     const strip = (from, to, tone, lift) => face([edge(from), edge(to), edge(to, STRIPE), edge(from, STRIPE)].map(p => onPlane(p, lift)), tone);
     strip(0, t, TONE.stripe, 0.08);
-    for (const [from, to] of [[0.18, 0.3], [0.78, 0.86]]) if (from < t) strip(from, Math.min(to, t), TONE.mark, 0.09);
+    if (marks) for (const [from, to] of [[0.18, 0.3], [0.78, 0.86]]) if (from < t) strip(from, Math.min(to, t), TONE.mark, 0.09);
     if (open) tube(top, outerTop, 0.012, TONE.bolt);
-    pillars[name] = { onPlane, corner, joint, wallX };
+    pillars[name] = { onPlane, corner, joint, wallX, top };
+  }
+
+  // Sem teto: a borda de cima do para-brisa, de uma coluna à outra, para o carro não parecer sem vidro.
+  if (open) {
+    const [from, to] = [pillars.left.top, pillars.right.top];
+    const arch = t => lerp(from, to, t).map((v, axis) => v + (axis === 1 ? 0.045 * Math.sin(Math.PI * t) : 0));
+    const STEPS = 24;
+    for (let i = 0; i < STEPS; i++) {
+      const a = arch(i / STEPS), b = arch((i + 1) / STEPS);
+      tube(a, b, 0.0028, TONE.glass);                                                   // o brilho da quina
+      tube([a[0], a[1] - 0.005, a[2]], [b[0], b[1] - 0.005, b[2]], 0.0022, TONE.glassShade);   // a espessura, embaixo
+    }
   }
 
   // Saída de ar e encaixe do medidor, no plano da coluna esquerda.
@@ -206,27 +289,60 @@ export function buildCabin({ open = false } = {}) {
     wall([[WINDOW_TOP, joint[2]], [WINDOW_TOP, REAR], [TOP, REAR], [TOP, joint[2] - 0.1]], TONE.roof);   // moldura do teto
   }
 
-  // Rebites: nas colunas, no lábio do painel e nas portas.
-  const rivet = ([x, y, z], radius = 0.012) => {
-    const geometry = new THREE.IcosahedronGeometry(radius, 1);
-    geometry.translate(x * 0.985, y * 0.985, z * 0.985);       // um pouco à frente da chapa
-    mesh(geometry, TONE.bolt);
-  };
-  for (const [name, { foot, head }] of Object.entries(PILLARS)) {
-    const { onPlane } = pillars[name];
-    const side = name === 'left' ? 1 : -1, length = Math.hypot(head[0] - foot[0], head[1] - foot[1]);
-    const out = [side * (head[1] - foot[1]) / length, -side * (head[0] - foot[0]) / length];
-    for (const along of [0.08, 0.27, 0.46, 0.66, 0.86]) {
-      if (open && along > STUB) continue;
-      rivet(onPlane([0, 1].map(i => foot[i] + (head[i] - foot[i]) * along + out[i] * (STRIPE + 7)), 0.1), 0.01);
+  if (rivets) {
+    // Rebites: nas colunas, no lábio do painel e nas portas.
+    const rivet = ([x, y, z], radius = 0.012) => {
+      const geometry = new THREE.IcosahedronGeometry(radius, 1);
+      geometry.translate(x * 0.985, y * 0.985, z * 0.985);       // um pouco à frente da chapa
+      mesh(geometry, TONE.bolt);
+    };
+    for (const [name, { foot, head }] of Object.entries(PILLARS)) {
+      const { onPlane } = pillars[name];
+      const side = name === 'left' ? 1 : -1, length = Math.hypot(head[0] - foot[0], head[1] - foot[1]);
+      const out = [side * (head[1] - foot[1]) / length, -side * (head[0] - foot[0]) / length];
+      for (const along of [0.08, 0.27, 0.46, 0.66, 0.86]) {
+        if (open && along > STUB) continue;
+        rivet(onPlane([0, 1].map(i => foot[i] + (head[i] - foot[i]) * along + out[i] * (STRIPE + 7)), 0.1), 0.01);
+      }
+    }
+    for (let i = 0; i + 1 < lip.length; i++) {
+      for (const t of [0.12, 0.5, 0.88]) rivet(lerp(lip[i], lip[i + 1], t).map((v, axis) => v + [0, 0.026, 0][axis]), 0.01);
+    }
+    for (const { wallX } of Object.values(pillars)) {
+      const x = wallX - Math.sign(wallX) * 0.036;
+      for (const z of [-0.86, -0.4, 0, 0.26, 0.86]) for (const y of [-0.51, -0.85]) rivet([x, y, z]);
     }
   }
-  for (let i = 0; i + 1 < lip.length; i++) {
-    for (const t of [0.12, 0.5, 0.88]) rivet(lerp(lip[i], lip[i + 1], t).map((v, axis) => v + [0, 0.026, 0][axis]), 0.01);
+  if (stitching) {
+    // Pesponto: pontos curtos ao longo de uma linha, um pouco à frente da superfície.
+    const seam = (from, to, step = 0.034) => {
+      const near = point => point.map(v => v * 0.985);
+      const count = Math.max(1, Math.round(Math.hypot(...to.map((v, i) => v - from[i])) / step));
+      for (let i = 0; i < count; i++) tube(near(lerp(from, to, i / count)), near(lerp(from, to, (i + 0.6) / count)), 0.0028, TONE.stitch);
+    };
+    for (const [name, { foot, head }] of Object.entries(PILLARS)) {
+      const side = name === 'left' ? 1 : -1, length = Math.hypot(head[0] - foot[0], head[1] - foot[1]);
+      const out = [side * (head[1] - foot[1]) / length, -side * (head[0] - foot[0]) / length];
+      const at = along => pillars[name].onPlane([0, 1].map(i => foot[i] + (head[i] - foot[i]) * along + out[i] * (STRIPE + 6)), 0.09);
+      seam(at(0.04), at(open ? STUB - 0.04 : 0.98), 0.022);
+    }
+    // No tampo, acompanhando o lábio, e no alto das portas.
+    for (let i = 0; i + 1 < lip.length; i++) seam(lerp(lip[i], back[i], 0.14), lerp(lip[i + 1], back[i + 1], 0.14));
+    for (const { corner, wallX } of Object.values(pillars)) {
+      const x = wallX - Math.sign(wallX) * 0.012;
+      seam([x, SILL - 0.05, corner[2] + 0.08], [x, SILL - 0.05, REAR], 0.04);
+    }
   }
-  for (const { wallX } of Object.values(pillars)) {
-    const x = wallX - Math.sign(wallX) * 0.036;
-    for (const z of [-0.86, -0.4, 0, 0.26, 0.86]) for (const y of [-0.51, -0.85]) rivet([x, y, z]);
+  if (TONE.led) {                                    // luz ambiente logo abaixo do lábio e nas portas
+    for (let i = 0; i + 1 < lip.length; i++) {
+      const under = ([x, y, z]) => [x, y - 0.026, z + 0.012];
+      tube(under(lip[i]), under(lip[i + 1]), 0.0036, TONE.led);
+    }
+    for (const { corner, wallX } of Object.values(pillars)) {
+      const x = wallX - Math.sign(wallX) * 0.012;
+      tube([x, -0.9, corner[2] + 0.1], [x, -0.9, REAR], 0.0045, TONE.led);
+      tube([x, -0.465, corner[2] + 0.1], [x, -0.465, REAR], 0.004, TONE.led);
+    }
   }
 
   if (open) return group;
@@ -243,6 +359,7 @@ export function buildCabin({ open = false } = {}) {
     const from = atPixel(px, 81 - (px - 77) * 0.065, 0.8), to = [from[0], TOP, REAR];
     const at = t => lerp(from, to, t).map((v, axis) => v - [0, 0.006, 0][axis]);
     tube(at(0), at(1), 0.004, TONE.thread);
+    if (!roofStitch) continue;                             // sem isso a emenda é lisa
     for (let t = 0.01; t < 0.5; t += 0.018) {
       const [x, y, z] = at(t);
       tube([x - 0.016, y - 0.003, z], [x + 0.016, y - 0.003, z + 0.012], 0.0022, TONE.stitch);

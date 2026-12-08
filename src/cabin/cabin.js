@@ -23,15 +23,14 @@ import { createWindshieldEffects } from './windshieldEffects.js';
 
 const STEER_VISUAL = 1.4;
 const KNOB_SMOOTHING = 0.25;
-const CABIN_BASE_COLOR = [75, 40, 37];   // tom médio da pintura original da cabine
 
 const resolveImage = image => (typeof image === 'function' ? image() : image);
 const tinted = (image, color) => {
   const source = resolveImage(image);
   return color === null || typeof source === 'string' ? source : gradientMap(source, color);
 };
-const cabinTint = color => (color === null ? [1, 1, 1] : [color >> 16 & 255, color >> 8 & 255, color & 255]
-  .map((channel, i) => Math.max(0.15, Math.min(3.5, channel / CABIN_BASE_COLOR[i]))));
+const cabinTint = (color, base) => (color === null ? [1, 1, 1] : [color >> 16 & 255, color >> 8 & 255, color & 255]
+  .map((channel, i) => Math.max(0.15, Math.min(3.5, channel / base[i]))));
 
 // Pneu furado: uma batida a cada FLAT_METERS_PER_BUMP metros, com altura (m) e balanço do bico (rad) máximos a partir de
 // FLAT_FULL_SPEED m/s; nos últimos FLAT_FADE segundos do efeito a batida vai sumindo.
@@ -100,7 +99,8 @@ export function createCabin({ camera, car, loadout }) {
       return { dispose() {} };
     },
     cabinColor(option, color) {
-      setShellTint(cabinTint(color));
+      shell.setSkin(option.shell);
+      setShellTint(cabinTint(color, option.base));
       return { dispose() {} };
     },
     health(option, color) {

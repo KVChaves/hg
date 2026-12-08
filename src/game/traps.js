@@ -205,7 +205,7 @@ export function createTraps({ scene, car, race, harpoon, burning, mines, nets, e
     if (type.id !== 'smoke') return false;
     const dx = x1 - x0, dz = z1 - z0;
     const t = Math.max(0, Math.min(1, ((x - x0) * dx + (z - z0) * dz) / (dx * dx + dz * dz || 1)));
-    return Math.hypot(x0 + dx * t - x, z0 + dz * t - z) < type.halfLength;
+    return Math.hypot(x0 + dx * t - x, z0 + dz * t - z) < Math.max(type.halfLength, type.halfWidth);
   });
 
   traps.reset = () => {

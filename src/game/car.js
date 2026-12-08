@@ -15,6 +15,8 @@ const GRIP_ACCEL = 18, GRIP_MIN_SPEED = 8;           // aceleração lateral má
 const DRIFT_YAW_RATE = 2.3, DRIFT_FOLLOW = 0.55;     // no drift o bico gira mais rápido e a trajetória acompanha só parte do giro
 // Placa de turbo (doces): joga o carro a BOOST_SPEED e deixa passar da velocidade máxima por BOOST_TIME segundos.
 export const BOOST_SPEED = 152 / 3.6, BOOST_TIME = 2.2;
+// Ré: aceleração na saída e velocidade em que ela zera. Com o atrito, o carro para de ganhar velocidade perto de 72 km/h.
+const REVERSE_ACCEL = 16, REVERSE_LIMIT = 26;     // m/s² e m/s
 const ICE_SIDE_GRIP = 1.8;                           // na ponte de gelo o carro escorrega de lado
 const OIL_SPIN = 1.4, OIL_SWING_RATE = 5.5, OIL_SPIN_FULL_SPEED = 15;      // rabeada: giro em rad/s e ritmo do vaivém
 
@@ -139,7 +141,7 @@ export function updateCar(car, dt, keys, canAccelerate, nitroHandReady) {
     else car.nitro = Math.max(0, car.nitro - dt * NITRO_DRAIN * parts.nitroDrain / car.nitroCapacity);
     if (car.nitro <= 0 && !burnsLife) car.nitroLocked = true;
   }
-  if (brake) accel += forward > 1 ? -32 : -9 * (1 - Math.min(-forward / 14, 1));
+  if (brake) accel += forward > 1 ? -32 : -REVERSE_ACCEL * (1 - Math.min(-forward / REVERSE_LIMIT, 1));
   forward += accel * dt;
 
   if (!throttle && !useNitro) forward -= forward * 0.12 * dt + Math.sign(forward) * Math.min(Math.abs(forward), 1.2 * dt);

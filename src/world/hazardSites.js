@@ -659,8 +659,12 @@ export function buildBeltSites(group, layout, onUpdate) {
 
 // Trecho de muro aberto para a travessia (o que atravessa vem de fora da pista). `side` -1 ou 1.
 const OPENING = 12;
+// Na roda-gigante as cabines passam por cima da beira: lá o muro fica aberto dos dois lados (WHEEL_OPENING m).
+const WHEEL_OPENING = 7;
 export function wallOpenAt(layout, k, side) {
   const distance = k * track.step;
+  const near = (at, range) => Math.abs(((distance - at) % track.length + track.length + track.length / 2) % track.length - track.length / 2) < range;
+  if ((layout.wheels ?? []).some(wheel => near(wheel.dist, WHEEL_OPENING))) return true;
   return layout.hazards.some(site => {
     const kind = HAZARD_KINDS[site.kind];
     if (!kind.opening || (kind.motion !== 'cross' && site.side !== side)) return false;

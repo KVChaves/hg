@@ -118,6 +118,7 @@ function placeCave(plan, layout) {
   if (plan.fork) {
     for (const split of layout.splits) {
       const [from, to] = samplesOf(split.start, split.start + split.length);
+      split.walled = true;                             // há rocha sobre o poço: as paredes dos dois túneis seguram o carro (track.forkAt)
       own.push({ from, to, tunnel: { fork: { ...CAVE_FORK }, split }, dark: plan.fork });
     }
   }
@@ -286,11 +287,24 @@ function placeCastle(plan, placer, layout) {
 // estrada toda). `rise` e `ramp`: o tabuleiro fica `rise` metros acima da estrada, com rampas de `ramp` metros nas
 // duas pontas — o navio atravessado no Porto dos Piratas, em que se sobe pela prancha, corre no convés e desce.
 // Nas rampas e no convés o carro pode sair do chão (voo livre), e quem sai pela beirada cai no mar.
+// `rampIn` e `rampOut` trocam `ramp` quando a subida e a descida têm tamanhos diferentes: o prédio caído do Fim do
+// Mundo sobe devagar pelo viaduto partido e desce a fachada numa ladeira íngreme. `maxCurve`: curva máxima aceita
+// no trecho (o prédio é reto); se a pista não tiver uma reta assim, vale o limite comum dos trechos épicos.
+// `zone`: a ponte ocupa um trecho marcado no traçado (track.zones), como a reta longa do prédio caído, em vez de
+// procurar lugar. Lá a ladeira já vem do perfil da pista: a gravidade puxa morro abaixo (flight) mesmo sem `rise`.
 function placeBridge(plan, placer, layout) {
-  const { length } = plan, start = placer.seek(EPIC_MARGIN, length + EPIC_MARGIN, EPIC_MAX_CURVE);
+  let { length } = plan, start = null;
+  const zone = plan.zone && track.zones[plan.zone];
+  if (plan.zone && !zone) return;
+  if (zone) { start = zone.start; length = zone.length; }
+  else {
+    start = placer.seek(EPIC_MARGIN, length + EPIC_MARGIN, plan.maxCurve ?? EPIC_MAX_CURVE);
+    if (start === null && plan.maxCurve) start = placer.seek(EPIC_MARGIN, length + EPIC_MARGIN, EPIC_MAX_CURVE);
+  }
   if (start === null) return;
   placer.reserve(start - EPIC_MARGIN, start + length + EPIC_MARGIN);
   const below = plan.below ?? 16, icy = plan.icy ?? true, half = plan.half ?? BRIDGE_HALF, rise = plan.rise ?? 0, ramp = plan.ramp ?? 0;
+  const rampIn = plan.rampIn ?? ramp, rampOut = plan.rampOut ?? ramp;
   forEachSample(start, length, (i, d) => {
     track.bridge[i] = icy ? 1 : 2;                  // sem voo livre: na ponte o carro só sai do chão pela beirada
     track.bridgeHalf[i] = half;
@@ -298,12 +312,13 @@ function placeBridge(plan, placer, layout) {
     track.bed[i] = Math.max(BRIDGE_DEPTH, below + 6);
     track.wall[i] = half + BRIDGE_REACH - BRIDGE_HALF;
     if (rise > 0) {
-      track.lift[i] = rise * easing(Math.min(1, d / ramp, (length - d) / ramp));
+      track.lift[i] = rise * easing(Math.min(1, d / rampIn, (length - d) / rampOut));
       track.py[i] += track.lift[i];
       track.flight[i] = 1;
     }
+    if (zone) track.flight[i] = 1;
   });
-  const section = { type: 'bridge', start, length, gaps: [[start, start + length]], respawn: start - RESPAWN_BACK, water: 0, below, fallLabel: plan.fallLabel ?? 'CAIU', style: plan.style ?? 'ice', half, rise, ramp };
+  const section = { type: 'bridge', start, length, gaps: [[start, start + length]], respawn: start - RESPAWN_BACK, water: 0, below, fallLabel: plan.fallLabel ?? 'CAIU', style: plan.style ?? 'ice', half, rise, ramp, rampIn, rampOut };
   layout.epics.push(section);
   track.bridges.push(section);
 }
@@ -508,6 +523,22 @@ function uphillSide(dist) {
   return height(1) >= height(-1) ? 1 : -1;
 }
 
+// Roda-gigante (`wheel`: { count }): fica de través sobre uma reta, com o eixo no sentido da pista. As cabines
+// penduradas passam rente ao asfalto de um lado para o outro enquanto ela gira (game/ferrisWheel.js); o giro só
+// depende do relógio da corrida, então todos veem a roda na mesma posição. `period`: segundos por volta.
+const WHEEL_MARGIN = 60, WHEEL_MAX_CURVE = 1 / 150;
+function placeWheels(plan, placer, layout) {
+  const random = placer.random;
+  for (let n = 0; n < (plan.count ?? 1); n++) {
+    const dist = placer.seek(WHEEL_MARGIN, WHEEL_MARGIN, WHEEL_MAX_CURVE) ?? placer.seek(WHEEL_MARGIN, WHEEL_MARGIN, 1 / 70);
+    if (dist === null) return;
+    placer.reserve(dist - WHEEL_MARGIN, dist + WHEEL_MARGIN);
+    const wheel = { dist, period: plan.period ?? 26, phase: random(), dir: random() < 0.5 ? -1 : 1 };
+    track.wheels.push(wheel);
+    layout.wheels.push(wheel);
+  }
+}
+
 // Tubo: a estrada dá uma volta completa, passando pela parede e pelo teto.
 function placeTwist(placer, layout) {
   let length = 0, start = null;
@@ -562,7 +593,7 @@ function recomputeSlope() {
 
 export function createMapLayout(plan, seed) {
   const random = createRandom(seed + 5), placer = createPlacer(random, plan.keepOut);
-  const layout = { tunnels: [], epics: [], hazards: [], storms: [], belts: [], gusts: [], boosts: [], ledges: [], splits: [] };
+  const layout = { tunnels: [], epics: [], hazards: [], storms: [], belts: [], gusts: [], boosts: [], ledges: [], splits: [], wheels: [] };
   if (plan.castle) placeCastle(plan.castle, placer, layout);   // o castelo já tem lugar marcado no traçado: vem antes de tudo
   // `narrow` ([{ zone, half }]): trecho marcado no traçado (track.zones) em que a pista fica mais estreita, com o
   // limite a `half` metros do centro (o bioma desenha o que fecha a beira: mata, moitas).
@@ -580,6 +611,7 @@ export function createMapLayout(plan, seed) {
   if (plan.belts) placeBelts(plan.belts, placer, layout);
   if (plan.gusts) placeGusts(plan.gusts, placer, layout);
   if (plan.boosts) placeBoosts(plan.boosts, placer, layout);
+  if (plan.wheel) placeWheels(plan.wheel, placer, layout);
   placeTunnels(plan.tunnels, placer, random, layout);
   placeHazards(plan.hazards ?? [], placer, layout);
   if (plan.cave) placeCave(plan.cave, layout);      // por último: cobre tudo o que ficou livre, depois de salto, tubo e perigos

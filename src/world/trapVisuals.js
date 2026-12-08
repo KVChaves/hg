@@ -68,9 +68,9 @@ function buildDynamite(group) {
 function buildSmoke(group) {
   const puff = new THREE.IcosahedronGeometry(1, 1);
   const puffs = [];
-  for (let i = 0; i < 9; i++) {
+  for (let i = 0; i < 15; i++) {                     // cinco colunas: a nuvem atravessa a pista
     const mesh = new THREE.Mesh(puff, basic(i % 2 ? 0x3a3430 : 0x2c2724));
-    mesh.position.set((i % 3 - 1) * 5 + Math.random() * 2, 1.2 + Math.random() * 1.5, (i - 4) * 1.7);
+    mesh.position.set((i % 5 - 2) * 4 + Math.random() * 2 - 1, 1.2 + Math.random() * 1.5, (i - 7) * 0.97);
     group.add(mesh);
     puffs.push({ mesh, size: 2 + Math.random() * 1.6 });
   }
