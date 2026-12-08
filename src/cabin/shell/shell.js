@@ -1,8 +1,6 @@
 import * as THREE from 'three';
 import { pixelTexture } from '../../world/textures.js';
 import { HALF_HEIGHT as HH, HALF_WIDTH as HW } from '../sprite.js';
-import { paintFront, paintFrontSkirt } from './front.js';
-import { paintCeiling, paintLeftWall, paintRightWall } from './sides.js';
 
 // A cabeça do piloto só gira em torno do olho, então a cabine é um "cenário pintado" ao redor dele:
 // paredes cuja frente coincide com o enquadramento da tela. Fica idêntica à pintura com a cabeça
@@ -14,22 +12,43 @@ const WALL_HEIGHT = HH - BOTTOM_Y, WALL_MID_Y = (HH + BOTTOM_Y) / 2;
 const SKIRT_HEIGHT = -HH - BOTTOM_Y;
 
 const materials = [];
+const loader = new THREE.TextureLoader();
 
-function panel(parent, canvas, width, height, position, rotation) {
-  const material = new THREE.MeshBasicMaterial({ map: pixelTexture(canvas), alphaTest: 0.5 });
+// Pinturas em assets/cabin/shell, geradas do modelo 3D por tools/cabin3d/bake.py. As `-open` são as dos carros sem teto.
+function shellTexture(name, onLoad) {
+  const texture = loader.load(`assets/cabin/shell/${name}.png`, onLoad);
+  texture.magFilter = texture.minFilter = THREE.NearestFilter;
+  texture.generateMipmaps = false;
+  return texture;
+}
+
+function panel(parent, name, width, height, position, rotation) {
+  const material = new THREE.MeshBasicMaterial({ alphaTest: 0.5, visible: false });   // aparece quando a imagem chega
+  material.map = shellTexture(name, () => { material.visible = true; });
   materials.push(material);
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(width, height), material);
   mesh.position.set(...position);
   mesh.rotation.set(...rotation);
   parent.add(mesh);
+  return mesh;
 }
 
+// Devolve `setOpen`: troca entre a cabine fechada e a de carro sem teto.
 export function buildShell(parent) {
-  panel(parent, paintFront(), 2 * HW, 2 * HH, [0, 0, FRONT_Z], [0, 0, 0]);
-  panel(parent, paintFrontSkirt(), 2 * HW, SKIRT_HEIGHT, [0, -HH - SKIRT_HEIGHT / 2, FRONT_Z], [0, 0, 0]);
-  panel(parent, paintLeftWall(), LENGTH, WALL_HEIGHT, [-HW, WALL_MID_Y, MID_Z], [0, Math.PI / 2, 0]);
-  panel(parent, paintRightWall(), LENGTH, WALL_HEIGHT, [HW, WALL_MID_Y, MID_Z], [0, -Math.PI / 2, 0]);
-  panel(parent, paintCeiling(), 2 * HW, LENGTH, [0, HH, MID_Z], [Math.PI / 2, 0, 0]);
+  const front = panel(parent, 'front', 2 * HW, 2 * HH, [0, 0, FRONT_Z], [0, 0, 0]);
+  panel(parent, 'front-skirt', 2 * HW, SKIRT_HEIGHT, [0, -HH - SKIRT_HEIGHT / 2, FRONT_Z], [0, 0, 0]);
+  const left = panel(parent, 'left', LENGTH, WALL_HEIGHT, [-HW, WALL_MID_Y, MID_Z], [0, Math.PI / 2, 0]);
+  const right = panel(parent, 'right', LENGTH, WALL_HEIGHT, [HW, WALL_MID_Y, MID_Z], [0, -Math.PI / 2, 0]);
+  const ceiling = panel(parent, 'ceiling', 2 * HW, LENGTH, [0, HH, MID_Z], [Math.PI / 2, 0, 0]);
+
+  const closed = [front, left, right].map(mesh => mesh.material.map);
+  const openMaps = ['front-open', 'left-open', 'right-open'].map(name => shellTexture(name));
+  return {
+    setOpen(open) {
+      [front, left, right].forEach((mesh, i) => { mesh.material.map = open ? openMaps[i] : closed[i]; });
+      ceiling.visible = !open;
+    },
+  };
 }
 
 // Camadas logo atrás das paredes laterais, visíveis só pelos recortes das janelas.

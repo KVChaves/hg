@@ -23,8 +23,10 @@ function plotNeedle(r, cx, cy, radius, value) {
 const DIAL = 'assets/cabin/dial.png';
 
 function createInstruments(parent) {
-  const W = 144, H = 34, LEFT = [16, 16], RIGHT = [128, 16], DIAL_R = 13;   // um mostrador de cada lado do volante
+  const W = 80, H = 34, LEFT = [16, 16], RIGHT = [64, 16], DIAL_R = 13;   // juntos atrás do volante, com o visor no meio
   const r = new Raster(W, H);
+  r.rect(33, 8, 14, 17, 0x4a4c52);
+  r.rect(34, 9, 12, 15, 0x0a0a0c);
 
   const base = r.snapshot();
   const { x, y } = LAYOUT.instruments;
@@ -42,7 +44,7 @@ function createInstruments(parent) {
     if (!off) {                                       // carro destruído: painel apagado, sem ponteiros nem números
       plotNeedle(r, ...LEFT, DIAL_R, rpm);
       plotNeedle(r, ...RIGHT, DIAL_R, Math.min(kmh / SPEEDOMETER_MAX_KMH, 1));
-      rasterTiny(r, shown, RIGHT[0] - (shown.length * 4 - 1) / 2 | 0, 22, 0xc8c8c8);   // km/h no fundo do velocímetro
+      rasterTiny(r, shown, W / 2 - (shown.length * 4 - 1) / 2 | 0, 14, 0xe8e8e8);       // km/h no visor
     }
     r.commit();
     sprite.refresh();

@@ -14,7 +14,7 @@ import { bearingFrom, createCar, updateCar } from './game/car.js';
 import { shockedByLightning } from './game/effects.js';
 import { readGearbox } from './game/gearbox.js';
 import { createOpponentCombat } from './game/opponentCombat.js';
-import { assignProfile, createOpponents } from './game/opponents.js';
+import { assignProfile, createOpponents, dressField } from './game/opponents.js';
 import { rankedProfiles, setRankedPlaystyles, withWeapon } from './game/rankedPlay.js';
 import { biomeById, createSoloRounds, ME as SOLO_ME } from './game/soloRounds.js';
 import { drawBotNames } from './game/opponentProfiles.js';
@@ -62,7 +62,7 @@ import { CHAMPION_PORTRAIT, createMainMenu } from './ui/mainMenu.js';
 import { createCarPortraits } from './ui/carPortrait.js';
 import { createMultiplayerScreen } from './ui/multiplayerScreen.js';
 import { createChatBox } from './ui/chatBox.js';
-import { createPodiumScreen } from './ui/podiumScreen.js';
+import { createPodiumScreen, PODIUM_PORTRAITS } from './ui/podiumScreen.js';
 import { clickableAt, isClickable, pointerOnStage } from './ui/panelKit.js';
 import { createMatchSetupScreen } from './ui/matchSetupScreen.js';
 import { createResultsScreen, WINNER_PORTRAIT } from './ui/resultsScreen.js';
@@ -456,6 +456,12 @@ const matchSetup = createMatchSetupScreen({
   },
   onBack: () => mainMenu.open(),
 });
+// O carro de qualquer piloto, para os retratos dos resultados e do pódio: o dos humanos de fora chega pela rede.
+function carSpecByName(name) {
+  if (name === race.field[0].name) return garage.carSpec();
+  const racer = race.field.find(candidate => candidate.name === name);
+  return racer?.carSpec ?? racer?.livery ?? null;
+}
 // Votação do próximo mapa e sorteio de armas: online quem decide é o admin (net/onlineMatch.js); no single, soloRounds.
 const voteScreen = createVoteScreen({ stage,
   onVote: biomeId => (online?.active ? online.castVote(biomeId) : soloRounds.castVote(biomeId)),
@@ -466,11 +472,7 @@ const draftScreen = createWeaponDraftScreen({ stage, thumbOf: id => weaponThumb(
 const results = createResultsScreen({
   stage,
   carPortrait: createCarPortraits(renderer, WINNER_PORTRAIT.width, WINNER_PORTRAIT.height),
-  getCarSpec: name => {                              // o carro de qualquer piloto: o dos humanos de fora chega pela rede
-    if (name === race.field[0].name) return garage.carSpec();
-    const racer = race.field.find(candidate => candidate.name === name);
-    return racer?.carSpec ?? racer?.livery ?? null;
-  },
+  getCarSpec: carSpecByName,
   onNext: () => (online.active ? garage.openBetweenRaces(TIME_BETWEEN_RACES) : soloNextRound()),
   onFinished: () => podium.open(match),
   localName: () => race.field[0].name,
@@ -480,6 +482,8 @@ const results = createResultsScreen({
 });
 const podium = createPodiumScreen({
   stage,
+  getCarSpec: carSpecByName,
+  portraits: PODIUM_PORTRAITS.map(({ width, height }) => createCarPortraits(renderer, width, height)),
   localName: () => race.field[0].name,
   getRoster: () => online.readyRoster(),
   onKick: id => net.kick(id),
@@ -921,6 +925,7 @@ function beginRace(chosenBiome, seed, grid) {
   weather.announced = false;
   setGravity(biome.gravity ?? 9.81);
   world.buildMap(biome, seed);
+  dressField(opponents, seed);
   audio.setPhase(biome.music);
   traps.reset();
   mines.reset();

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { PROJECT } from './carAtlas.js';
-import { CAR_SHAPES } from './carShapes.js';
+import { CAR_SHAPES, finOutline, SPOILER_FINS } from './carShapes.js';
 
 // Carroceria de poucos polígonos, compartilhada por todos os carros.
 
@@ -33,15 +33,35 @@ function createBuilder() {
     geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
     return geometry;
   }
-  return { quad, build };
+  return { triangle, quad, build };
 }
 
-function addLowerBody({ quad }, stations) {
+// Acrescenta estações nas bordas do cockpit aberto, para o tampo poder ser recortado ali.
+function splitAt(stations, cuts) {
+  const out = [...stations];
+  for (const z of cuts) {
+    const next = out.findIndex(station => station.z > z);
+    if (next <= 0 || out[next - 1].z === z) continue;
+    const a = out[next - 1], b = out[next], t = (z - a.z) / (b.z - a.z);
+    out.splice(next, 0, Object.fromEntries(Object.keys(a).map(key => [key, a[key] + (b[key] - a[key]) * t])));
+  }
+  return out;
+}
+
+function addLowerBody({ quad }, baseStations, open) {
+  const stations = open ? splitAt(baseStations, [open.z0, open.z1]) : baseStations;
   for (let i = 0; i + 1 < stations.length; i++) {
     const s0 = stations[i], s1 = stations[i + 1];
     for (const side of [-1, 1]) {
       quad([side * s0.floorWidth, s0.floor, s0.z], [side * s1.floorWidth, s1.floor, s1.z],
         [side * s1.beltWidth, s1.belt, s1.z], [side * s0.beltWidth, s0.belt, s0.z], PROJECT.side);
+    }
+    if (open && s0.z >= open.z0 && s1.z <= open.z1) {     // cockpit aberto: sobram só as bordas
+      for (const side of [-1, 1]) {
+        quad([side * open.halfWidth, s0.belt, s0.z], [side * s0.beltWidth, s0.belt, s0.z],
+          [side * s1.beltWidth, s1.belt, s1.z], [side * open.halfWidth, s1.belt, s1.z], PROJECT.top);
+      }
+      continue;
     }
     quad([-s0.beltWidth, s0.belt, s0.z], [s0.beltWidth, s0.belt, s0.z],
       [s1.beltWidth, s1.belt, s1.z], [-s1.beltWidth, s1.belt, s1.z], PROJECT.top);
@@ -53,14 +73,15 @@ function addLowerBody({ quad }, stations) {
   cap(stations[stations.length - 1], PROJECT.rear);
 }
 
-function addGreenhouse({ quad }, { front, roofFront, roofRear, rear }) {
+function addGreenhouse({ triangle, quad }, { front, roofFront, roofRear, rear }, dome) {
   const point = (side, p) => [side * p.width, p.y, p.z];
+  const profile = [front, roofFront, ...dome, roofRear, rear];
 
-  for (const [a, b] of [[front, roofFront], [roofFront, roofRear], [roofRear, rear]]) {
-    quad(point(-1, a), point(1, a), point(1, b), point(-1, b), PROJECT.top);
+  for (let i = 0; i + 1 < profile.length; i++) {
+    quad(point(-1, profile[i]), point(1, profile[i]), point(1, profile[i + 1]), point(-1, profile[i + 1]), PROJECT.top);
   }
   for (const side of [-1, 1]) {
-    quad(point(side, front), point(side, roofFront), point(side, roofRear), point(side, rear), PROJECT.side);
+    for (let i = 1; i + 1 < profile.length; i++) triangle(point(side, front), point(side, profile[i]), point(side, profile[i + 1]), PROJECT.side);
   }
 }
 
@@ -77,8 +98,41 @@ function addBox({ quad }, x0, x1, y0, y1, z0, z1) {
   for (const [a, b, d, e] of faces) quad(a, b, d, e, PROJECT.solid);
 }
 
+// Volume arredondado ao longo de z: seção de oito lados, com os chanfros de cima pintados como tampo.
+function addPod({ quad }, x, sections) {
+  const ring = ([z, y0, y1, w]) => {
+    const h = y1 - y0;
+    return [[-0.6, 0], [0.6, 0], [1, 0.28], [1, 0.68], [0.55, 1], [-0.55, 1], [-1, 0.68], [-1, 0.28]].map(([u, v]) => [x + u * w, y0 + v * h, z]);
+  };
+  const faces = [PROJECT.side, PROJECT.side, PROJECT.side, PROJECT.top, PROJECT.top, PROJECT.top, PROJECT.side, PROJECT.side];
+  const rings = sections.map(ring);
+  for (let i = 0; i + 1 < rings.length; i++) {
+    const a = rings[i], b = rings[i + 1];
+    for (let k = 0; k < 8; k++) quad(a[k], a[(k + 1) % 8], b[(k + 1) % 8], b[k], faces[k]);
+  }
+  for (const [r, project] of [[rings[0], PROJECT.front], [rings.at(-1), PROJECT.rear]]) {
+    for (const [a, b, c, d] of [[0, 1, 2, 7], [7, 2, 3, 6], [6, 3, 4, 5]]) quad(r[a], r[b], r[c], r[d], project);
+  }
+}
+
+// Barbatana: o perfil com espessura, inclinado para fora a partir da base. Usa a cor do aerofólio.
+function addFin({ triangle, quad }, side, model, fin) {
+  const { profile, base } = finOutline(model, fin), { x, thickness, lean } = fin;
+  const at = ([z, y], offset) => [side * (x + (y - base) * lean + offset), y, z];
+  const faces = THREE.ShapeUtils.triangulateShape(profile.map(([z, y]) => new THREE.Vector2(z, y)), []);
+  for (const offset of [-thickness / 2, thickness / 2]) {
+    for (const [a, b, c] of faces) triangle(at(profile[a], offset), at(profile[b], offset), at(profile[c], offset), PROJECT.solid);
+  }
+  profile.forEach((point, i) => {
+    const next = profile[(i + 1) % profile.length];
+    quad(at(point, -thickness / 2), at(next, -thickness / 2), at(next, thickness / 2), at(point, thickness / 2), PROJECT.solid);
+  });
+}
+
 export function createSpoilerGeometry(kind, model) {
   const builder = createBuilder();
+  if (SPOILER_FINS[kind]) for (const side of [-1, 1]) addFin(builder, side, model, SPOILER_FINS[kind]);
+  if (!SPOILERS[kind]) return builder.build();       // barbatanas e foguetes (carMounts.js) não têm lâmina
   const { z0, z1, y: baseY, thickness, halfWidth, postX, postBase, secondBlade } = SPOILERS[kind];
   const lift = CAR_SHAPES[model].beltAt(2.1) - DECK_Y, y = baseY + lift;
   addBox(builder, -halfWidth, halfWidth, y, y + thickness, z0, z1);
@@ -92,8 +146,9 @@ export function createSpoilerGeometry(kind, model) {
 }
 
 export function createBodyGeometry(model = 'coupe') {
-  const builder = createBuilder(), { stations, greenhouse } = CAR_SHAPES[model];
-  addLowerBody(builder, stations);
-  addGreenhouse(builder, greenhouse);
+  const builder = createBuilder(), { stations, greenhouse, pods, open, dome } = CAR_SHAPES[model];
+  addLowerBody(builder, stations, open);
+  if (!open) addGreenhouse(builder, greenhouse, dome);
+  for (const { x, sections } of pods) for (const side of x ? [-1, 1] : [1]) addPod(builder, side * x, sections);
   return builder.build();
 }

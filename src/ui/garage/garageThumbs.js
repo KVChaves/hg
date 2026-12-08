@@ -1,12 +1,13 @@
 import { Raster } from '../../art/raster.js';
 import { bayer, mix } from '../../art/shade.js';
 import { rasterText, textWidth } from '../../art/font.js';
+import { FACTORY_LOOKS } from '../../world/car/carFactory.js';
 import { paintFinishSample, PATTERNS, paintRim } from '../../world/car/carLivery.js';
 import { paintTrapIcon } from '../../art/trapIcons.js';
 import { createGunRig } from '../guns/gunRig.js';
 import { paintNitroBottle, NITRO_SIZE } from '../../cabin/dashboard.js';
 import { EXTINGUISHER_SIZE, paintExtinguisherTank } from '../../cabin/extinguisherTank.js';
-import { CAR_SHAPES } from '../../world/car/carShapes.js';
+import { CAR_SHAPES, finOutline, SPOILER_FINS } from '../../world/car/carShapes.js';
 
 // Miniaturas das opções da garagem.
 
@@ -35,6 +36,14 @@ function spoilerThumb(kind) {
   const r = new Raster(W, H);
   carSide(r);
   wheels(r);
+  const gold = 0xd0a040;
+  if (kind === 'bigwing') { r.line(6, 15, 5, 5, 0xa8a8b0); r.rect(0, 4, 13, 2, gold); r.rect(0, 2, 2, 6, gold); }
+  if (kind === 'stockwing') r.poly([[1, 7], [4, 7], [14, 15], [2, 15]], gold);
+  if (kind === 'shield') { r.rect(8, 4, 3, 11, 0xa8acb4); r.rect(9, 5, 1, 9, 0x5a5e68); }
+  if (kind === 'finMach') r.poly([[2, 3], [18, 15], [3, 16]], gold);
+  if (kind === 'finBat') r.poly([[1, 3], [10, 10], [20, 15], [3, 17], [5, 13], [1, 11], [4, 9]], gold);
+  if (kind === 'finLong' || kind === 'finRockets') r.poly([[0, 7], [24, 15], [2, 16]], gold);
+  if (kind === 'rockets' || kind === 'finRockets') for (const x of [8, 13, 18]) r.line(x, 14, x - 5, 5, 0xd8dce6, 2);
   const y = { lip: 12, duck: 13, wing: 9, twin: 7, gt: 4 }[kind];
   if (y !== undefined) {
     r.rect(4, 15 - (15 - y), 2, 15 - y, 0xd0a040);
@@ -288,6 +297,15 @@ function tireThumb({ id, value: { width, radius } }) {
 function patternThumb(id) {
   const r = new Raster(W, H);
   const check = PATTERNS[id];
+  if (id === 'tricolor' || id === 'vinyl') {
+    r.rect(0, 0, W, H, 0xc0bcb4);
+    if (id === 'tricolor') for (const [x, color] of [[12, 0xa81e20], [17, 0xf4f0e8], [22, 0x2a58b0]]) r.rect(x, 0, x === 12 ? 5 : 6, H, color);
+    else {
+      for (let i = 0; i < 4; i++) r.rect(4, 8 + i * 4, 30 - i * 3, 2, 0x7a9a58);
+      r.poly([[6, 12], [18, 10], [26, 18], [12, 20]], 0x6a7078);
+    }
+    return r.commit();
+  }
   r.rect(0, 0, W, H, (x, y) => (check(x * 4, y * 2.3, 11, 'side') ? 0xa81e20 : 0xc0bcb4));
   return r.commit();
 }
@@ -295,6 +313,17 @@ function patternThumb(id) {
 function decalThumb(id) {
   const r = new Raster(W, H);
   r.rect(0, 0, W, H, 0x8a2020);
+  const m = (cx, cy, k, color) => r.poly([[-10, 9], [-7, -9], [-4, -9], [0, 0], [4, -9], [7, -9], [10, 9], [6, 9], [4, -1], [0, 7], [-4, -1], [-6, 9]].map(([x, y]) => [cx + x * k, cy + y * k]), color);
+  const roundel = (cx, cy, radius) => { r.disc(cx, cy, radius, 0xe8e4dc); r.disc(cx, cy, radius - 2, 0xf8c828); r.rect(cx - 1, cy - radius + 4, 3, radius * 2 - 8, 0x8a2020); };
+  if (id === 'bigM') m(20, 14, 1.3, 0xe8e4dc);
+  if (id === 'twin') { roundel(12, 17, 9); roundel(29, 10, 7); }
+  if (id === 'lightning') r.poly([[3, 24], [20, 12], [16, 11], [37, 3], [24, 13], [29, 13], [14, 21], [18, 21]], 0xf8c420);
+  if (id === 'roundel') roundel(20, 14, 11);
+  if (id === 'mach') { m(13, 14, 1, 0xe8e4dc); roundel(31, 14, 8); }
+  if (id === 'bat') {
+    r.ellipse(20, 14, 17, 10, 0xf4f0e8);
+    r.poly([[6, 13], [14, 9], [18, 12], [19, 9], [20, 11], [21, 9], [22, 12], [26, 9], [34, 13], [28, 15], [24, 14], [22, 19], [20, 17], [18, 19], [16, 14], [12, 15]], 0x101012);
+  }
   if (id === 'crosses') {
     for (const x of [8, 18, 28]) {
       r.rect(x, 7, 3, 14, 0xe8e4dc);
@@ -375,17 +404,30 @@ function trimThumb(id) {
   else if (id === 'double') { r.rect(0, 10, W, 1, 0xe8e4dc); r.rect(0, 16, W, 1, 0xe8e4dc); }
   else if (id === 'dashed') for (let x = 1; x < W; x += 10) r.rect(x, 13, 6, 3, 0xe8e4dc);
   else if (id === 'zigzag') for (let x = 0, up = true; x < W; x += 5, up = !up) r.line(x, up ? 11 : 17, x + 5, up ? 17 : 11, 0xe8e4dc, 2);
+  else if (id === 'strakes') {
+    r.rect(24, 5, 12, 18, 0x101012);
+    for (const y of [7, 11, 15, 19]) r.rect(4, y, 32, 2, 0xe8e4dc);
+  }
+  else if (id === 'arches') {
+    r.rect(0, 8, W, 2, 0xe8e4dc);
+    for (const x of [10, 30]) { r.disc(x, 24, 9, 0xe8e4dc); r.disc(x, 24, 7, 0x101012); }
+  }
   else if (id === 'fade') for (let x = 0; x < W; x++) for (let y = 10; y < 18; y++) if (bayer(x >> 1, y >> 1) < x / W * 1.2 - 0.1) r.put(x, y, 0xe8e4dc);
   return r.commit();
 }
 
-// Perfil do carro visto de lado.
+// Perfil do carro visto de lado, com paralamas e barbatanas dos carros de assinatura.
 function modelThumb(id) {
-  const r = new Raster(W, H), { stations, greenhouse: { front, roofFront, roofRear, rear } } = CAR_SHAPES[id];
+  const r = new Raster(W, H), { stations, pods, open, dome, greenhouse: { front, roofFront, roofRear, rear } } = CAR_SHAPES[id];
   const toX = z => 20 - z * 8.2, toY = y => 25 - y * 15;
-  const outline = [...stations.map(s => [toX(s.z), toY(s.belt)]), [toX(2.2), toY(0.3)], [toX(-2.2), toY(0.3)]];
+  const outline = [...stations.map(s => [toX(s.z), toY(s.belt)]), [toX(2.2), toY(0.3)], [toX(stations[0].z), toY(0.3)]];
   r.poly(outline, 0x9a9aa0);
-  r.poly([[toX(front.z), toY(front.y)], [toX(roofFront.z), toY(roofFront.y)], [toX(roofRear.z), toY(roofRear.y)], [toX(rear.z), toY(rear.y)]], 0x5a6068);
+  for (const { sections } of pods) r.poly([...sections.map(([z, , y1]) => [toX(z), toY(y1)]), ...[...sections].reverse().map(([z, y0]) => [toX(z), toY(y0)])], 0x9a9aa0);
+  const fin = SPOILER_FINS[FACTORY_LOOKS[id]?.options.spoiler];
+  if (fin) r.poly(finOutline(id, fin).profile.map(([z, y]) => [toX(z), toY(y)]), 0xb8b8c0);
+  if (open) r.line(toX(front.z), toY(front.y), toX(roofFront.z), toY(roofFront.y), 0x90b8d0, 2);
+  else r.poly([front, roofFront, ...dome, roofRear, rear].map(({ z, y }) => [toX(z), toY(y)]), 0x5a6068);
+  if (id === 'interceptor') r.rect(Math.round(toX(-1.0)), Math.round(toY(1.2)), 6, 4, 0xd8dce4);
   for (const z of [-1.3, 1.35]) r.disc(toX(z), 21, 3.5, 0x18181c);
   return r.commit();
 }
@@ -429,12 +471,22 @@ function hoodThumb(id) {
   r.rect(0, 22, W, 6, 0x34363c);
   const light = 0xe0dccf, dark = 0x101014;
   if (id === 'skull') {
-    r.disc(20, 11, 8, light);
-    r.rect(14, 16, 12, 6, light);
-    r.disc(17, 11, 2.2, dark);
-    r.disc(23, 11, 2.2, dark);
+    for (const side of [-1, 1]) {                                      // ossos cruzados
+      r.poly([[6, 14 + side * 7], [8, 12 + side * 7], [34, 14 - side * 7], [32, 16 - side * 7]], 0xb8b4a8);
+      for (const x of [7, 33]) r.disc(x, x < 20 ? 14 + side * 7 : 14 - side * 7, 2.2, 0xb8b4a8);
+    }
+    r.poly([[12, 8], [15, 4], [25, 4], [28, 8], [28, 15], [25, 18], [15, 18], [12, 15]], light);
+    r.rect(15, 17, 10, 7, light);
+    r.poly([[14, 9], [19, 12], [18, 15], [15, 14]], dark);
+    r.poly([[26, 9], [21, 12], [22, 15], [25, 14]], dark);
+    r.rect(16, 12, 2, 2, 0xff3a14);
+    r.rect(22, 12, 2, 2, 0xff3a14);
     r.rect(19, 15, 2, 2, dark);
-    for (const x of [15, 19, 23]) r.rect(x, 18, 2, 3, dark);
+    r.rect(16, 19, 8, 3, dark);
+    for (const x of [17, 20, 22]) r.rect(x, 19, 1, 3, light);
+  } else if (id === 'engine') {
+    r.rect(9, 15, 22, 7, 0x4a4e56);
+    for (const x of [12, 19, 26]) { r.rect(x - 2, 8, 5, 7, 0xd8dce4); r.rect(x - 1, 7, 3, 1, 0x101014); }
   } else if (id === 'blower') {
     r.rect(10, 14, 20, 8, 0x8a2020);
     r.rect(13, 6, 14, 8, 0x9a9aa0);
@@ -478,6 +530,8 @@ function roofThumb(id) {
   else if (id === 'antenna') { r.line(26, 10, 31, 1, 0xa8a8b0); r.rect(31, 1, 6, 4, color); }
   else if (id === 'fin') r.poly([[27, 10], [19, 10], [26, 5]], color);
   else if (id === 'scoop') { r.rect(15, 7, 7, 3, color); r.rect(14, 8, 1, 2, dark); }
+  else if (id === 'wing') r.poly([[23, 9], [34, 12], [33, 14], [23, 11]], color);
+  else if (id === 'arch') { r.line(24, 12, 26, 4, 0xd8dce6); r.line(30, 12, 28, 4, 0xd8dce6); r.disc(27, 3, 2.5, 0xe02020); }
   else if (id === 'beacon') { r.rect(15, 8, 10, 2, dark); r.rect(15, 6, 4, 2, 0xe02020); r.rect(21, 6, 4, 2, 0x3a70ff); }
   return r.commit();
 }
@@ -523,7 +577,41 @@ function coreThumb(id) {
   return r.commit();
 }
 
+// Nariz de frente, lado do carro e vidro traseiro, para as três peças trocáveis.
+function frontThumb(id) {
+  const r = new Raster(W, H);
+  r.rect(2, 6, 36, 18, 0x4a4c52);
+  if (id === 'face') {
+    for (const x of [13, 27]) { r.disc(x, 11, 5, 0xf4f4f0); r.disc(x, 11, 2.5, 0x3a8ac8); r.disc(x, 11, 1, 0x08080a); }
+    r.poly([[10, 18], [30, 18], [26, 23], [14, 23]], 0xf4f4f0);
+  }
+  if (id !== 'turbine') return r.commit();
+  r.disc(20, 15, 9, 0xa8acb4);
+  r.disc(20, 15, 7, 0x0a0a0c);
+  for (let i = 0; i < 6; i++) r.line(20, 15, 20 + Math.cos(i * Math.PI / 3) * 6, 15 + Math.sin(i * Math.PI / 3) * 6, 0x8a909c);
+  r.disc(20, 15, 2.5, 0x3a3e46);
+  return r.commit();
+}
+function sideThumb(id) {
+  const r = new Raster(W, H);
+  carSide(r);
+  wheels(r);
+  if (id === 'lake') { r.rect(8, 21, 24, 2, 0xd8dce6); for (const x of [10, 13, 16]) r.line(x - 3, 15, x, 21, 0xd8dce6); }
+  if (id === 'stacked') for (const y of [18, 21]) r.rect(14, y, 11, 2, 0xd0a040);
+  if (id === 'chrome') { r.disc(15, 17, 3.5, 0xd8dce6); r.disc(15, 17, 1.5, 0x18181c); for (const y of [19, 22]) r.rect(14, y, 13, 1, 0xd8dce6); }
+  return r.commit();
+}
+function louverThumb(id) {
+  const r = new Raster(W, H);
+  r.poly([[11, 4], [29, 4], [35, 24], [5, 24]], 0x5a6068);
+  if (id === 'slats') for (let i = 0; i < 4; i++) r.rect(9 - i, 7 + i * 5, 22 + i * 2, 2, 0x121216);
+  return r.commit();
+}
+
 const EXTERIOR = {
+  front: option => frontThumb(option.value),
+  side: option => sideThumb(option.value),
+  louver: option => louverThumb(option.value),
   core: option => coreThumb(option.value),
   finish: option => finishThumb(option.value),
   roof: option => roofThumb(option.value),

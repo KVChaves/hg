@@ -5,7 +5,7 @@ import { COLOR, inside, markClickable, panelBox } from '../panelKit.js';
 // Painel das melhorias, com um menos e um mais por linha. Vale para a garagem e para a tela de ajustes entre as corridas.
 // Cada linha tem o nome e, logo abaixo dele, um tracinho por nível (aceso até o nível comprado).
 
-const HEADER = 12, ROW_HEIGHT = 12;
+const HEADER = 14, ROW_HEIGHT = 14;
 const DASH = { width: 5, gap: 2, height: 2, below: 9 };
 
 const upgradePercent = (id, level) => Math.round((upgradeFactor(id, level) - 1) * 100);

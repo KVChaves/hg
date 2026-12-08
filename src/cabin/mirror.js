@@ -4,7 +4,7 @@ import { VIEW } from '../config.js';
 import { pixelTexture } from '../world/textures.js';
 import { Raster, CLEAR } from '../art/raster.js';
 import { dither } from '../art/shade.js';
-import { DEPTH, LAYOUT } from './layout.js';
+import { DEPTH, LAYOUT, OPEN_LAYOUT } from './layout.js';
 import { HALF_HEIGHT, HALF_WIDTH, Sprite } from './sprite.js';
 
 // Retrovisor: moldura pintada com um furo; atrás dela, um plano com a câmera traseira.
@@ -15,9 +15,9 @@ const DARK_GLASS = 0x1a1e24;                         // espelho desligado (quali
 const FRAME_OUTLINE = [[1, 19], [4, 16], [31, 13], [83, 11], [110, 11], [113, 15], [113, 35], [110, 37], [5, 41], [2, 37]];
 const GLASS_OUTLINE = [[4, 20], [6, 18], [32, 15], [83, 13], [109, 13], [111, 16], [111, 34], [109, 35], [6, 39], [4, 36]];
 
-function paintFrame() {
+function paintFrame(stem) {
   const r = new Raster(FRAME_W, FRAME_H);
-  r.rect(52, 0, 9, 13, (x, y) => dither(x, y, 0.5, [0x120d0a, 0x1e1712], 1));
+  if (stem) r.rect(52, 0, 9, 13, (x, y) => dither(x, y, 0.5, [0x120d0a, 0x1e1712], 1));
   r.poly(FRAME_OUTLINE, (x, y) => dither(x, y, 0.5, [0x2c231d, 0x423830], 1));
   r.poly(GLASS_OUTLINE, CLEAR);
   return r.commit();
@@ -32,19 +32,21 @@ function paintGlassMask() {
 }
 
 export function createMirror(parent, car, rig) {
-  new Sprite(parent, paintFrame(), { ...LAYOUT.mirror, depth: DEPTH.mirrorFrame });
+  const frameSprite = new Sprite(parent, paintFrame(true), { ...LAYOUT.mirror, depth: DEPTH.mirrorFrame });
+  const openSprite = new Sprite(parent, paintFrame(false), { ...OPEN_LAYOUT.mirror, depth: DEPTH.mirrorFrame });   // sem a haste do teto
+  openSprite.mesh.visible = false;
 
   const target = new THREE.WebGLRenderTarget(FRAME_W, FRAME_H, {
     minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, generateMipmaps: false,
   });
   const d = DEPTH.mirrorGlass, unit = 2 * HALF_WIDTH * d / VIEW.width;
-  const cx = LAYOUT.mirror.x + FRAME_W / 2, cy = LAYOUT.mirror.y + FRAME_H / 2;
   const glass = new THREE.Mesh(
     new THREE.PlaneGeometry(FRAME_W * unit, FRAME_H * unit),
     new THREE.MeshBasicMaterial({ map: target.texture, alphaMap: pixelTexture(paintGlassMask()), alphaTest: 0.5, side: THREE.DoubleSide }),
   );
   glass.userData.keepsColor = true;                  // o espelho mostra o mundo, já com a cor certa
-  glass.position.set((cx / VIEW.width * 2 - 1) * HALF_WIDTH * d, (1 - cy / VIEW.height * 2) * HALF_HEIGHT * d, -d);
+  const placeGlass = ({ x, y }) => glass.position.set(((x + FRAME_W / 2) / VIEW.width * 2 - 1) * HALF_WIDTH * d, (1 - (y + FRAME_H / 2) / VIEW.height * 2) * HALF_HEIGHT * d, -d);
+  placeGlass(LAYOUT.mirror);
   glass.scale.x = -1;                          // imagem espelhada
   parent.add(glass);
 
@@ -88,6 +90,11 @@ export function createMirror(parent, car, rig) {
     renderer.clear();
     renderer.render(worldScene, camera);
     renderer.setRenderTarget(null);
+  };
+  render.setOpen = open => {
+    frameSprite.mesh.visible = !open;
+    openSprite.mesh.visible = open;
+    placeGlass(open ? OPEN_LAYOUT.mirror : LAYOUT.mirror);
   };
   render.setEvery = value => {
     every = value;

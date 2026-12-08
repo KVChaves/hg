@@ -1,5 +1,4 @@
 import { ctxText, textWidth } from '../../art/font.js';
-import { panelMark } from '../uiArt.js';
 import { PARTS } from '../../cabin/parts/index.js';
 import { PART_KEYS, partsCost } from '../../game/carUpgrades.js';
 import { equipForcedWeapon, releaseForcedWeapon, saveEquipment, savedParts, savedTrunk } from '../../game/equipment.js';
@@ -7,47 +6,51 @@ import { loadSavedCars, SAVED_CAR_SLOTS, storeSavedCars } from '../../game/saved
 import { BUDGET, fitsBudget, loadoutCost, maxUpgradeLevel, pactBlocked, trunkUnits } from '../../game/shop.js';
 import { TRAP_TYPES } from '../../game/trapTypes.js';
 import { WEAPON_TYPES } from '../../game/weaponTypes.js';
-import { savedWeaponParts, weaponPartsCost } from '../../game/weaponParts.js';
+import { partSummary, savedWeaponParts, variantsFor, WEAPON_PART_KEYS, WEAPON_PARTS, weaponPartsCost } from '../../game/weaponParts.js';
+import { partIcon } from '../guns/partIcons.js';
 import { Raster } from '../../art/raster.js';
-import { CAR_SLOTS, loadCarSelection, randomizeLook, resolveCarSpec, saveCarSelection } from '../../world/car/carOptions.js';
+import { CAR_SLOTS, chooseBody, loadCarSelection, paintSlot, randomizeLook, resolveCarSpec, saveCarSelection } from '../../world/car/carOptions.js';
 import { createNameField } from '../nameField.js';
 import { capturePointer } from '../../core/input.js';
 import { createOptionStrip } from '../optionStrip.js';
-import { COLOR, drawButton, drawCorners, drawSlotTile, drawTooltip, inside, markClickable, outline, panelBox, pointerOnStage } from '../panelKit.js';
+import { COLOR, drawButton, drawCorners, drawSlotTile, drawTooltip, inside, panelBox, pointerOnStage, slantRect } from '../panelKit.js';
 import { createGarageScene } from './garageScene.js';
 import { createReadyPanel } from './readyPanel.js';
 import { createSavedCarsPanel } from './savedCarsPanel.js';
-import { createStatsPanel } from './statsPanel.js';
+import { createStatsPanel, headlineStats } from './statsPanel.js';
 import { exteriorThumb, interiorThumb, weaponThumb } from './garageThumbs.js';
-import { createPitScreen } from './pitScreen.js';
 import { createTrunkPanel } from './trunkPanel.js';
 import { createUpgradesPanel } from './upgradesPanel.js';
 
-// Garagem antes da corrida: à esquerda o interior e o equipamento, à direita o exterior. Ao clicar numa
-// peça, a faixa mostra as opções dela e, quando houver, o seletor de cores. Com a partida em andamento (intervalo entre
-// as corridas) no lugar dela aparece a tela de ajustes (pitScreen.js), sem nada de aparência.
+// Garagem: o carro no centro e uma categoria de cada vez (abas embaixo). A coluna da esquerda lista as peças da
+// categoria, a faixa de baixo mostra as opções da peça escolhida e, quando houver, o seletor de cores. À direita ficam
+// o saldo, os atalhos e os números do carro. Com a partida em andamento (intervalo entre as corridas) a mesma tela só
+// oferece o que muda o desempenho: peças do carro, arma e peças dela, melhorias e bagageiro.
 
-// As duas colunas têm a mesma largura (152), as mesmas miniaturas e três por linha; o carro e a faixa de opções
-// ficam no meio.
-const TILE = { width: 46, height: 42, gapX: 48, gapY: 44 };
-const LEFT_TILE = TILE;
-const COLUMN_WIDTH = 152, LEFT_X = 6, RIGHT_X = 640 - 6 - COLUMN_WIDTH;
-const MIDDLE = { x: LEFT_X + COLUMN_WIDTH + 6, width: RIGHT_X - 6 - (LEFT_X + COLUMN_WIDTH + 6) };
-const LEFT = { x: LEFT_X, y: 40, width: COLUMN_WIDTH, columns: 3 };
-const RIGHT = { x: RIGHT_X, y: 40, width: COLUMN_WIDTH, columns: 3 };
-const EQUIPMENT = { x: LEFT_X, y: 196, width: COLUMN_WIDTH, columns: 3 };
-const UPGRADE_PANEL = { x: LEFT_X, y: 299, width: COLUMN_WIDTH };   // a altura sai do número de melhorias (upgradesPanel.js)
+const CATEGORIES = [
+  { id: 'carro', label: 'CARRO' }, { id: 'visual', label: 'VISUAL' }, { id: 'pecas', label: 'PECAS' },
+  { id: 'cabine', label: 'CABINE' }, { id: 'arma', label: 'ARMA' }, { id: 'itens', label: 'ITENS' },
+];
+const MATCH_CATEGORIES = ['pecas', 'arma', 'itens'];
+
+// Peças da categoria: duas colunas à esquerda, com a altura que couber (no máximo 40).
+const CHIPS = { x: 6, y: 52, width: 58, gapX: 60, columns: 2, space: 270, tallest: 40 };
+const STRIP = { x: 130, width: 380, bottom: 320, top: 36 };
+const CAPTION_HEIGHT = 13;
+const CAR_LIFT = 60;                                 // quanto o carro sobe na tela para não ficar atrás da faixa
 const NO_FUNDS_TIME = 1.2, NOTICE_TIME = 4;
-const TRUNK_BUTTON = { x: LEFT_X, y: 263, width: COLUMN_WIDTH, height: 34 };
-const FUNDS_BOX = { x: LEFT_X, y: 6, width: COLUMN_WIDTH, height: 28 };
-const NAME_BOX = { x: RIGHT_X, y: 6, width: COLUMN_WIDTH, height: 28 };
-const SAVED_CARS_BUTTON = { x: RIGHT_X, y: 284, width: COLUMN_WIDTH, height: 22 };
-const STATS_BUTTON = { x: RIGHT_X, y: 310, width: COLUMN_WIDTH, height: 22 };
-// Linha de cima, entre as colunas: menu, pronto e oficina.
-const MENU_BUTTON = { x: MIDDLE.x, y: 6, width: 86, height: 26 };
-const NEXT_BUTTON = { x: MIDDLE.x + 90, y: 6, width: MIDDLE.width - 180, height: 26 };
-const WORKSHOP_BUTTON = { x: MIDDLE.x + MIDDLE.width - 86, y: 6, width: 86, height: 26 };
-const BANNER_Y = 35, BANNER_HEIGHT = 18;             // aviso do próximo mapa, logo abaixo do botão de pronto
+
+const SIDE_X = 516, SIDE_WIDTH = 118;
+const sideButton = i => ({ x: SIDE_X, y: 40 + i * 22, width: SIDE_WIDTH, height: 19 });
+const SAVED_CARS_BUTTON = sideButton(0), STATS_BUTTON = sideButton(1), WORKSHOP_BUTTON = sideButton(2), MENU_BUTTON = sideButton(3);
+const STATS_TOP = 134, STAT_ROW = 25;
+const NAME_BOX = { x: 6, y: 20, width: 118, height: 28 };
+const NEXT_BUTTON = { x: 450, y: 322, width: 184, height: 32 };
+const categoryTab = i => ({ x: 6 + i * 72, y: 328, width: 72, height: 24 });
+const UPGRADE_PANEL = { x: 150, y: 246, width: 170 };   // a altura sai do número de melhorias (upgradesPanel.js)
+const TRUNK_BUTTON = { x: 328, y: 246, width: 162, height: 70 };
+const BANNER_Y = 4, BANNER_HEIGHT = 18;              // aviso do próximo mapa, no alto
+
 const INTERIOR_SHORT = { wheel: 'VOLANTE', shifter: 'CAMBIO', nitro: 'NITRO', extinguisher: 'EXTINT', health: 'VIDA', charm: 'ENFEITE', cabinColor: 'COR', hands: 'MAOS' };
 const COLOR_ONLY_INTERIOR = new Set(['cabinColor']);
 const NO_COLOR_INTERIOR = new Set(['hands']);
@@ -77,66 +80,50 @@ export function createGarageScreen({ stage, cabin, customs, equipment, getName, 
   equipment.parts = savedParts(equipment.parts);
   syncPartsToCar();
   const carScene = createGarageScene(resolveCarSpec(carSelection));
+  cabin.setCarModel(carSelection.options.body);
 
-  // O painel do carro tem duas abas: aparência (grátis) e desempenho (peças com preço e efeito).
+  // Aparência é grátis; as peças de desempenho têm preço e efeito.
   const performanceKeys = ['bumper', 'bumperTrim', 'tire', 'glass', 'height', 'exhaust', 'core'];
   const lookKeys = Object.keys(CAR_SLOTS).filter(key => !performanceKeys.includes(key));
-  const tabOf = key => (performanceKeys.includes(key) ? 'performance' : 'look');
+  const categoryOfCarKey = key => (key === 'body' ? 'carro' : performanceKeys.includes(key) ? 'pecas' : 'visual');
 
-  const makeSlot = (group, key, index, panel, short, thumbOf, options, hasColor, tile = TILE) => ({
-    group, key, short, options, hasColor, tab: group === 'exterior' ? tabOf(key) : null,
+  const makeSlot = (group, category, key, short, thumbOf, options, hasColor) => ({
+    group, category, key, short, options, hasColor,
     thumbs: options ? Object.fromEntries(Object.entries(options).map(([id, option]) => [id, thumbOf(key, option)])) : null,
-    x: panel.x + 6 + (index % panel.columns) * tile.gapX,
-    y: panel.y + 16 + Math.floor(index / panel.columns) * tile.gapY,
-    width: tile.width, height: tile.height,
   });
 
   const slots = [
-    ...CABIN_PANEL_KEYS.map((key, i) => makeSlot('interior', key, i, LEFT, INTERIOR_SHORT[key], interiorThumb, COLOR_ONLY_INTERIOR.has(key) ? null : PARTS[key].options, !NO_COLOR_INTERIOR.has(key), LEFT_TILE)),
-    makeSlot('interior', 'hands', 1, EQUIPMENT, INTERIOR_SHORT.hands, interiorThumb, PARTS.hands.options, false, LEFT_TILE),
-    ...[...lookKeys, ...performanceKeys].map(key => makeSlot('exterior', key, (tabOf(key) === 'look' ? lookKeys : performanceKeys).indexOf(key), RIGHT, CAR_SLOTS[key].short, exteriorThumb, CAR_SLOTS[key].options ?? null, CAR_SLOTS[key].colorDefault !== undefined)),
+    ...Object.keys(PARTS).map(key => makeSlot('interior', 'cabine', key, INTERIOR_SHORT[key], interiorThumb, COLOR_ONLY_INTERIOR.has(key) ? null : PARTS[key].options, !NO_COLOR_INTERIOR.has(key))),
+    ...[...lookKeys, ...performanceKeys].map(key => makeSlot('exterior', categoryOfCarKey(key), key, CAR_SLOTS[key].short, exteriorThumb, CAR_SLOTS[key].options ?? null, CAR_SLOTS[key].colorDefault !== undefined)),
   ];
 
-  const equipmentSlots = [
-    { key: 'weapon', short: 'ARMA', label: 'Arma', options: weaponOptions(), thumbOf: id => weaponThumb(id, customs[id], equipment.weaponParts?.[id]) },
-  ].map((slot, i) => ({
-    ...slot, group: 'equipment', hasColor: false, thumbs: null,
-    x: EQUIPMENT.x + 6 + (i % EQUIPMENT.columns) * LEFT_TILE.gapX,
-    y: EQUIPMENT.y + 16 + Math.floor(i / EQUIPMENT.columns) * LEFT_TILE.gapY,
-    width: LEFT_TILE.width, height: LEFT_TILE.height,
-  }));
-  slots.push(...equipmentSlots);
+  const weaponSlot = { group: 'equipment', category: 'arma', key: 'weapon', short: 'ARMA', label: 'Arma', options: weaponOptions(), hasColor: false, thumbs: null, thumbOf: id => weaponThumb(id, customs[id], equipment.weaponParts?.[id]) };
+  // Peças de combate da arma: só no intervalo entre as corridas (fora da partida elas ficam na oficina).
+  const gunPartSlots = WEAPON_PART_KEYS.map(key => ({ group: 'gunpart', category: 'arma', key, short: WEAPON_PARTS[key].short, label: WEAPON_PARTS[key].label, hasColor: false, options: null, thumbs: null }));
+  slots.push(weaponSlot, ...gunPartSlots);
 
   // As miniaturas das armas mudam quando elas são personalizadas na oficina.
   function refreshEquipmentThumbs() {
-    for (const slot of equipmentSlots) slot.thumbs = Object.fromEntries(Object.keys(slot.options).map(id => [id, slot.thumbOf(id)]));
+    weaponSlot.thumbs = Object.fromEntries(Object.keys(weaponSlot.options).map(id => [id, weaponSlot.thumbOf(id)]));
   }
   refreshEquipmentThumbs();
 
-  // Depois das peças de aparência vem o botão que sorteia o visual inteiro (peças grátis e cores).
-  const RANDOM_TILE = {
-    short: 'SORTEAR', image: diceThumb(),
-    x: RIGHT.x + 6 + (lookKeys.length % RIGHT.columns) * TILE.gapX,
-    y: RIGHT.y + 16 + Math.floor(lookKeys.length / RIGHT.columns) * TILE.gapY,
-    width: TILE.width, height: TILE.height,
-  };
-
-  const leftRows = Math.ceil(CABIN_PANEL_KEYS.length / LEFT.columns);
-  const rightRows = Math.ceil((lookKeys.length + 1) / RIGHT.columns);
-  const leftPanel = { ...LEFT, height: 16 + leftRows * LEFT_TILE.gapY + 4 };
-  const rightPanel = { ...RIGHT, height: 16 + rightRows * TILE.gapY + 4 };
-  const equipmentPanel = { ...EQUIPMENT, height: 16 + Math.ceil(equipmentSlots.length / EQUIPMENT.columns) * LEFT_TILE.gapY + 4 };
-
-  let rightTab = 'look';
-  const isShown = slot => slot.group !== 'exterior' || slot.tab === rightTab;
-  const shownSlots = () => slots.filter(isShown);
-  const TABS = [{ id: 'look', label: 'APARENCIA', x: RIGHT.x + 4, width: 68 }, { id: 'performance', label: 'DESEMPENHO', x: RIGHT.x + 76, width: 72 }]
-    .map(tab => ({ ...tab, y: RIGHT.y + 3, height: 12 }));
-  function selectTab(id) {
-    rightTab = id;
-    if (!isShown(active)) active = shownSlots().find(slot => slot.group === 'exterior');
+  // As peças que a arma aceita mudam de uma arma para outra.
+  function refreshGunParts() {
+    for (const slot of gunPartSlots) {
+      const variants = variantsFor(slot.key, equipment.weaponId);
+      slot.options = Object.fromEntries(variants.map(([id, variant]) => [id, { name: `${variant.name.toUpperCase()}${variant.price ? `  R$ ${variant.price}` : ''}`, detail: partSummary(variant, equipment.weaponId) }]));
+      slot.thumbs = Object.fromEntries(variants.map(([id]) => [id, partIcon(slot.key, id)]));
+    }
   }
-  let active = slots.find(slot => slot.key === 'body');
+  refreshGunParts();
+
+  // Depois das peças de aparência vem o botão que sorteia o visual inteiro (peças grátis e cores).
+  const RANDOM_ENTRY = { random: true, short: 'SORTEAR', image: diceThumb() };
+
+  const slotOf = key => slots.find(slot => slot.key === key && slot.group !== 'gunpart');
+  const picked = { carro: slotOf('body'), visual: slotOf('pattern'), pecas: slotOf('bumper'), cabine: slotOf('wheel'), arma: weaponSlot };   // peça aberta em cada categoria
+  let chosenCategory = 'carro';
   let browsing = false, browseDone = null;           // aberta só para personalizar (menu ou sala), sem corrida; `browseDone` diz para onde voltar
   let noFunds = 0, betweenRaces = 0;                 // segundos que restam do intervalo; 0 fora dele
   let lockedWeapon = null;                           // arma do sorteio do multiplayer (game/weaponDraft.js): a única que dá para equipar
@@ -167,8 +154,9 @@ export function createGarageScreen({ stage, cabin, customs, equipment, getName, 
   });
 
   function useSavedCar(saved) {
-    Object.assign(carSelection.options, saved.selection.options);
+    Object.assign(carSelection.options, { front: 'none', side: 'none', louver: 'none' }, saved.selection.options);   // salvos antigos não têm essas peças
     Object.assign(carSelection.colors, saved.selection.colors);
+    delete carSelection.own;                         // o visual guardado era do carro anterior
     refreshCar();
     for (const kind of Object.keys(PARTS)) {
       cabin.setPart(kind, PARTS[kind].options[saved.cabin[kind]] ? saved.cabin[kind] : PARTS[kind].default);   // carros salvos antes de uma peça existir
@@ -188,22 +176,52 @@ export function createGarageScreen({ stage, cabin, customs, equipment, getName, 
   }
   let pointer = { x: -1, y: -1 }, dragging = false;
 
-  const screen = { isOpen: false, get view() { return !inMatch() && active.group === 'interior' ? 'cabin' : 'car'; } };
+  const screen = { isOpen: false, get view() { return category() === 'cabine' ? 'cabin' : 'car'; } };
+
+  const categories = () => (inMatch() ? CATEGORIES.filter(entry => MATCH_CATEGORIES.includes(entry.id)) : CATEGORIES);
+  const category = () => (categories().some(entry => entry.id === chosenCategory) ? chosenCategory : 'arma');
+  // A peça aberta (nula em ITENS). Fora da partida a arma não tem peças aqui.
+  function activeSlot() {
+    const slot = picked[category()] ?? null;
+    return slot?.group === 'gunpart' && !inMatch() ? weaponSlot : slot;
+  }
+  // A mesma peça como a faixa a enxerga: no intervalo não se mexe em cor.
+  function stripSlot() {
+    const slot = activeSlot();
+    return slot && inMatch() && slot.hasColor ? { ...slot, hasColor: false } : slot;
+  }
+
+  // Peças listadas à esquerda: { slot | random, short, x, y, width, height }.
+  function chips() {
+    const current = category();
+    let list = [];
+    if (current === 'visual') list = [...slots.filter(slot => slot.category === 'visual'), RANDOM_ENTRY];
+    else if (current === 'pecas' || current === 'cabine') list = slots.filter(slot => slot.category === current);
+    else if (current === 'arma' && inMatch()) list = [weaponSlot, ...gunPartSlots];
+    const rows = Math.ceil(list.length / CHIPS.columns), gapY = Math.min(CHIPS.tallest, Math.floor(CHIPS.space / Math.max(1, rows)));
+    return list.map((entry, i) => ({
+      slot: entry.random ? null : entry, random: Boolean(entry.random), image: entry.image, short: entry.short,
+      x: CHIPS.x + (i % CHIPS.columns) * CHIPS.gapX, y: CHIPS.y + Math.floor(i / CHIPS.columns) * gapY, width: CHIPS.width, height: gapY - 2,
+    }));
+  }
 
   function currentId(slot) {
     if (slot.group === 'interior') return cabin.loadout[slot.key];
     if (slot.group === 'exterior') return carSelection.options[slot.key];
+    if (slot.group === 'gunpart') return equipment.weaponParts[equipment.weaponId][slot.key];
     return equipment.weaponId;
   }
   const currentColor = slot => (slot.group === 'interior' ? cabin.loadout.colors[slot.key] : carSelection.colors[slot.key]);
   const labelOf = slot => (slot.label ?? (slot.group === 'interior' ? PARTS[slot.key].label : CAR_SLOTS[slot.key].label));
 
   function refreshCar() {
+    cabin.setCarModel(carSelection.options.body);
     carScene.apply(resolveCarSpec(carSelection));
     saveCarSelection(carSelection);
   }
 
   const withChoice = (slot, id) => ({ ...equipment, weaponId: id });
+  const withGunPart = (slot, id) => ({ ...equipment, weaponParts: { ...equipment.weaponParts, [equipment.weaponId]: { ...equipment.weaponParts[equipment.weaponId], [slot.key]: id } } });
 
   function purchase(next) {
     if (pactBlocked(next)) { showNotice('PACTO: SEM DEFESA'); return false; }
@@ -245,37 +263,25 @@ export function createGarageScreen({ stage, cabin, customs, equipment, getName, 
   const statsPanel = createStatsPanel({ getEquipment: () => equipment });
   const upgradesPanel = createUpgradesPanel({ ...UPGRADE_PANEL, equipment, onChange: changeUpgrade });
 
-  // Com a partida em andamento (contando o intervalo ou esperando a largada) vale a tela de ajustes.
+  // Com a partida em andamento (contando o intervalo ou esperando a largada) só valem as categorias de desempenho.
   const inMatch = () => betweenRaces > 0 || waiting;
-  const pit = createPitScreen({
-    equipment,
-    carSlots: PART_KEYS.map(key => ({ ...slots.find(slot => slot.key === key), label: CAR_SLOTS[key].label })),
-    weaponSlot: equipmentSlots[0],
-    lockedWeapon: () => lockedWeapon,
-    onChoosePart: (slot, id) => choose(slot, id),
-    onChooseWeapon: id => chooseEquipment(equipmentSlots[0], id),
-    onChooseWeaponPart: next => {                    // as peças de combate também mudam o desenho da arma
-      if (!purchase(next)) return;
-      refreshEquipmentThumbs();
-      onGunChange(equipment.weaponId);
-    },
-    onUpgrade: changeUpgrade,
-    onOpenTrunk: () => { trunkPanel.isOpen = true; },
-    onOpenStats: () => { statsPanel.isOpen = true; },
-  });
-
   const isPartSlot = slot => slot.group === 'exterior' && PART_KEYS.includes(slot.key);
   const withPart = (slot, id) => ({ ...equipment, parts: { ...equipment.parts, [slot.key]: id } });
 
   const priceOfEquipment = (slot, id) => {
     if (isPartSlot(slot)) return slot.options[id].price;
+    if (slot.group === 'gunpart') return WEAPON_PARTS[slot.key].variants[id].price;
     if (slot.group !== 'equipment') return null;
     return WEAPON_TYPES[id].price + weaponPartsCost(id, equipment.weaponParts?.[id]);   // a arma já com as peças de combate dela
   };
 
   function choose(slot, id) {
     if (slot.group === 'equipment') {
-      chooseEquipment(slot, id);
+      if (chooseEquipment(slot, id)) refreshGunParts();
+    } else if (slot.group === 'gunpart') {            // as peças de combate também mudam o desenho da arma
+      if (!purchase(withGunPart(slot, id))) return;
+      refreshEquipmentThumbs();
+      onGunChange(equipment.weaponId);
     } else if (slot.group === 'interior') {
       cabin.setPart(slot.key, id);
     } else if (isPartSlot(slot)) {
@@ -283,7 +289,8 @@ export function createGarageScreen({ stage, cabin, customs, equipment, getName, 
       carSelection.options[slot.key] = id;
       refreshCar();
     } else {
-      carSelection.options[slot.key] = id;
+      if (slot.key === 'body') chooseBody(carSelection, id);
+      else carSelection.options[slot.key] = id;
       refreshCar();
     }
   }
@@ -293,7 +300,7 @@ export function createGarageScreen({ stage, cabin, customs, equipment, getName, 
     if (slot.group === 'interior') {
       cabin.setPartColor(slot.key, color);
     } else {
-      carSelection.colors[slot.key] = color ?? CAR_SLOTS[slot.key].colorDefault;
+      paintSlot(carSelection, slot.key, color ?? CAR_SLOTS[slot.key].colorDefault);
       refreshCar();
     }
   }
@@ -303,31 +310,46 @@ export function createGarageScreen({ stage, cabin, customs, equipment, getName, 
 
   // O aviso do próximo mapa aparece na garagem de corrida (não quando ela só abre para personalizar o carro).
   const upcomingBiome = () => (browsing ? null : getUpcomingBiome());
-  const stripTop = () => (upcomingBiome() ? BANNER_Y + BANNER_HEIGHT + 3 : 36);
+  const stripTop = () => STRIP.top + CAPTION_HEIGHT + 2;
 
+  const isLockedOption = (slot, id) => {
+    if (isPartSlot(slot)) return !fitsBudget(withPart(slot, id));
+    if (slot.group === 'gunpart') return !fitsBudget(withGunPart(slot, id));
+    return slot.group === 'equipment' && ((lockedWeapon && id !== lockedWeapon) || !fitsBudget(withChoice(slot, id)));
+  };
   const strip = createOptionStrip({
-    x: MIDDLE.x, width: MIDDLE.width, top: stripTop, bottom: 356,
+    x: STRIP.x, width: STRIP.width, top: stripTop, bottom: STRIP.bottom,
     placement: stripPlacement,
-    getSlot: () => active, currentId, currentColor,
+    getSlot: stripSlot, currentId, currentColor,
     priceOf: priceOfEquipment,
-    isLocked: (slot, id) => (isPartSlot(slot) ? !fitsBudget(withPart(slot, id)) : slot.group === 'equipment' && ((lockedWeapon && id !== lockedWeapon) || !fitsBudget(withChoice(slot, id)))),
+    isLocked: isLockedOption,
     originalSwatch: slot => ORIGINAL_SWATCH[slot.key],
     onChoose: choose, onColor: setColor,
   });
 
-  const overPit = (x, y) => statsPanel.isOpen || trunkPanel.isOpen || readyPanel.contains(x, y) || inside(NEXT_BUTTON, x, y) || pit.contains(x, y);
-  const overUi = (x, y) => (inMatch() ? overPit(x, y) : overGarage(x, y));
-  const overGarage = (x, y) => savedCarsPanel.isOpen || statsPanel.isOpen || inside(STATS_BUTTON, x, y) || readyPanel.contains(x, y) || inside(NAME_BOX, x, y) || inside(SAVED_CARS_BUTTON, x, y) || trunkPanel.isOpen || inside(TRUNK_BUTTON, x, y) || inside(upgradesPanel.box, x, y) || inside(equipmentPanel, x, y) || inside(WORKSHOP_BUTTON, x, y) || inside(leftPanel, x, y) || inside(rightPanel, x, y) || strip.contains(x, y) || inside(NEXT_BUTTON, x, y) || inside(MENU_BUTTON, x, y);
+  const canGoBack = () => !inMatch() && !browsing;
+  const sideButtons = () => [
+    !inMatch() && { box: SAVED_CARS_BUTTON, label: 'MEUS CARROS', open: () => { savedCarsPanel.isOpen = true; } },
+    { box: STATS_BUTTON, label: 'FICHA DO CARRO', open: () => { statsPanel.isOpen = true; } },
+    !inMatch() && { box: WORKSHOP_BUTTON, label: 'OFICINA >', open: () => { screen.isOpen = false; onOpenWorkshop(equipment.weaponId); } },
+    canGoBack() && { box: MENU_BUTTON, label: '< MENU', open: () => { screen.isOpen = false; onBack(); } },
+  ].filter(Boolean);
+
+  const hasWindow = () => savedCarsPanel.isOpen || statsPanel.isOpen || trunkPanel.isOpen;
+  const overUi = (x, y) => hasWindow() || readyPanel.contains(x, y) || inside(NEXT_BUTTON, x, y)
+    || (!inMatch() && inside(NAME_BOX, x, y)) || sideButtons().some(button => inside(button.box, x, y))
+    || categories().some((_, i) => inside(categoryTab(i), x, y)) || chips().some(chip => inside(chip, x, y))
+    || (category() === 'itens' ? inside(upgradesPanel.box, x, y) || inside(TRUNK_BUTTON, x, y) : strip.contains(x, y));
 
   addEventListener('mousemove', e => {
     if (!screen.isOpen) return;
     pointer = pointerOnStage(e, stage);
-    if ((inMatch() || !strip.pointerMove(pointer.x, pointer.y)) && dragging) carScene.rotateBy(e.movementX * 0.012);
+    if ((!stripSlot() || !strip.pointerMove(pointer.x, pointer.y)) && dragging) carScene.rotateBy(e.movementX * 0.012);
   });
   stage.addEventListener('mousedown', e => {
     if (!screen.isOpen) return;
     const { x, y } = pointerOnStage(e, stage);
-    if ((!inMatch() && strip.pointerDown(x, y)) || screen.view !== 'car' || overUi(x, y)) return;
+    if ((stripSlot() && !hasWindow() && strip.pointerDown(x, y)) || screen.view !== 'car' || overUi(x, y)) return;
     dragging = true;
     carScene.setDragging(true);
   });
@@ -348,133 +370,143 @@ export function createGarageScreen({ stage, cabin, customs, equipment, getName, 
       screen.proceed();
       return;
     }
-    if (inMatch()) { pit.click(x, y); return; }
-    if (nameField.click(x, y)) return;
-    if (inside(SAVED_CARS_BUTTON, x, y)) { savedCarsPanel.isOpen = true; return; }
-    if (inside(STATS_BUTTON, x, y)) { statsPanel.isOpen = true; return; }
-    if (betweenRaces <= 0 && !waiting && !browsing && inside(MENU_BUTTON, x, y)) { screen.isOpen = false; onBack(); return; }
-    if (inside(WORKSHOP_BUTTON, x, y)) { screen.isOpen = false; onOpenWorkshop(equipment.weaponId); return; }
-    if (inside(TRUNK_BUTTON, x, y)) { trunkPanel.isOpen = true; return; }
-    if (upgradesPanel.click(x, y)) return;
-    const tab = TABS.find(candidate => inside(candidate, x, y));
-    if (tab) { selectTab(tab.id); return; }
-    if (rightTab === 'look' && inside(RANDOM_TILE, x, y)) { randomizeLook(carSelection, lookKeys); refreshCar(); return; }
-    const slot = shownSlots().find(candidate => inside(candidate, x, y));
-    if (slot) { active = slot; return; }
+    if (!inMatch() && nameField.click(x, y)) return;
+    const side = sideButtons().find(button => inside(button.box, x, y));
+    if (side) { side.open(); return; }
+    const tab = categories().find((_, i) => inside(categoryTab(i), x, y));
+    if (tab) { chosenCategory = tab.id; return; }
+    const chip = chips().find(candidate => inside(candidate, x, y));
+    if (chip?.random) { randomizeLook(carSelection, lookKeys); refreshCar(); return; }
+    if (chip) { picked[category()] = chip.slot; return; }
+    if (category() === 'itens') {
+      if (inside(TRUNK_BUTTON, x, y)) trunkPanel.isOpen = true;
+      else upgradesPanel.click(x, y);
+      return;
+    }
     strip.click(x, y);
   });
 
-  // Resumo das peças de desempenho escolhidas, abaixo das miniaturas da aba.
-  function drawPartsSummary(ctx) {
-    const top = RIGHT.y + 16 + Math.ceil(performanceKeys.length / RIGHT.columns) * TILE.gapY + 4;
-    ctx.fillStyle = COLOR.edge;
-    ctx.fillRect(RIGHT.x + 6, top - 3, RIGHT.width - 12, 1);
-    PART_KEYS.forEach((key, i) => {
-      const option = CAR_SLOTS[key].options[equipment.parts[key]], y = top + 2 + i * 12;
-      ctxText(ctx, CAR_SLOTS[key].short, RIGHT.x + 8, y, COLOR.muted);
-      ctxText(ctx, option.name.toUpperCase().slice(0, 8), RIGHT.x + 58, y, option.price > 0 ? COLOR.selected : COLOR.text);
-      const price = option.price > 0 ? `R$${option.price}` : '-';
-      ctxText(ctx, price, RIGHT.x + RIGHT.width - 8 - textWidth(price), y, COLOR.text);
-    });
-    const total = partsCost(equipment.parts), label = `TOTAL R$ ${total}`;
-    ctxText(ctx, label, RIGHT.x + RIGHT.width - 8 - textWidth(label), top + 2 + PART_KEYS.length * 12 + 3, COLOR.selected);
+  const rightText = (ctx, text, right, y, color, scale = 1) => ctxText(ctx, text, right - textWidth(text, scale), y, color, scale);
+
+  // Título no canto e saldo no outro; avisos curtos entram no lugar do saldo.
+  function drawHeader(ctx) {
+    const title = inMatch() ? 'AJUSTES' : 'GARAGEM';
+    slantRect(ctx, { x: -6, y: 0, width: textWidth(title, 2) + 26, height: 18 }, COLOR.selected, 6);
+    ctxText(ctx, title, 7, 2, COLOR.ink, 2);
+    const warning = noFunds > 0 ? 'SEM SALDO' : noticeTime > 0 ? notice : null;
+    const value = `R$ ${BUDGET - loadoutCost(equipment)}`, scale = textWidth(value, 3) <= SIDE_WIDTH ? 3 : 2;
+    rightText(ctx, warning ?? 'SALDO', SIDE_X + SIDE_WIDTH, 4, warning ? COLOR.danger : COLOR.muted);
+    rightText(ctx, value, SIDE_X + SIDE_WIDTH, 15, warning ? COLOR.danger : COLOR.text, scale);
   }
 
-  function drawFunds(ctx) {
-    const { x, y, width } = FUNDS_BOX;
-    panelBox(ctx, FUNDS_BOX);
-    const title = inMatch() ? 'AJUSTES' : 'GARAGEM';
-    ctxText(ctx, title, x + Math.floor((width - textWidth(title)) / 2), y + 4, COLOR.text);
-    const text = noFunds > 0 ? 'SEM SALDO' : noticeTime > 0 ? notice : `SALDO R$ ${BUDGET - loadoutCost(equipment)}`;
-    ctxText(ctx, text, x + Math.floor((width - textWidth(text)) / 2), y + 15, noFunds > 0 || noticeTime > 0 ? COLOR.danger : COLOR.selected);
+  function drawStats(ctx) {
+    headlineStats(equipment).forEach((stat, i) => {
+      const y = STATS_TOP + i * STAT_ROW;
+      ctxText(ctx, stat.label, SIDE_X, y, COLOR.muted);
+      rightText(ctx, stat.value, SIDE_X + SIDE_WIDTH, y, COLOR.text);
+      for (let k = 0; k < 12; k++) slantRect(ctx, { x: SIDE_X + k * 10, y: y + 10, width: 11, height: 6 }, k < Math.round(stat.share * 12) ? COLOR.selected : COLOR.tile, 3);
+    });
+  }
+
+  function drawChips(ctx) {
+    for (const chip of chips()) {
+      const slot = chip.slot, color = slot && currentColor(slot);
+      drawSlotTile(ctx, chip, {
+        image: chip.random ? chip.image : slot.options ? slot.thumbs[currentId(slot)] : null,
+        color: slot ? color ?? ORIGINAL_SWATCH[slot.key] : null,
+        chipColor: slot?.hasColor && !inMatch() ? color : null,
+        active: slot !== null && slot === activeSlot(),
+        hovered: inside(chip, pointer.x, pointer.y),
+      });
+      if (slot === weaponSlot && lockedWeapon) drawCorners(ctx, chip, COLOR.gold);   // marca a arma sorteada
+    }
+    if (category() !== 'pecas') return;
+    const total = `PECAS R$ ${partsCost(equipment.parts)}`, last = chips().at(-1);
+    ctxText(ctx, total, CHIPS.x, last.y + last.height + 6, COLOR.selected);
+  }
+
+  // Nome da peça e do que está nela, sempre à vista em cima da faixa.
+  const labelOfCurrent = slot => (slot.group === 'gunpart' ? slot.label : labelOf(slot));
+  function valueOf(slot) {
+    if (slot.group === 'equipment') return `${WEAPON_TYPES[equipment.weaponId].label}${lockedWeapon ? ' (SORTEADA)' : ''}`;
+    if (!slot.options) return '';
+    return slot.options[currentId(slot)].name.split('  ')[0];
+  }
+  function drawCaption(ctx, slot) {
+    const label = labelOfCurrent(slot).toUpperCase(), value = valueOf(slot).toUpperCase();
+    const box = { x: STRIP.x, y: strip.box().y - CAPTION_HEIGHT - 2, width: textWidth(label) + textWidth(value) + 22, height: CAPTION_HEIGHT };
+    slantRect(ctx, box, COLOR.panel, 4);
+    ctx.fillStyle = COLOR.ember;
+    ctx.fillRect(box.x, box.y, 2, box.height);
+    ctxText(ctx, label, box.x + 7, box.y + 3, COLOR.muted);
+    ctxText(ctx, value, box.x + 12 + textWidth(label), box.y + 3, COLOR.text);
+  }
+
+  function drawItems(ctx) {
+    upgradesPanel.draw(ctx, pointer);
+    const items = `${trunkUnits(equipment.trunk)} ITENS`;
+    drawButton(ctx, TRUNK_BUTTON, 'BAGAGEIRO >', inside(TRUNK_BUTTON, pointer.x, pointer.y));
+    ctxText(ctx, items, TRUNK_BUTTON.x + Math.floor((TRUNK_BUTTON.width - textWidth(items)) / 2), TRUNK_BUTTON.y + TRUNK_BUTTON.height - 14, COLOR.selected);
   }
 
   function hoveredInfo() {
-    const fromUpgrades = upgradesPanel.hoverInfo(pointer);
-    if (fromUpgrades) return fromUpgrades;
-    const fromStrip = strip.hoverInfo(pointer, labelOf(active));
+    if (category() === 'itens') return upgradesPanel.hoverInfo(pointer);
+    const active = activeSlot();
+    const fromStrip = strip.hoverInfo(pointer, labelOfCurrent(active));
     if (fromStrip) return fromStrip;
-    if (rightTab === 'look' && inside(RANDOM_TILE, pointer.x, pointer.y)) return { title: 'Sortear visual', detail: 'Pecas de aparencia e cores' };
-    const slot = shownSlots().find(candidate => inside(candidate, pointer.x, pointer.y));
-    if (slot?.group === 'equipment' && lockedWeapon) return { title: slot.options[currentId(slot)].name, detail: 'ARMA SORTEADA PARA ESTA CORRIDA' };
-    return slot ? { title: slot.options ? slot.options[currentId(slot)].name : labelOf(slot), detail: labelOf(slot) } : null;
+    const chip = chips().find(candidate => inside(candidate, pointer.x, pointer.y));
+    if (!chip) return null;
+    if (chip.random) return { title: 'Sortear visual', detail: 'Pecas de aparencia e cores' };
+    const slot = chip.slot;
+    if (slot === weaponSlot && lockedWeapon) return { title: slot.options[currentId(slot)].name, detail: 'ARMA SORTEADA PARA ESTA CORRIDA' };
+    return { title: slot.options ? slot.options[currentId(slot)].name : labelOfCurrent(slot), detail: labelOfCurrent(slot) };
   }
 
   const nextButtonLabel = () => {
     const timeLeft = Number.isFinite(betweenRaces) ? ` (${Math.ceil(betweenRaces)})` : '';
-    return waiting ? waitLabel : betweenRaces > 0 ? `${waitsForHost ? 'PRONTO' : 'CORRER AGORA'}${timeLeft}` : browsing ? '< VOLTAR AO MENU' : 'CORRER >';
+    return waiting ? waitLabel : betweenRaces > 0 ? `${waitsForHost ? 'PRONTO' : 'LARGAR'}${timeLeft}` : browsing ? '< VOLTAR' : 'CORRER >';
   };
-  const drawNextButton = ctx => drawButton(ctx, NEXT_BUTTON, nextButtonLabel(), inside(NEXT_BUTTON, pointer.x, pointer.y), waiting || browsing ? 'auto' : 'primary');
+  const drawNextButton = ctx => drawButton(ctx, NEXT_BUTTON, nextButtonLabel(), inside(NEXT_BUTTON, pointer.x, pointer.y), { style: waiting || browsing ? 'normal' : 'primary', scale: 2 });
 
   function drawUpcomingBiome(ctx) {
     const upcoming = upcomingBiome();
     if (!upcoming) return;
-    const text = `PROXIMO MAPA: ${upcoming}`, width = textWidth(text) + 20, box = { x: NEXT_BUTTON.x + Math.floor((NEXT_BUTTON.width - width) / 2), y: BANNER_Y, width, height: BANNER_HEIGHT };
+    const text = `PROXIMO MAPA: ${upcoming}`, width = textWidth(text) + 20, box = { x: Math.floor((640 - width) / 2), y: BANNER_Y, width, height: BANNER_HEIGHT };
     panelBox(ctx, box);
-    ctxText(ctx, text, box.x + 10, box.y + 6, '#f0d060');
-  }
-
-  function drawPit(ctx) {
-    drawFunds(ctx);
-    pit.draw(ctx, pointer);
-    drawNextButton(ctx);
-    drawUpcomingBiome(ctx);
-    readyPanel.draw(ctx, pointer, stripTop() + 2);
-    if (trunkPanel.isOpen) trunkPanel.draw(ctx, pointer);
-    else if (statsPanel.isOpen) statsPanel.draw(ctx, pointer);
-    else pit.drawHover(ctx, pointer);
+    ctxText(ctx, text, box.x + 10, box.y + 6, COLOR.selected);
   }
 
   screen.draw = ctx => {
-    if (inMatch()) { drawPit(ctx); return; }
-    drawFunds(ctx);
+    refreshGunParts();
+    if (screen.view === 'cabin') panelBox(ctx, { x: SIDE_X - 6, y: -3, width: SIDE_WIDTH + 14, height: MENU_BUTTON.y + MENU_BUTTON.height + 8 });   // separa os atalhos do placar da cabine
+    drawHeader(ctx);
+    if (!inMatch()) nameField.draw(ctx, pointer);
+    for (const button of sideButtons()) drawButton(ctx, button.box, button.label, inside(button.box, pointer.x, pointer.y));
+    if (screen.view === 'car') drawStats(ctx);
+    drawChips(ctx);
 
-    panelBox(ctx, leftPanel);
-    ctxText(ctx, 'CABINE', leftPanel.x + 6, leftPanel.y + 5, COLOR.selected);
-    panelMark(ctx, leftPanel, 'servo', COLOR.muted);
-    panelBox(ctx, rightPanel);
-    for (const tab of TABS) drawButton(ctx, tab, tab.label, inside(tab, pointer.x, pointer.y), { style: 'tab', active: tab.id === rightTab });
-    panelBox(ctx, equipmentPanel);
-    ctxText(ctx, 'EQUIPAMENTO', equipmentPanel.x + 6, equipmentPanel.y + 5, COLOR.selected);
-    panelMark(ctx, equipmentPanel, 'gun', COLOR.muted);
+    const slot = stripSlot();
+    if (slot) {
+      strip.draw(ctx, pointer);
+      drawCaption(ctx, slot);
+    } else drawItems(ctx);
 
-    for (const slot of shownSlots()) {
-      const color = currentColor(slot);
-      drawSlotTile(ctx, slot, {
-        image: slot.options ? slot.thumbs[currentId(slot)] : null,
-        color: color ?? ORIGINAL_SWATCH[slot.key],
-        chipColor: slot.hasColor ? color : null,
-        active: slot === active,
-        hovered: inside(slot, pointer.x, pointer.y),
-      });
-      if (slot.group === 'equipment' && lockedWeapon) drawCorners(ctx, slot, COLOR.gold);   // marca a arma sorteada
-    }
-
-    if (rightTab === 'look') drawSlotTile(ctx, RANDOM_TILE, { image: RANDOM_TILE.image, chipColor: null, active: false, hovered: inside(RANDOM_TILE, pointer.x, pointer.y) });
-    if (rightTab === 'performance') drawPartsSummary(ctx);
-    upgradesPanel.draw(ctx, pointer);
-    strip.draw(ctx, pointer);
-    const itemLabel = `${trunkUnits(equipment.trunk)} ITENS`;
-    drawButton(ctx, TRUNK_BUTTON, 'BAGAGEIRO', inside(TRUNK_BUTTON, pointer.x, pointer.y));
-    ctxText(ctx, itemLabel, TRUNK_BUTTON.x + Math.floor((TRUNK_BUTTON.width - textWidth(itemLabel)) / 2), TRUNK_BUTTON.y + TRUNK_BUTTON.height - 9, COLOR.selected);
+    categories().forEach((entry, i) => {
+      const tab = categoryTab(i);
+      drawButton(ctx, tab, entry.label, inside(tab, pointer.x, pointer.y), { style: 'tab', active: entry.id === category() });
+    });
     drawNextButton(ctx);
-    drawButton(ctx, WORKSHOP_BUTTON, 'OFICINA >', inside(WORKSHOP_BUTTON, pointer.x, pointer.y));
-    if (betweenRaces <= 0 && !waiting && !browsing) drawButton(ctx, MENU_BUTTON, '< MENU', inside(MENU_BUTTON, pointer.x, pointer.y));
-    nameField.draw(ctx, pointer);
     drawUpcomingBiome(ctx);
-    drawButton(ctx, SAVED_CARS_BUTTON, 'MEUS CARROS', inside(SAVED_CARS_BUTTON, pointer.x, pointer.y));
-    drawButton(ctx, STATS_BUTTON, 'FICHA DO CARRO', inside(STATS_BUTTON, pointer.x, pointer.y));
-    const stripBox = strip.box();
-    readyPanel.draw(ctx, pointer, stripPlacement(active) === 'top' ? stripBox.y + stripBox.height + 4 : stripTop() + 2);
+    const onTop = slot && stripPlacement(slot) === 'top';
+    readyPanel.draw(ctx, pointer, onTop ? strip.box().y + strip.box().height + 4 : STRIP.top - 12);
     if (savedCarsPanel.isOpen) { savedCarsPanel.draw(ctx, pointer); return; }
     if (trunkPanel.isOpen) { trunkPanel.draw(ctx, pointer); return; }
     if (statsPanel.isOpen) { statsPanel.draw(ctx, pointer); return; }
 
     const info = hoveredInfo();
-    if (info) {
-      const box = strip.box();
-      drawTooltip(ctx, info, pointer.x, stripPlacement(active) === 'top' ? box.y + box.height + 4 : box.y - 34);
-    }
+    if (!info) return;
+    const y = !slot ? upgradesPanel.box.y - 34 : onTop ? strip.box().y + strip.box().height + 4 : strip.box().y - CAPTION_HEIGHT - 36;
+    drawTooltip(ctx, info, pointer.x, y);
   };
 
   screen.carSpec = () => resolveCarSpec(carSelection);
@@ -484,13 +516,14 @@ export function createGarageScreen({ stage, cabin, customs, equipment, getName, 
     carScene.update(dt);
     strip.applyPending();
   };
-  screen.renderCar = renderer => carScene.render(renderer);
+  screen.renderCar = renderer => carScene.render(renderer, screen.isOpen ? CAR_LIFT : 0);
   screen.open = () => {
     savedCarsPanel.cancelNaming();
     trunkPanel.isOpen = false;
     statsPanel.isOpen = false;
     screen.isOpen = true;
     refreshEquipmentThumbs();
+    refreshGunParts();
   };
   function endBetweenRaces() {
     betweenRaces = 0;
@@ -560,10 +593,12 @@ export function createGarageScreen({ stage, cabin, customs, equipment, getName, 
   screen.statsPanel = statsPanel;
   screen.funds = () => BUDGET - loadoutCost(equipment);
   screen.selectSlot = key => {
-    active = slots.find(slot => slot.key === key);
-    if (active.group === 'exterior') rightTab = active.tab;
+    const slot = slotOf(key);
+    chosenCategory = slot.category;
+    picked[slot.category] = slot;
   };
-  screen.choose = (key, id) => choose(slots.find(slot => slot.key === key), id);
-  screen.chooseColor = (key, color) => setColor(slots.find(slot => slot.key === key), color);
+  screen.selectCategory = id => { chosenCategory = id; };
+  screen.choose = (key, id) => choose(slotOf(key), id);
+  screen.chooseColor = (key, color) => setColor(slotOf(key), color);
   return screen;
 }

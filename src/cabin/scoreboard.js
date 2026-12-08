@@ -1,22 +1,24 @@
 import { LAPS } from '../config.js';
 import { ctxText, textWidth } from '../art/font.js';
-import { DEPTH, LAYOUT } from './layout.js';
+import { DEPTH, LAYOUT, OPEN_LAYOUT } from './layout.js';
 import { Sprite } from './sprite.js';
 
-// Placar preso à cabine, pendurado no teto por uma haste.
+// Placar preso à cabine, pendurado no teto por uma haste (sem teto, assenta na soleira, sem ela).
 
 const WIDTH = 90, BOARD_HEIGHT = 105, STEM_HEIGHT = 20;
 const STEM = { x: 34, width: 24 };
 const VISIBLE_RACERS = 5;
 const FIRST_ROW = STEM_HEIGHT + 11, ROW_HEIGHT = 11, FOOTER_Y = STEM_HEIGHT + BOARD_HEIGHT - 13, MARGIN = 7;
 
-function paintFrame(ctx) {
+function paintFrame(ctx, stem) {
   ctx.clearRect(0, 0, WIDTH, STEM_HEIGHT + BOARD_HEIGHT);
 
-  ctx.fillStyle = '#1a0f0b';
-  ctx.fillRect(STEM.x, 0, STEM.width, STEM_HEIGHT);
-  ctx.fillStyle = '#2a1a13';
-  ctx.fillRect(STEM.x, 0, 2, STEM_HEIGHT);
+  if (stem) {
+    ctx.fillStyle = '#1a0f0b';
+    ctx.fillRect(STEM.x, 0, STEM.width, STEM_HEIGHT);
+    ctx.fillStyle = '#2a1a13';
+    ctx.fillRect(STEM.x, 0, 2, STEM_HEIGHT);
+  }
 
   const top = STEM_HEIGHT, h = BOARD_HEIGHT;
   ctx.fillStyle = '#34302c';
@@ -87,17 +89,17 @@ export function createScoreboard(parent) {
   canvas.width = WIDTH;
   canvas.height = STEM_HEIGHT + BOARD_HEIGHT;
   const ctx = canvas.getContext('2d');
-  paintFrame(ctx);
+  paintFrame(ctx, true);
   const sprite = new Sprite(parent, canvas, { ...LAYOUT.scoreboard, depth: DEPTH.gauges, legibleWhenReduced: true });
 
-  let lastKey = '';
-  return (race, kills, rivals) => {
+  let lastKey = '', open = false;
+  const update = (race, kills, rivals) => {
     const meters = rival => (rival ? Math.min(MAX_METERS, Math.round(Math.abs(rival.meters))) : '-');
     const key = `${race.order.map(entry => entry.name + (race.hasFinished(entry) ? '*' : '')).join()}|${race.lap}|${kills}|${meters(rivals?.ahead)}|${meters(rivals?.behind)}`;
     if (key === lastKey) return;
     lastKey = key;
 
-    paintFrame(ctx);
+    paintFrame(ctx, !open);
     const rows = paintRows(ctx, race);
     paintRivals(ctx, rivals, FIRST_ROW + rows * ROW_HEIGHT + 3);   // sempre logo abaixo da última linha, sem cobrir nenhum nome
     paintSkull(ctx, MARGIN, FOOTER_Y, '#e8e8e8');
@@ -106,4 +108,13 @@ export function createScoreboard(parent) {
     ctxText(ctx, laps, WIDTH - MARGIN - textWidth(laps), FOOTER_Y, '#e8e8e8');
     sprite.refresh();
   };
+  update.setOpen = next => {
+    open = next;
+    lastKey = '';                                    // redesenha na próxima atualização
+    paintFrame(ctx, !open);
+    sprite.refresh();
+    const { x, y } = open ? OPEN_LAYOUT.scoreboard : LAYOUT.scoreboard;
+    sprite.moveTo(x, y);
+  };
+  return update;
 }

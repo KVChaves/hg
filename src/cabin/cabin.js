@@ -8,7 +8,7 @@ import { createCharmPendulum } from './charmPendulum.js';
 import { createDashboard } from './dashboard.js';
 import { EXTINGUISHER_TRIGGER } from './extinguisherTank.js';
 import { createHandoff } from './handoff.js';
-import { DEPTH, LAYOUT } from './layout.js';
+import { DEPTH, LAYOUT, OPEN_LAYOUT } from './layout.js';
 import { saveLoadout } from './loadout.js';
 import { createMirror } from './mirror.js';
 import { createScoreboard } from './scoreboard.js';
@@ -17,6 +17,7 @@ import { buildShell, isShellMaterial, setShellAmbient, setShellTint } from './sh
 import { HALF_HEIGHT } from './sprite.js';
 import { Sprite } from './sprite.js';
 import { alignToTwist } from '../world/track.js';
+import { CAR_SHAPES } from '../world/car/carShapes.js';
 import { createWindshieldCracks } from './windshieldCracks.js';
 import { createWindshieldEffects } from './windshieldEffects.js';
 
@@ -53,7 +54,9 @@ export function createCabin({ camera, car, loadout }) {
   head.add(camera);
   cockpit.add(head);
 
-  buildShell(cockpit);
+  const shell = buildShell(cockpit);
+  let open = false;                        // carro sem teto: a cabine também é aberta
+  const charmSpot = () => (open ? OPEN_LAYOUT.charm : LAYOUT.charm);
   const dashboard = createDashboard(cockpit);
   const updateWindshield = createWindshieldEffects(cockpit);
   const updateCracks = createWindshieldCracks(cockpit);
@@ -82,7 +85,7 @@ export function createCabin({ camera, car, loadout }) {
     charm(option, color) {
       if (option.none) return { dispose() {} };
       pendulum.nudge();
-      return new Sprite(cockpit, tinted(option.image, color), { ...LAYOUT.charm, depth: DEPTH.charm, anchor: 'center' });
+      return new Sprite(cockpit, tinted(option.image, color), { ...charmSpot(), depth: DEPTH.charm, anchor: 'center' });
     },
     nitro(option, color) {
       dashboard.setNitroPalette(color === null ? option.palette : colorRamp(color), option.style);
@@ -142,7 +145,8 @@ export function createCabin({ camera, car, loadout }) {
     const sprite = mounted.charm;
     if (!sprite.mesh) return;
     const reach = sprite.texture.image.height / 2;   // o giro é em volta do topo da imagem
-    sprite.moveTo(LAYOUT.charm.x + Math.sin(angle) * reach, LAYOUT.charm.y + Math.cos(angle) * reach);
+    const { x, y } = charmSpot();
+    sprite.moveTo(x + Math.sin(angle) * reach, y + Math.cos(angle) * reach);
     sprite.rotation = angle;
   }
 
@@ -200,7 +204,7 @@ export function createCabin({ camera, car, loadout }) {
   function grips() {
     const { anchor, grip } = options.shifter;
     return {
-      wheel: { ...LAYOUT.wheel, radius: options.wheel.gripRadius, steerAngle: wheelSteer() * STEER_VISUAL },
+      wheel: { ...LAYOUT.wheel, radius: options.wheel.gripRadius * LAYOUT.wheel.scale, steerAngle: wheelSteer() * STEER_VISUAL },
       knob: { x: mounted.shifter.x - anchor[0] + grip[0], y: mounted.shifter.y - anchor[1] + grip[1] },
       nitro: LAYOUT.nitroValve,
       extinguisher: { x: LAYOUT.extinguisher.x + EXTINGUISHER_TRIGGER.x, y: LAYOUT.extinguisher.y + EXTINGUISHER_TRIGGER.y },
@@ -226,7 +230,7 @@ export function createCabin({ camera, car, loadout }) {
     cockpit.worldToLocal(pointInCockpit.set(x, y, z));
     if (pointInCockpit.z >= 0) return false;
     const screenY = (1 - pointInCockpit.y / -pointInCockpit.z / HALF_HEIGHT) / 2 * VIEW.height;
-    return screenY < ROOF_LINE || screenY > DASH_LINE;
+    return (!open && screenY < ROOF_LINE) || screenY > DASH_LINE;
   }
 
   // Um NPC da beira da pista entrega `item` pela janela do lado em que está (`giver`: roupa e posição no mundo).
@@ -236,11 +240,23 @@ export function createCabin({ camera, car, loadout }) {
     handoff.start(item, giver, Math.sign(giverInCockpit.x) || 1);
   }
 
+  // A cabine acompanha a carroceria escolhida: nos carros sem teto não há teto, colunas nem janelas.
+  function setCarModel(model) {
+    const next = Boolean(CAR_SHAPES[model]?.open);
+    if (next === open) return;
+    open = next;
+    shell.setOpen(open);
+    renderMirror.setOpen(open);
+    updateScoreboard.setOpen(open);
+    mount('charm', loadout.charm);                    // o enfeite muda de lugar junto
+    if (ambient !== 0xffffff) mounted.charm.mesh?.material.color.setHex(ambient);
+  }
+
   // Visão pela janela: a cabeça sai pela janela do motorista. O interior não é desenhado (ver main.js).
   function setWindowView(on) {
     const { x, y, z } = WINDOW_VIEW.head;
     head.position.set(on ? x : 0, on ? y : 0, on ? z : 0);
   }
 
-  return { scene, update, handOff, setAmbient, isBehindCabin, setWindowView, renderMirror, setPart, setPartColor, loadout, grips, setTrapButtonPressed: dashboard.setTrapButtonPressed, setWeapon: dashboard.setWeapon, ammoSlot: dashboard.ammoSlot };
+  return { scene, update, setCarModel, handOff, setAmbient, isBehindCabin, setWindowView, renderMirror, setPart, setPartColor, loadout, grips, setTrapButtonPressed: dashboard.setTrapButtonPressed, setWeapon: dashboard.setWeapon, ammoSlot: dashboard.ammoSlot };
 }

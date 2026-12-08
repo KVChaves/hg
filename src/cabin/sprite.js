@@ -19,10 +19,11 @@ export function projectCabinPixel(px, py, look) {
 }
 
 // Imagem 2D presa à cabine, posicionada em pixels da tela (com a cabeça centrada).
-// `source` é um canvas ou o caminho de um PNG. O tamanho na tela é o tamanho da imagem, 1:1.
+// `source` é um canvas ou o caminho de um PNG. O tamanho na tela é o da imagem vezes `scale` (só com âncora 'center').
 export class Sprite {
   // `legibleWhenReduced` evita que texto perca pixels quando o sprite encolhe na tela.
-  constructor(parent, source, { x, y, depth, anchor = 'topleft', legibleWhenReduced = false }) {
+  constructor(parent, source, { x, y, depth, anchor = 'topleft', legibleWhenReduced = false, scale = 1 }) {
+    this.scale = scale;
     this.depth = depth;
     this.anchor = anchor;
     this.x = x;
@@ -49,7 +50,7 @@ export class Sprite {
     this.mesh.visible = true;
     const { width, height } = this.texture.image;
     const unit = 2 * HALF_WIDTH * this.depth / VIEW.width;   // tamanho de 1 pixel nessa profundidade
-    this.mesh.scale.set(width * unit, height * unit, 1);
+    this.mesh.scale.set(width * unit * this.scale, height * unit * this.scale, 1);
     this.moveTo(this.x, this.y);
   }
 

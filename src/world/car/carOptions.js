@@ -1,4 +1,5 @@
 import { CAR_PARTS, DEFAULT_PARTS, PART_KEYS } from '../../game/carUpgrades.js';
+import { FACTORY_LOOKS } from './carFactory.js';
 
 // Peças externas do carro do jogador. `options` são as variações; `colorDefault` indica que a peça
 // aceita qualquer cor. Peças só com cor não têm `options`; a altura não tem cor.
@@ -8,17 +9,17 @@ const named = entries => Object.fromEntries(entries.map(([id, name]) => [id, { n
 export const CAR_SLOTS = {
   body: {
     label: 'Carroceria', short: 'CARRO', default: 'coupe', colorDefault: 0xc8c4bc,
-    options: named([['coupe', 'Esportivo'], ['muscle', 'Muscle'], ['wedge', 'Cunha'], ['hatch', 'Hatch'], ['wagon', 'Perua']]),
+    options: named([['coupe', 'Esportivo'], ['muscle', 'Muscle'], ['wedge', 'Cunha'], ['hatch', 'Hatch'], ['wagon', 'Perua'], ['mach5', 'Mach 5'], ['bat89', 'Batmovel 89'], ['bat66', 'Batmovel 66'], ['interceptor', 'Interceptor'], ['herbie', 'Fusca 53'], ['delorean', 'DeLorean'], ['db5', 'DB5'], ['f308', '308 GTS'], ['deuce', 'Hot Rod 32'], ['testarossa', 'Testarossa'], ['supra', 'Supra'], ['mcqueen', 'McQueen']]),
   },
   pattern: {
     label: 'Pintura', short: 'PINTURA', default: 'digital', colorDefault: 0x98161e,
-    options: named([['plain', 'Lisa'], ['digital', 'Blocos'], ['bands', 'Faixas'], ['split', 'Duas cores'], ['stripe', 'Faixa central'], ['checker', 'Xadrez'], ['flames', 'Chamas'], ['rust', 'Ferrugem'], ['camo', 'Camuflada'], ['tiger', 'Tigrada'], ['racing', 'Faixas de corrida'], ['carbon', 'Fibra de carbono'], ['fade', 'Degrade']]),
+    options: named([['plain', 'Lisa'], ['digital', 'Blocos'], ['bands', 'Faixas'], ['split', 'Duas cores'], ['stripe', 'Faixa central'], ['checker', 'Xadrez'], ['flames', 'Chamas'], ['rust', 'Ferrugem'], ['camo', 'Camuflada'], ['tiger', 'Tigrada'], ['racing', 'Faixas de corrida'], ['carbon', 'Fibra de carbono'], ['fade', 'Degrade'], ['tricolor', 'Faixas tricolores'], ['vinyl', 'Adesivo de rua']]),
   },
   finish: {
     label: 'Acabamento', short: 'BRILHO', default: 'gloss',
-    options: named([['gloss', 'Brilhante'], ['matte', 'Fosco'], ['metallic', 'Metalico'], ['pearl', 'Perolado'], ['chrome', 'Cromado']]),
+    options: named([['gloss', 'Brilhante'], ['matte', 'Fosco'], ['metallic', 'Metalico'], ['pearl', 'Perolado'], ['chrome', 'Cromado'], ['dusty', 'Empoeirado']]),
   },
-  decal: { label: 'Adesivo', short: 'ADESIVO', default: 'crosses', colorDefault: 0xe8e4dc, options: named([['none', 'Nenhum'], ['crosses', 'Cruzes'], ['number', 'Numero'], ['bolt', 'Raio'], ['stars', 'Estrelas'], ['bars', 'Barras'], ['skull', 'Caveira'], ['flag', 'Bandeira xadrez'], ['flame', 'Chama'], ['chevrons', 'Setas'], ['heart', 'Coracao'], ['crown', 'Coroa'], ['target', 'Alvo'], ['wings', 'Asas']]) },
+  decal: { label: 'Adesivo', short: 'ADESIVO', default: 'crosses', colorDefault: 0xe8e4dc, options: named([['none', 'Nenhum'], ['crosses', 'Cruzes'], ['number', 'Numero'], ['bolt', 'Raio'], ['stars', 'Estrelas'], ['bars', 'Barras'], ['skull', 'Caveira'], ['flag', 'Bandeira xadrez'], ['flame', 'Chama'], ['chevrons', 'Setas'], ['heart', 'Coracao'], ['crown', 'Coroa'], ['target', 'Alvo'], ['wings', 'Asas'], ['bigM', 'M gigante'], ['roundel', 'Numero em circulo'], ['mach', 'M e numero'], ['bat', 'Morcego'], ['twin', 'Numero porta e capo'], ['lightning', 'Relampago e numero']]) },
   decalSpot: {
     label: 'Posicao do adesivo', short: 'POSICAO', default: 'auto',
     options: named([['auto', 'Padrao'], ['door', 'Porta'], ['fender', 'Lateral traseira'], ['nose', 'Lateral dianteira'], ['roof', 'Teto'], ['hood', 'Capo'], ['trunk', 'Porta-malas']]),
@@ -29,21 +30,24 @@ export const CAR_SLOTS = {
   },
   decalNumber: {
     label: 'Numero do adesivo', short: 'NUMERO', default: '27',
-    options: named([['27', '27'], ['07', '07'], ['13', '13'], ['42', '42'], ['69', '69'], ['88', '88'], ['99', '99'], ['1', '1'], ['00', '00'], ['3', '3'], ['11', '11'], ['77', '77']]),
+    options: named([['27', '27'], ['07', '07'], ['13', '13'], ['42', '42'], ['69', '69'], ['88', '88'], ['99', '99'], ['1', '1'], ['00', '00'], ['3', '3'], ['11', '11'], ['77', '77'], ['5', '5'], ['53', '53'], ['95', '95']]),
   },
   trim: {
     label: 'Friso lateral', short: 'FRISO', default: 'none', colorDefault: 0xe8e4dc,
-    options: named([['none', 'Nenhum'], ['line', 'Fino'], ['thick', 'Grosso'], ['double', 'Duplo'], ['dashed', 'Tracejado'], ['zigzag', 'Zigue-zague'], ['fade', 'Faixa degrade']]),
+    options: named([['none', 'Nenhum'], ['line', 'Fino'], ['thick', 'Grosso'], ['double', 'Duplo'], ['dashed', 'Tracejado'], ['zigzag', 'Zigue-zague'], ['fade', 'Faixa degrade'], ['arches', 'Contorno das rodas'], ['strakes', 'Laminas laterais']]),
   },
-  spoiler: { label: 'Aerofolio', short: 'AEROF', default: 'wing', colorDefault: 0x7a1218, options: named([['none', 'Sem aerofolio'], ['lip', 'Discreto'], ['duck', 'Rabo de pato'], ['wing', 'Medio'], ['twin', 'Duplo'], ['gt', 'GT alto']]) },
+  spoiler: { label: 'Aerofolio', short: 'AEROF', default: 'wing', colorDefault: 0x7a1218, options: named([['none', 'Sem aerofolio'], ['lip', 'Discreto'], ['duck', 'Rabo de pato'], ['wing', 'Medio'], ['twin', 'Duplo'], ['gt', 'GT alto'], ['finMach', 'Barbatanas retas'], ['finBat', 'Asas de morcego'], ['finLong', 'Barbatanas longas'], ['rockets', 'Tubos de foguete'], ['finRockets', 'Longas e foguetes'], ['bigwing', 'Asa de arrancada'], ['stockwing', 'Asa de stock car'], ['shield', 'Escudo traseiro']]) },
   hood: {
     label: 'Capo', short: 'CAPO', default: 'none', colorDefault: 0xd8d4cc,
-    options: named([['none', 'Nenhum'], ['skull', 'Caveira'], ['blower', 'Motor externo'], ['scoop', 'Entrada de ar'], ['horns', 'Chifres'], ['star', 'Adesivo estrela'], ['target', 'Adesivo alvo']]),
+    options: named([['none', 'Nenhum'], ['skull', 'Caveira'], ['blower', 'Motor externo'], ['engine', 'Motor exposto'], ['scoop', 'Entrada de ar'], ['horns', 'Chifres'], ['star', 'Adesivo estrela'], ['target', 'Adesivo alvo']]),
   },
   roof: {
     label: 'Teto', short: 'TETO', default: 'none', colorDefault: 0x26282e,
-    options: named([['none', 'Nada'], ['rack', 'Bagageiro'], ['antenna', 'Antena com bandeira'], ['fin', 'Barbatana'], ['scoop', 'Entrada de ar'], ['beacon', 'Giroflex']]),
+    options: named([['none', 'Nada'], ['rack', 'Bagageiro'], ['antenna', 'Antena com bandeira'], ['fin', 'Barbatana'], ['scoop', 'Entrada de ar'], ['beacon', 'Giroflex'], ['wing', 'Aerofolio de teto'], ['arch', 'Giroflex em arco']]),
   },
+  front: { label: 'Frente', short: 'FRENTE', default: 'none', colorDefault: 0x5a5e68, options: named([['none', 'Nada'], ['turbine', 'Turbina'], ['face', 'Rosto de desenho']]) },
+  side: { label: 'Lateral', short: 'LATERAL', default: 'none', colorDefault: 0x8a909c, options: named([['none', 'Nada'], ['stacked', 'Escape lateral'], ['chrome', 'Canos cromados'], ['lake', 'Escape corrido']]) },
+  louver: { label: 'Vidro de tras', short: 'PERSIANA', default: 'none', colorDefault: 0x1c1c22, options: named([['none', 'Nada'], ['slats', 'Persianas']]) },
   rim: { label: 'Aro', short: 'ARO', default: 'spokes', colorDefault: 0xb01820, options: named([['spokes', 'Raios finos'], ['star', 'Estrela'], ['disc', 'Disco'], ['mesh', 'Malha'], ['turbine', 'Turbina'], ['deep', 'Fundo'], ['split', 'Raios duplos'], ['hubcap', 'Calota']]) },
   headlight: {
     label: 'Farol', short: 'FAROL', default: 'rect', colorDefault: 0xf8f4d8,
@@ -77,12 +81,44 @@ for (const key of PART_KEYS) {
   CAR_SLOTS[key] = { label: CAR_PARTS[key].label, short: PART_SLOT_NAMES[key], default: DEFAULT_PARTS[key], ...(PART_COLORS[key] !== undefined && { colorDefault: PART_COLORS[key] }), options };
 }
 
+// Carros de assinatura saem de fábrica como o original (carFactory.js); depois dá para mudar qualquer peça.
+function applyFactoryLook(selection) {
+  const look = FACTORY_LOOKS[selection.options.body];
+  if (!look) return;
+  Object.assign(selection.options, look.options);
+  Object.assign(selection.colors, look.colors);
+}
+
+// Troca a carroceria. Ao entrar num carro de assinatura, o visual do jogador fica guardado em `selection.own`
+// e volta quando ele escolhe de novo uma carroceria comum.
+const pickKeys = (source, template) => Object.fromEntries(Object.keys(template).map(key => [key, source[key]]));
+
+export function chooseBody(selection, id) {
+  const wasSignature = Boolean(FACTORY_LOOKS[selection.options.body]);
+  if (id === selection.options.body) return;
+  if (FACTORY_LOOKS[id] && !wasSignature) {
+    selection.own = { options: pickKeys(selection.options, FACTORY_LOOKS[id].options), colors: pickKeys(selection.colors, FACTORY_LOOKS[id].colors) };
+  } else if (!FACTORY_LOOKS[id] && wasSignature && selection.own) {
+    Object.assign(selection.options, selection.own.options);
+    Object.assign(selection.colors, selection.own.colors);
+    delete selection.own;
+  }
+  selection.options.body = id;
+  applyFactoryLook(selection);
+}
+
+// Muda a cor de uma peça. Barbatanas que estavam na cor da lataria continuam acompanhando a lataria.
+export function paintSlot(selection, key, color) {
+  if (key === 'body' && selection.options.spoiler.startsWith('fin') && selection.colors.spoiler === selection.colors.body) selection.colors.spoiler = color;
+  selection.colors[key] = color;
+}
+
 const STORAGE_KEY = 'halfgrip.car';
 
 // Carro do primeiro acesso: peças e cores sorteadas, só nas peças de aparência. Vidro, farol e pneu ficam no padrão.
 const RANDOM_COLORED = ['body', 'pattern', 'decal', 'spoiler', 'hood', 'rim', 'trim', 'roof', 'neon'];
 // No primeiro carro estas ficam desligadas: o sorteio da garagem (botão SORTEAR) é que pode ligá-las.
-const FIRST_CAR_PLAIN = ['roof', 'neon', 'finish'];
+const FIRST_CAR_PLAIN = ['roof', 'neon', 'finish', 'front', 'side', 'louver'];
 
 function randomColor() {
   const hue = Math.random(), saturation = 0.55 + Math.random() * 0.35, lightness = 0.35 + Math.random() * 0.25;
@@ -105,6 +141,7 @@ function randomCarSelection() {
     }
     if (slot.colorDefault !== undefined) selection.colors[key] = RANDOM_COLORED.includes(key) ? randomColor() : slot.colorDefault;
   }
+  applyFactoryLook(selection);
   return selection;
 }
 
@@ -118,6 +155,8 @@ export function randomizeLook(selection, keys) {
     if (slot.options) selection.options[key] = pickOne(Object.keys(slot.options));
     if (colorFor[key] !== undefined) selection.colors[key] = colorFor[key];
   }
+  delete selection.own;
+  applyFactoryLook(selection);
 }
 
 export function loadCarSelection() {
@@ -137,6 +176,8 @@ export function loadCarSelection() {
     if (slot.options) selection.options[key] = slot.options[saved.options?.[key]] ? saved.options[key] : slot.default;
     if (slot.colorDefault !== undefined) selection.colors[key] = Number.isInteger(saved.colors?.[key]) ? saved.colors[key] : slot.colorDefault;
   }
+  if (saved.own) selection.own = saved.own;
+  if (!saved.options?.front) applyFactoryLook(selection);   // carro de assinatura salvo antes de as peças serem separadas
   return selection;
 }
 
@@ -169,6 +210,12 @@ export function resolveCarSpec({ options, colors }) {
     roofColor: colors.roof,
     neon: value('neon'),
     neonColor: colors.neon,
+    front: value('front'),
+    frontColor: colors.front,
+    side: value('side'),
+    sideColor: colors.side,
+    louver: value('louver'),
+    louverColor: colors.louver,
     height: value('height'),
     bumper: options.bumper,
     tireKind: options.tire,

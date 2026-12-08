@@ -5,10 +5,13 @@ import { createBumper, disposeBumper } from './carBumper.js';
 import { createCore } from './carCore.js';
 import { createPartSet } from './carShade.js';
 import { createNeon, createRoofAccessory } from './carExtras.js';
+import { createSignatureDetails } from './carSignature.js';
 import { createBodyGeometry, createSpoilerGeometry } from './carGeometry.js';
 import { createHoodOrnament, disposeHoodOrnament } from './carHood.js';
 import { paintLivery, paintRim, WHEEL_POSITIONS_Z } from './carLivery.js';
 import { createCarLights } from './carLights.js';
+import { createMounts } from './carMounts.js';
+import { CAR_SHAPES } from './carShapes.js';
 
 const WHEEL_RADIUS = 0.34, WHEEL_WIDTH = 0.22, WHEEL_X = 0.86;
 
@@ -142,12 +145,24 @@ function createExhaust(kind, color) {
   return { pipes, flames, dispose: () => { geometries.forEach(g => g.dispose()); materials.forEach(m => m.dispose()); deco.dispose(); } };
 }
 
+// Letras brancas na lateral do pneu: tracinhos em volta, em dois arcos.
+function tireLettering(side) {
+  const parts = createPartSet(), x = side * (WHEEL_WIDTH / 2 + 0.008);
+  for (const start of [-0.9, Math.PI - 0.9]) {
+    for (let i = 0; i < 7; i++) {
+      const a = start + i * 0.3;
+      parts.box(0.008, 0.07, 0.04, 0xf4f4f0, [x, Math.cos(a) * 0.28, Math.sin(a) * 0.28], [a, 0, 0]);
+    }
+  }
+  return parts;
+}
+
 // `spec` descreve o carro: veja DEFAULT_SPEC. A frente do modelo aponta para z negativo.
 const DEFAULT_SPEC = {
   model: 'coupe', headlightShape: 'rect', primary: 0xc4c0b8, secondary: 0x98161e, glyph: 0xe8e4dc, pattern: 'digital', decal: 'crosses',
   spoiler: 'wing', hood: 'none', hoodColor: 0xd8d4cc, height: 0, tire: { width: 1, radius: 1 }, rim: 'spokes', rimColor: 0xb01820,
   headlight: 0xf8f4d8, glass: { color: 0x3a3c44, level: 0 }, tireColor: 0x0a0a0c, bumper: 'stock', bumperColor: 0x34343a, bumperTrimColor: 0xd8b840, tireKind: 'street', exhaustKind: 'stock', exhaustColor: 0x2a2a2e, heightKind: 'stock', glassKind: 'clear', coreKind: 'none', coreColor: 0x3a3e46,
-  finish: 'gloss', roof: 'none', roofColor: 0x26282e, neon: 'none', neonColor: 0x30e0ff,
+  finish: 'gloss', front: 'none', side: 'none', louver: 'none', roof: 'none', roofColor: 0x26282e, neon: 'none', neonColor: 0x30e0ff,
 };
 
 export function createCarModel(initialSpec, seed = 0) {
@@ -179,7 +194,7 @@ export function createCarModel(initialSpec, seed = 0) {
 
   let roof = null, roofKey = '', neon = null, neonKey = '';
   let flashing = false, radiusScale = 1, hoodOrnament = null, hoodKey = '', bumper = null, bumperKey = '', addons = null, addonsKey = '', tireDetails = [], tireKey = '';
-  let core = null, coreKey = '';
+  let core = null, coreKey = '', signature = null, signatureKey = '', mounts = null, mountsKey = '', letters = [], lettersKey = false;
 
   function apply(partialSpec) {
     const spec = { ...DEFAULT_SPEC, ...partialSpec };
@@ -256,6 +271,22 @@ export function createCarModel(initialSpec, seed = 0) {
       lifted.add(core.group);
     }
 
+    const nextSignature = [spec.model, spec.primary, spec.secondary, spec.decal, spec.decalSpot, spec.decalScale, spec.decalNumber, spec.glyph].join('|');
+    if (nextSignature !== signatureKey) {
+      signatureKey = nextSignature;
+      signature?.dispose();
+      signature = createSignatureDetails(spec);
+      lifted.add(signature.group);
+    }
+
+    const nextMounts = [spec.model, spec.spoiler, spec.spoilerColor, spec.secondary, spec.trimColor, spec.front, spec.frontColor, spec.side, spec.sideColor, spec.louver, spec.louverColor].join('|');
+    if (nextMounts !== mountsKey) {
+      mountsKey = nextMounts;
+      mounts?.dispose();
+      mounts = createMounts(spec);
+      lifted.add(mounts.group);
+    }
+
     const nextTires = `${spec.tireKind}|${spec.bumperTrimColor}`;
     if (nextTires !== tireKey) {
       tireKey = nextTires;
@@ -272,10 +303,22 @@ export function createCarModel(initialSpec, seed = 0) {
     lifted.position.y = spec.height;
 
     radiusScale = spec.tire.radius;
+    const shape = CAR_SHAPES[spec.model];
     for (const wheel of wheels) {
-      wheel.scale.set(spec.tire.width, radiusScale, radiusScale);
+      const size = radiusScale * (wheel.position.z < 0 ? shape.wheels.front : shape.wheels.rear);
+      wheel.scale.set(spec.tire.width, size, size);
       wheel.position.x = wheel.userData.side * (WHEEL_X + (spec.tire.width - 1) * WHEEL_WIDTH / 2);
-      wheel.position.y = WHEEL_RADIUS * radiusScale;
+      wheel.position.y = WHEEL_RADIUS * size;
+    }
+
+    if (shape.tireLetters !== lettersKey) {
+      lettersKey = shape.tireLetters;
+      letters.forEach(set => set.dispose());
+      letters = lettersKey ? wheels.map(wheel => {
+        const set = tireLettering(wheel.userData.side);
+        wheel.add(set.group);
+        return set;
+      }) : [];
     }
   }
 

@@ -81,6 +81,23 @@ function paintPillarRight(r) {
   r.poly([[549, 246], [563, 249], [568, 262], [553, 256]], 0x0e0705);
 }
 
+// Carro sem teto: das colunas sobram só os tocos do para-brisa baixo, com o aro cromado. O da esquerda segura o
+// medidor de vida e o retrovisor.
+function paintOpenPosts(r) {
+  r.poly([[68, 158], [104, 150], [187, 246], [162, 267], [136, 264], [142, 250], [71, 192]], pillarShade);
+  r.poly([[92, 153], [104, 150], [187, 243], [177, 250]], trimShade);
+  const panel = [[73, 172], [101, 160], [149, 216], [128, 227]];
+  r.poly(panel, (x, y) => dither(x, y, 0.5, [0x1e1c14, 0x34322a], 1));
+  r.poly(subQuad(panel, 0.06, 0.06, 0.94, 0.95), 0x0d0f08);
+  r.poly(subQuad(panel, 0.2, 0.28, 0.92, 0.9), 0x050803);
+  r.line(68, 158, 104, 150, 0xb8bcc4, 2);
+  r.line(104, 150, 187, 245, 0xb8bcc4, 2);
+  r.poly([[549, 246], [600, 212], [610, 214], [563, 250]], pillarShade);
+  r.line(549, 246, 600, 212, 0xb8bcc4, 2);
+  r.line(188, 247, 370, 227, 0x6a6e78);                          // rodapé do vidro
+  r.line(370, 227, 549, 246, 0x6a6e78);
+}
+
 function paintDash(r) {
   r.poly([
     RIDGE_LEFT, RIDGE_PEAK, RIDGE_RIGHT, [566, 262], [566, 279], [553, 278], [360, 272],
@@ -130,9 +147,17 @@ export function paintFrontSkirt() {
   return r.commit();
 }
 
-export function paintFront() {
+export function paintFront(open = false) {
   const r = new Raster(640, 360);
   r.rect(0, 0, 640, 360, faceShade);
+  if (open) {
+    r.poly([[0, 0], [640, 0], [640, 264], [563, 250], [549, 246], [370, 227], [188, 247], [162, 267], [137, 262], [0, 300]], CLEAR);
+    paintSill(r);
+    paintDash(r);
+    paintOpenPosts(r);                                           // depois do painel, para o rodapé do vidro aparecer
+    paintConsole(r);
+    return r.commit();
+  }
   r.poly([[0, 0], [640, 0], [640, 52], [77, 84], [0, 88]], roofShade);
 
   // vidros (transparentes)

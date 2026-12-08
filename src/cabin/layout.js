@@ -2,8 +2,8 @@
 // O enquadramento segue a imagem de referência.
 
 export const LAYOUT = {
-  wheel: { x: 272, y: 312 },            // centro do volante
-  instruments: { x: 198, y: 246 },      // canto superior esquerdo (dois mostradores do jogo original, 144x34)
+  wheel: { x: 272, y: 316, scale: 1.28 },   // centro do volante e quanto a imagem é ampliada
+  instruments: { x: 233, y: 269 },      // canto superior esquerdo (dois mostradores e o visor de km/h, 80x34)
   // Entre o volante e o câmbio, fora do alcance de qualquer volante girando.
   trapDisplay: { x: 344, y: 236 },
   trapButton: { x: 356, y: 258 },       // botão que solta a armadilha, logo abaixo do indicador
@@ -22,6 +22,14 @@ export const LAYOUT = {
   // Pontos da grade em H onde a base da alavanca encosta.
   gatePlate: { x: 391, y: 280 },        // canto superior esquerdo da placa (48x42)
   gate: { columns: [401, 415, 429], rows: [292, 302, 312] },
+};
+
+// Carro sem teto (cabin.js `setCarModel`): o que pendia do teto passa a se apoiar no carro. O retrovisor vai para a
+// coluna esquerda do para-brisa, o enfeite pende dele e o placar assenta na soleira da direita.
+export const OPEN_LAYOUT = {
+  mirror: { x: 40, y: 112 },
+  charm: { x: 54, y: 150 },
+  scoreboard: { x: 535, y: 127 },
 };
 
 // Profundidade de cada camada (quanto menor, mais perto do olho).

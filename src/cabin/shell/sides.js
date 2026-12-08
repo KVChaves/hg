@@ -82,7 +82,13 @@ function paintDoorPanel(r, flip) {
   }
 }
 
-export function paintLeftWall() {
+// Sem teto, acima da porta não há nada: fica só a beirada cromada.
+function cutAboveDoor(r) {
+  r.rect(0, 0, WALL_SIZE.width, 373, CLEAR);
+  r.rect(0, 373, WALL_SIZE.width, 2, 0x8a8e98);
+}
+
+export function paintLeftWall(open = false) {
   const r = new Raster(WALL_SIZE.width, WALL_SIZE.height);
   r.rect(0, 0, 640, 640, post);
   r.rect(0, 0, 640, 116, roof);
@@ -92,11 +98,12 @@ export function paintLeftWall() {
   r.line(640, 151, 500, 118, 0x2a1d15, 2);
   r.line(410, 132, 410, 373, 0x2a1d15, 2);
   r.line(330, 132, 330, 366, 0x2a1d15, 2);
+  if (open) cutAboveDoor(r);
   paintDoorPanel(r, false);
   return r.commit();
 }
 
-export function paintRightWall() {
+export function paintRightWall(open = false) {
   const r = new Raster(WALL_SIZE.width, WALL_SIZE.height);
   r.rect(0, 0, 640, 640, post);
   r.rect(0, 0, 640, 64, roof);
@@ -108,6 +115,7 @@ export function paintRightWall() {
   r.poly([[342, 110], [342, 366], [492, 350], [548, 216], [510, 110]], CLEAR);       // janela traseira
   r.line(272, 92, 272, 373, 0x2a1d15, 2);
   r.line(342, 110, 342, 366, 0x2a1d15, 2);
+  if (open) cutAboveDoor(r);
   paintDoorPanel(r, true);
   r.poly([[0, 328], [120, 373], [0, 373]], sill);
   return r.commit();

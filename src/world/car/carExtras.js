@@ -58,6 +58,27 @@ const ROOF = {
     parts.box(0.54, 0.025, 0.54, DARK, [0, y + 0.13, z]);
   },
 
+  // Aerofólio de teto, caído sobre o vidro de trás.
+  wing({ parts, roof, color }) {
+    parts.box(roof.halfWidth * 2 + 0.04, 0.08, 0.28, color, [0, roof.y + 0.05, roof.rear + 0.15], [0.12, 0, 0]);
+  },
+
+  // Arco cromado com uma lâmpada piscando; nos carros sem teto sai de trás dos bancos.
+  arch({ parts, roof, color, materials, group }) {
+    const { open } = roof, z = open ? open.z1 + 0.07 : roof.rear - 0.1;
+    const base = open ? roof.deck(z) - 0.02 : roof.y, top = base + (open ? 0.46 : 0.24);
+    for (const side of [-1, 1]) parts.bar([side * 0.18, base, z], [side * 0.1, top, z - 0.04], 0.03, 0xd8dce6);
+    parts.bar([-0.1, top, z - 0.04], [0.1, top, z - 0.04], 0.03, 0xd8dce6);
+    parts.add(new THREE.CylinderGeometry(0.07, 0.08, 0.06, 10), DARK, { position: [0, top + 0.05, z - 0.04] });
+    const material = ownMaterial(materials, { color });
+    const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.07, 8, 6), material);
+    lamp.position.set(0, top + 0.11, z - 0.04);
+    lamp.raycast = noRaycast;
+    group.add(lamp);
+    const lit = new THREE.Color(color), dim = lit.clone().multiplyScalar(0.3);
+    lamp.onBeforeRender = () => material.color.copy(Math.floor(performance.now() / 260) % 2 ? lit : dim);
+  },
+
   // Giroflex: base escura e duas lâmpadas que se alternam (a da cor escolhida e uma branca).
   beacon({ parts, roof, color, materials, group }) {
     const z = roof.front + 0.25, y = roof.y + 0.05;
@@ -79,13 +100,14 @@ const ROOF = {
 };
 
 function roofOf(model) {
-  const { roofFront, roofRear } = (CAR_SHAPES[model] ?? CAR_SHAPES.coupe).greenhouse;
-  return { front: roofFront.z, rear: roofRear.z, y: Math.max(roofFront.y, roofRear.y), halfWidth: Math.min(roofFront.width, roofRear.width) };
+  const { open, beltAt, dome, greenhouse: { roofFront, roofRear } } = CAR_SHAPES[model] ?? CAR_SHAPES.coupe;
+  return { open, deck: beltAt, front: roofFront.z, rear: roofRear.z, y: Math.max(roofFront.y, roofRear.y, ...dome.map(point => point.y)), halfWidth: Math.min(roofFront.width, roofRear.width) };
 }
 
 export function createRoofAccessory(kind, color, model) {
   const parts = createPartSet(), materials = [];
-  (ROOF[kind] ?? ROOF.none)({ parts, roof: roofOf(model), color, materials, group: parts.group });
+  const fitted = CAR_SHAPES[model]?.open && kind !== 'arch' ? 'none' : kind;     // sem teto, só o arco tem onde prender
+  (ROOF[fitted] ?? ROOF.none)({ parts, roof: roofOf(model), color, materials, group: parts.group });
   return {
     group: parts.group,
     dispose() {

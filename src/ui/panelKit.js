@@ -2,28 +2,29 @@ import { VIEW } from '../config.js';
 import { ctxText, plotText, textWidth } from '../art/font.js';
 import { loadPng, pngNow } from '../cabin/pngPixels.js';
 
-// Peças visuais compartilhadas pelas telas de menu: oficina à luz de lâmpada, café escuro, ferrugem e âmbar.
+// Peças visuais compartilhadas pelas telas de menu, no estilo "grid de largada": quase preto, branco,
+// amarelo-limão para o que está escolhido e vermelho para a ação de largar.
 
 export const COLOR = {
-  panel: '#24150f', edge: '#5a3424', tile: '#43281d', tileHover: '#5e3826', tileBevel: '#6e4430', tileDark: '#2c1a13',
-  selected: '#ffb040', text: '#f6e7cf', button: '#a8401c', buttonHover: '#d0562a',
-  tooltip: '#3a2014', tooltipEdge: '#ffb040', muted: '#bf9372', backdrop: '#1c100b', danger: '#ff6a4a',
-  ink: '#140a07', gold: '#ffd36a', ember: '#e8582a', rust: '#a8461e',
+  panel: '#14141c', edge: '#34343f', tile: '#1f1f29', tileHover: '#32323f', tileBevel: '#2c2c38', tileDark: '#0f0f15',
+  selected: '#e8ff3a', text: '#f4f4f8', button: '#3a3a4a', buttonHover: '#e6243a',
+  tooltip: '#14141c', tooltipEdge: '#e8ff3a', muted: '#9a9aae', backdrop: '#0c0c11', danger: '#ff5a6a',
+  ink: '#06060a', gold: '#ffd84a', ember: '#ff3b4e', rust: '#8a1f30',
 };
 
 // Tons de cada tipo de botão: corpo, brilho de cima, sombra de baixo, contorno e texto (normal e com o ponteiro em cima).
 const TONES = {
   normal: {
-    idle: { body: '#4a2619', light: '#66361f', shade: '#2e160e', edge: COLOR.ink, text: COLOR.text },
-    hover: { body: '#6a3422', light: '#8e4a2e', shade: '#3e1d12', edge: COLOR.ink, text: '#fff4dc' },
+    idle: { body: '#22222d', light: '#30303d', shade: '#17171f', edge: COLOR.ink, text: COLOR.text },
+    hover: { body: '#333342', light: '#454556', shade: '#21212b', edge: COLOR.ink, text: '#ffffff' },
   },
   primary: {
-    idle: { body: '#ec8f28', light: '#ffcf70', shade: '#a8480f', edge: '#3a1404', text: '#2a1206' },
-    hover: { body: '#ffa83a', light: '#ffe49a', shade: '#c0561a', edge: '#3a1404', text: '#1c0a02' },
+    idle: { body: '#e6243a', light: '#ff6a78', shade: '#9a1022', edge: '#2a0208', text: '#ffffff' },
+    hover: { body: '#ff3b4e', light: '#ff96a0', shade: '#b81830', edge: '#2a0208', text: '#ffffff' },
   },
   danger: {
-    idle: { body: '#5a1810', light: '#7a281a', shade: '#360c08', edge: COLOR.ink, text: '#ffd2c0' },
-    hover: { body: '#8a2416', light: '#b23a22', shade: '#4e1208', edge: COLOR.ink, text: '#fff0e8' },
+    idle: { body: '#2a1119', light: '#451a26', shade: '#1a090f', edge: COLOR.ink, text: '#ff9aa4' },
+    hover: { body: '#6a1626', light: '#94243a', shade: '#400c16', edge: COLOR.ink, text: '#ffffff' },
   },
 };
 
@@ -141,11 +142,11 @@ export function drawButton(ctx, box, label, hovered, options) {
 }
 
 function drawQuiet(ctx, box, label, style) {
-  chamferRect(ctx, box, 1, 'rgba(20, 10, 7, 0.35)');
-  ctxText(ctx, label, centerX(box, label), centerY(box), style === 'danger' ? '#b0644c' : COLOR.muted);
+  chamferRect(ctx, box, 1, 'rgba(8, 8, 12, 0.35)');
+  ctxText(ctx, label, centerX(box, label), centerY(box), style === 'danger' ? '#c0606c' : COLOR.muted);
 }
 
-function drawSlabButton(ctx, box, label, hovered, { style }) {
+function drawSlabButton(ctx, box, label, hovered, { style, scale }) {
   const tones = TONES[style] ?? TONES.normal, tone = hovered ? tones.hover : tones.idle;
   const cut = box.height >= 22 ? 2 : 1;
   slab(ctx, box, tone, cut);
@@ -153,24 +154,30 @@ function drawSlabButton(ctx, box, label, hovered, { style }) {
   if (style === 'primary') sheen(ctx, { x: body.x + 1, y: body.y + 1, width: body.width - 2, height: body.height - 3 }, hovered ? 140 : 70);
   else if (hovered) fill(ctx, style === 'danger' ? COLOR.danger : COLOR.selected, body.x, body.y + cut, 2, body.height - cut * 2);
   const nudge = hovered && style !== 'primary' ? 1 : 0;
-  labelText(ctx, label, centerX(box, label) + nudge, centerY(box), tone.text, style === 'normal' ? COLOR.selected : null);
+  const size = textWidth(label, scale) <= box.width - 10 ? scale : 1;
+  labelText(ctx, label, centerX(box, label, size) + nudge, centerY(box, size), tone.text, style === 'normal' ? COLOR.selected : null, size);
 }
 
 function drawBack(ctx, box, label, hovered) {
   const text = label.replace(/^<\s*/, ''), width = textWidth(text) + 10;
-  chamferRect(ctx, box, 2, hovered ? 'rgba(58, 28, 16, 0.92)' : 'rgba(20, 10, 7, 0.6)');
+  chamferRect(ctx, box, 2, hovered ? 'rgba(50, 50, 64, 0.95)' : 'rgba(18, 18, 26, 0.86)');
   const left = box.x + Math.floor((box.width - width) / 2), y = centerY(box), color = hovered ? COLOR.selected : COLOR.muted;
   drawChevron(ctx, left + 2 - (hovered ? 2 : 0), y + 3, -1, color);
   ctxText(ctx, text, left + 10, y, hovered ? COLOR.text : COLOR.muted);
   if (hovered) fill(ctx, COLOR.selected, left + 10, y + 9, textWidth(text) - 1, 1);
 }
 
+// Faixa inclinada: o paralelogramo das abas, do título e do botão de largada.
+export function slantRect(ctx, { x, y, width, height }, color, lean = Math.floor(height / 3)) {
+  for (let row = 0; row < height; row++) fill(ctx, color, x + Math.floor((height - 1 - row) * lean / height), y + row, width - lean, 1);
+}
+
+// Aba: a aberta é amarela; as outras são claras o bastante para saltar do fundo, com um filete vermelho embaixo.
 function drawTab(ctx, box, label, hovered, { active }) {
-  const lit = active || hovered;
-  chamferRect(ctx, box, 1, active ? '#4a2619' : hovered ? '#3a1f14' : 'rgba(20, 10, 7, 0.7)');
-  if (active) fill(ctx, COLOR.selected, box.x + 1, box.y + box.height - 2, box.width - 2, 2);
-  else if (hovered) fill(ctx, COLOR.rust, box.x + 1, box.y + box.height - 1, box.width - 2, 1);
-  ctxText(ctx, label, centerX(box, label), centerY(box) - (active ? 1 : 0), active ? COLOR.selected : lit ? COLOR.text : COLOR.muted);
+  const lean = Math.floor(box.height / 3);
+  slantRect(ctx, box, active ? COLOR.selected : hovered ? '#6a6a8c' : '#46465e');
+  fill(ctx, active ? '#b4c81c' : hovered ? COLOR.selected : COLOR.ember, box.x + 1, box.y + box.height - 2, box.width - lean - 1, 2);
+  ctxText(ctx, label, centerX(box, label), centerY(box), active ? COLOR.ink : '#ffffff');
 }
 
 function drawArrow(ctx, box, label, hovered) {
@@ -179,7 +186,7 @@ function drawArrow(ctx, box, label, hovered) {
   drawChevron(ctx, cx, box.y + Math.floor(box.height / 2), dir, hovered ? COLOR.selected : COLOR.text);
 }
 
-// Item do menu principal: faixa inclinada, texto alinhado à esquerda; com o ponteiro em cima vira âmbar e avança.
+// Item do menu principal: faixa inclinada, texto alinhado à esquerda; com o ponteiro em cima vira amarelo e avança.
 function drawMenuItem(ctx, box, label, hovered, { scale }) {
   const slant = Math.floor((box.height - 1) / 3), push = hovered ? 6 : 0;
   const rowLeft = row => box.x + push + Math.floor((box.height - 1 - row) / 3);
@@ -188,10 +195,10 @@ function drawMenuItem(ctx, box, label, hovered, { scale }) {
     const left = rowLeft(row);
     if (hovered) {
       const last = box.height - 1;
-      const color = row === 0 || row === last ? COLOR.ink : row <= 2 ? '#ffd27a' : row >= last - 2 ? '#a8480f' : '#f39a2e';
+      const color = row === 0 || row === last ? COLOR.ink : row <= 2 ? '#f6ff9a' : row >= last - 2 ? '#b4c81c' : COLOR.selected;
       fill(ctx, color, left, box.y + row, span, 1);
     } else {
-      fill(ctx, 'rgba(22, 11, 7, 0.82)', left, box.y + row, span, 1);
+      fill(ctx, 'rgba(16, 16, 23, 0.9)', left, box.y + row, span, 1);
       fill(ctx, row < box.height / 2 ? COLOR.ember : COLOR.rust, left, box.y + row, 3, 1);
     }
   }
@@ -199,7 +206,7 @@ function drawMenuItem(ctx, box, label, hovered, { scale }) {
   if (hovered) {
     ctxText(ctx, label, textX, textY, COLOR.ink, scale);
     const tip = box.x + push + span - 4, cy = box.y + Math.floor(box.height / 2);
-    drawChevron(ctx, tip - 8, cy, 1, '#a8480f');
+    drawChevron(ctx, tip - 8, cy, 1, '#7a8a0c');
     drawChevron(ctx, tip - 3, cy, 1, COLOR.ink);
   } else {
     ctxText(ctx, label, textX + 1, textY + 1, COLOR.ink, scale);
@@ -207,23 +214,23 @@ function drawMenuItem(ctx, box, label, hovered, { scale }) {
   }
 }
 
-// Três riscos inclinados em âmbar, laranja e vermelho: a marca de corrida no canto dos painéis grandes.
+// Três riscos inclinados em amarelo, vermelho e vinho: a marca de corrida no canto dos painéis grandes.
 function drawSpeedMarks(ctx, x, y) {
-  ['#ffb040', '#e8582a', '#a8301a'].forEach((color, i) => {
+  [COLOR.selected, COLOR.ember, COLOR.rust].forEach((color, i) => {
     ctx.fillStyle = color;
     for (let row = 0; row < 5; row++) ctx.fillRect(x + i * 6 + (4 - row), y + row, 3, 1);
   });
 }
 
-export function panelBox(ctx, box) {
+export function panelBox(ctx, box, { marks = true } = {}) {
   const big = box.width >= 200 && box.height >= 80, cut = big ? 3 : 2;
   chamferRect(ctx, box, cut, COLOR.ink);
   const body = shrink(box, 1), inner = cut - 1;
   chamferRect(ctx, body, inner, COLOR.panel);
-  fill(ctx, '#5a3220', body.x + inner, body.y, body.width - inner * 2, 1);            // luz quente na borda de cima
-  fill(ctx, '#3a2117', body.x, body.y + inner, 1, body.height - inner * 2);
-  fill(ctx, '#170c08', body.x + inner, body.y + body.height - 1, body.width - inner * 2, 1);
-  if (big) drawSpeedMarks(ctx, box.x + box.width - 26, box.y + 4);
+  fill(ctx, COLOR.edge, body.x + inner, body.y, body.width - inner * 2, 1);          // fio claro na borda de cima
+  fill(ctx, '#22222c', body.x, body.y + inner, 1, body.height - inner * 2);
+  fill(ctx, '#0b0b10', body.x + inner, body.y + body.height - 1, body.width - inner * 2, 1);
+  if (big && marks) drawSpeedMarks(ctx, box.x + box.width - 26, box.y + 4);
 }
 
 // Riscos inclinados em sequência; `tones` vai de perto do texto para longe.
@@ -235,10 +242,10 @@ function drawSlashes(ctx, x, y, height, tones, dir) {
   });
 }
 
-// Título de tela: sombra ferrugem; centralizado, ganha riscos de corrida dos dois lados; à esquerda, um sublinhado em brasa.
-export function drawHeading(ctx, text, x, y, { scale = 2, align = 'center', color = COLOR.selected } = {}) {
+// Título de tela: sombra vinho; centralizado, ganha riscos de corrida dos dois lados; à esquerda, um sublinhado.
+export function drawHeading(ctx, text, x, y, { scale = 2, align = 'center', color = '#ffffff' } = {}) {
   const width = textWidth(text, scale) - scale, left = align === 'center' ? Math.round(x - width / 2) : x;
-  ctxText(ctx, text, left + 1, y + 1, '#6a2410', scale);
+  ctxText(ctx, text, left + 1, y + 1, COLOR.rust, scale);
   ctxText(ctx, text, left, y, color, scale);
   const height = 7 * scale;
   if (align === 'center') {
@@ -255,32 +262,32 @@ export function drawHeading(ctx, text, x, y, { scale = 2, align = 'center', colo
 // Linha de tabela: listras leves para guiar o olho e realce âmbar com o ponteiro em cima.
 export function drawRowStripe(ctx, box, index, hovered = false) {
   if (hovered) {
-    fill(ctx, 'rgba(255, 150, 60, 0.16)', box.x, box.y, box.width, box.height);
+    fill(ctx, 'rgba(232, 255, 58, 0.12)', box.x, box.y, box.width, box.height);
     fill(ctx, COLOR.selected, box.x, box.y, 2, box.height);
-  } else if (index % 2 === 0) fill(ctx, 'rgba(255, 180, 110, 0.05)', box.x, box.y, box.width, box.height);
+  } else if (index % 2 === 0) fill(ctx, 'rgba(255, 255, 255, 0.04)', box.x, box.y, box.width, box.height);
 }
 
 // Fio fino sob o cabeçalho de uma tabela.
 export function drawRule(ctx, x, y, width) {
-  fill(ctx, '#4a2a1c', x, y, width, 1);
+  fill(ctx, COLOR.edge, x, y, width, 1);
   fill(ctx, COLOR.rust, x, y, Math.min(24, width), 1);
 }
 
-// Controle deslizante: trilho fundo, preenchimento em brasa e um pino creme.
+// Controle deslizante: trilho fundo, preenchimento amarelo e um pino claro.
 export function drawSlider(ctx, box, t, hovered = false) {
   t = clamp(t, 0, 1);
   chamferRect(ctx, box, 1, COLOR.ink);
   const track = shrink(box, 1);
-  fill(ctx, '#2a170f', track.x, track.y, track.width, track.height);
-  fill(ctx, '#1c0e09', track.x, track.y, track.width, 1);
+  fill(ctx, '#1b1b25', track.x, track.y, track.width, track.height);
+  fill(ctx, '#0f0f15', track.x, track.y, track.width, 1);
   const filled = Math.round(track.width * t);
-  fill(ctx, '#b8401e', track.x, track.y, filled, track.height);
-  fill(ctx, '#ec8f28', track.x, track.y, filled, Math.ceil(track.height / 2));
-  fill(ctx, '#ffcf70', track.x, track.y, filled, 1);
+  fill(ctx, '#9cb010', track.x, track.y, filled, track.height);
+  fill(ctx, '#d4ec24', track.x, track.y, filled, Math.ceil(track.height / 2));
+  fill(ctx, '#f6ff9a', track.x, track.y, filled, 1);
   const knob = { x: box.x + Math.round((box.width - 8) * t), y: box.y - 3, width: 8, height: box.height + 6 };
   chamferRect(ctx, knob, 1, COLOR.ink);
-  chamferRect(ctx, shrink(knob, 1), 1, hovered ? '#fff4dc' : COLOR.text);
-  fill(ctx, hovered ? COLOR.ember : '#c09070', knob.x + 3, knob.y + 3, 2, knob.height - 6);
+  chamferRect(ctx, shrink(knob, 1), 1, hovered ? '#ffffff' : COLOR.text);
+  fill(ctx, hovered ? COLOR.ember : '#7a7a8c', knob.x + 3, knob.y + 3, 2, knob.height - 6);
 }
 
 export function fitImage(ctx, image, box) {
@@ -305,20 +312,20 @@ export function drawCorners(ctx, { x, y, width, height }, color = COLOR.selected
   }
 }
 
-// Célula das listas de peças: fundo de madeira escura; a escolhida ganha borda âmbar.
+// Célula das listas de peças: fundo escuro; a escolhida ganha borda e faixa amarelas.
 export function drawCell(ctx, box, { hovered = false, active = false } = {}) {
   chamferRect(ctx, box, 1, active ? COLOR.selected : COLOR.ink);
   const body = shrink(box, 1);
   fill(ctx, hovered ? COLOR.tileHover : COLOR.tile, body.x, body.y, body.width, body.height);
-  fill(ctx, hovered ? '#7a4a32' : COLOR.tileBevel, body.x, body.y, body.width, 1);
-  if (active) drawCorners(ctx, shrink(box, 2), '#fff0c8', 3);
+  fill(ctx, hovered ? '#4a4a5c' : COLOR.tileBevel, body.x, body.y, body.width, 1);
+  if (active) fill(ctx, COLOR.selected, body.x, body.y + body.height - 2, body.width, 2);
 }
 
 // Peça com miniatura (ou só a cor) e o nome embaixo.
 export function drawSlotTile(ctx, slot, { image, color, chipColor, active, hovered }) {
   markClickable(slot);
   drawCell(ctx, slot, { hovered, active });
-  fill(ctx, active ? '#5a2a14' : 'rgba(20, 10, 7, 0.6)', slot.x + 1, slot.y + slot.height - 11, slot.width - 2, 10);
+  fill(ctx, active ? COLOR.selected : 'rgba(8, 8, 12, 0.6)', slot.x + 1, slot.y + slot.height - 11, slot.width - 2, 10);
 
   if (image) {
     fitImage(ctx, image, { x: slot.x + 3, y: slot.y + 3, width: slot.width - 6, height: slot.height - 16 });
@@ -326,19 +333,34 @@ export function drawSlotTile(ctx, slot, { image, color, chipColor, active, hover
   } else {
     drawColorChip(ctx, slot.x + 8, slot.y + 5, slot.width - 16, slot.height - 21, color);
   }
-  ctxText(ctx, slot.short, centerX(slot, slot.short), slot.y + slot.height - 9, active ? COLOR.selected : COLOR.text);
+  ctxText(ctx, slot.short, centerX(slot, slot.short), slot.y + slot.height - 9, active ? COLOR.ink : COLOR.text);
 }
 
+// Quebra o texto em linhas que cabem em `width`.
+function wrapText(text, width) {
+  const lines = [''];
+  for (const word of text.split(' ')) {
+    const line = lines[lines.length - 1], next = line ? `${line} ${word}` : word;
+    if (line && textWidth(next) > width) lines.push(word);
+    else lines[lines.length - 1] = next;
+  }
+  return lines;
+}
+
+const TOOLTIP_TEXT = 320;
+
+// `y` é o alto de uma dica de uma linha; as linhas a mais crescem para cima quando ela está na metade de baixo da tela.
 export function drawTooltip(ctx, info, pointerX, y) {
-  const width = Math.max(textWidth(info.title), textWidth(info.detail)) + 16, height = 30;
-  const x = clamp(Math.round(pointerX - width / 2), 4, VIEW.width - width - 4), box = { x, y, width, height };
+  const lines = wrapText(info.detail, TOOLTIP_TEXT), extra = (lines.length - 1) * 10;
+  const width = Math.max(textWidth(info.title), ...lines.map(line => textWidth(line))) + 16;
+  const x = clamp(Math.round(pointerX - width / 2), 4, VIEW.width - width - 4), box = { x, y: y > VIEW.height / 2 ? y - extra : y, width, height: 30 + extra };
   chamferRect(ctx, box, 2, COLOR.tooltipEdge);
   chamferRect(ctx, shrink(box, 1), 1, COLOR.tooltip);
-  ctxText(ctx, info.title, x + 8, y + 5, COLOR.gold);
-  ctxText(ctx, info.detail, x + 8, y + 17, COLOR.muted);
+  ctxText(ctx, info.title, x + 8, box.y + 5, COLOR.selected);
+  lines.forEach((line, i) => ctxText(ctx, line, x + 8, box.y + 17 + i * 10, COLOR.muted));
 }
 
-// Logo inclinado (itálico em pixels), com contorno escuro, sombra ferrugem e preenchimento de ouro a laranja.
+// Logo inclinado (itálico em pixels), com contorno escuro, sombra vermelha e preenchimento de branco a amarelo.
 // São milhares de pixels: desenha uma vez numa tela própria e depois só copia.
 const logos = new Map();
 function paintLogo(text, scale) {
@@ -347,13 +369,13 @@ function paintLogo(text, scale) {
   canvas.width = textWidth(text, scale) + lean(0) + pad + 4;
   canvas.height = height + pad + 4;
   const ctx = canvas.getContext('2d');
-  const bands = ['#fff2b8', '#ffd36a', '#ffb040', '#f08a28', '#e0601c'];
+  const bands = ['#ffffff', '#ffffff', '#f6ff9a', '#e8ff3a', '#c8de18'];
   const plot = (dx, dy, color) => plotText(text, (px, py) => {
     ctx.fillStyle = typeof color === 'function' ? color(py) : color;
     ctx.fillRect(pad + px + lean(py) + dx, pad + py + dy, 1, 1);
   }, scale);
   for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1], [3, 3], [2, 3], [3, 2]]) plot(dx, dy, COLOR.ink);
-  plot(2, 2, '#8a2a10');
+  plot(2, 2, '#e6243a');
   plot(0, 0, py => bands[Math.min(bands.length - 1, Math.floor(py / height * bands.length))]);
   return { canvas, pad };
 }

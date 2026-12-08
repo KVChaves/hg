@@ -60,6 +60,21 @@ function weaponSection({ weaponId, upgrades, weaponParts }) {
   ] };
 }
 
+// Os quatro números que a garagem mostra sempre, com a fração da barra de cada um.
+export function headlineStats(equipment) {
+  const { upgrades, parts, weaponId, weaponParts } = equipment, stats = partStats(parts);
+  const baseLife = CAR_MAX_HP * CAR_TOUGHNESS, life = baseLife * upgradeFactor('life', upgrades.life);
+  const nitro = upgradeFactor('nitro', upgrades.nitro) * stats.nitroTank / (NITRO_DRAIN * stats.nitroDrain);
+  const type = buildWeapon(weaponId, weaponParts?.[weaponId]), guns = Object.values(WEAPON_TYPES);
+  const share = (value, top) => Math.max(0.05, Math.min(1, value / top));
+  return [
+    { label: 'VIDA', value: String(Math.round(life)), share: share(life, baseLife * 1.6) },
+    { label: 'NITRO', value: `${round(nitro, 1)}S`, share: share(nitro, 2 / NITRO_DRAIN) },
+    { label: 'DANO', value: String(round(type.damage, 1)), share: share(Math.sqrt(type.damage), Math.sqrt(Math.max(...guns.map(gun => gun.damage)))) },
+    { label: 'CADENCIA', value: String(round(1 / type.interval, 1)), share: share(Math.sqrt(1 / type.interval), Math.sqrt(1 / Math.min(...guns.map(gun => gun.interval)))) },
+  ];
+}
+
 export function createStatsPanel({ getEquipment }) {
   function drawSection(ctx, { title, rows }, x, y) {
     ctxText(ctx, title, x, y, COLOR.selected);

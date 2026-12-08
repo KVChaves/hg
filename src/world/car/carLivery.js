@@ -3,6 +3,9 @@ import { bayer, colorRamp, dither, hash, mix, vnoise } from '../../art/shade.js'
 import { rasterText, textWidth } from '../../art/font.js';
 import { ATLAS, frontPixel, REGION, rearPixel, sidePixel, topPixel } from './carAtlas.js';
 import { CAR_SHAPES } from './carShapes.js';
+import { factorySpec } from './carFactory.js';
+import { SIGNATURE_PAINT } from './carSignaturePaint.js';
+import { CLASSIC_PAINT } from './carClassicsPaint.js';
 
 // Pintura dos carros em pixel art: padrão em blocos, vidros, caixas de roda, luzes e grafismos.
 
@@ -17,6 +20,19 @@ function glassPalette({ color, level }) {
 // Pinturas dos adversários.
 export const LIVERIES = [
   { primary: 0xc4c0b8, secondary: 0x98161e, rimColor: 0xb01820, pattern: 'digital', glyph: 0xe8e4dc },
+  // Carros de assinatura (carShapes.js). Cada corrida sorteia quem veste o quê (game/opponents.js `dressField`).
+  factorySpec('mach5'),
+  factorySpec('bat89'),
+  factorySpec('interceptor'),
+  factorySpec('bat66'),
+  factorySpec('herbie'),
+  factorySpec('delorean'),
+  factorySpec('db5'),
+  factorySpec('f308'),
+  factorySpec('deuce'),
+  factorySpec('testarossa'),
+  factorySpec('supra'),
+  factorySpec('mcqueen'),
   { model: 'muscle', primary: 0x1c1f24, secondary: 0x2e8a2a, rimColor: 0x38a030, pattern: 'bands', glyph: 0xb8e040 },
   { model: 'wedge', primary: 0x24487e, secondary: 0xd0d4dc, rimColor: 0xd8d8e0, pattern: 'split', glyph: 0xe8c040 },
   { model: 'hatch', primary: 0xc89a20, secondary: 0x18181c, rimColor: 0xd0a020, pattern: 'bands', glyph: 0x18181c },
@@ -54,6 +70,9 @@ export const PATTERNS = {
     return cell ? ((x + y) & 2) === 0 : ((x - y + 64) & 2) === 0;
   },
   fade: (x, y) => bayer(x >> 1, y >> 1) < (x / 256 - 0.18) * 1.5,
+  // As duas abaixo são lisas na base; o desenho entra por cima (plotStripes e plotVinyl).
+  tricolor: () => false,
+  vinyl: () => false,
 };
 
 // Acabamento da tinta: muda a paleta de tons e como o brilho se espalha pela lataria.
@@ -75,6 +94,11 @@ const FINISHES = {
     palette: color => [mix(color, 0, 0.5), mix(color, 0, 0.24), color, mix(color, 0xfff8f0, 0.32), mix(color, 0xffffff, 0.62)], dither: 0.5,
     tone: (x, y, b) => b - 0.06 + Math.sin((x + y * 2) / 15) * 0.2 + (hash(x >> 1, y >> 1) - 0.5) * 0.14,
   },
+  // Empoeirado: tinta fosca; a poeira e os riscos entram por cima (plotDust).
+  dusty: {
+    palette: color => shades(mix(color, 0x7a7a7a, 0.1)), dither: 0.3,
+    tone: (x, y, b) => 0.56 + (b - 0.56) * 0.4 + (hash(x >> 1, y >> 1) - 0.5) * 0.08,
+  },
   chrome: {
     palette: color => [mix(color, 0, 0.86), mix(color, 0, 0.55), mix(color, 0, 0.18), mix(color, 0xffffff, 0.38), mix(color, 0xffffff, 0.82)], dither: 0.5,
     tone: (x, y, b, ry) => 0.52 + 0.46 * Math.sin(ry / 4.5 + Math.sin(x / 38) * 1.3) + (b - 0.75) * 0.6,
@@ -91,10 +115,73 @@ function paintedShade(spec, seed, brightness, region, regionY = 0) {
   };
 }
 
+const DUST = 0x8a6a48, SCRATCH = 0x8a8886;
+
+// Poeira subindo do assoalho: de `top` até `bottom` (pixels) ela vai fechando.
+function dustBand(r, color, seed, width, top, bottom) {
+  for (let x = 0; x < width; x++) {
+    for (let y = top; y < bottom; y++) {
+      const amount = (y - top) / (bottom - top);
+      if (vnoise((x + seed) / 6, y / 4) < amount * 0.75) r.put(x, y, mix(color, DUST, 0.35 + amount * 0.3));
+    }
+  }
+}
+
+function plotDust(r, spec, seed) {
+  dustBand(r, spec.primary, seed, REGION.side.width, REGION.side.y + 36, REGION.side.y + 56);
+  for (const [z, y, length] of [[-1.7, 0.78, 0.28], [-0.2, 0.62, 0.4], [0.5, 0.82, 0.18], [1.8, 0.72, 0.24]]) {
+    r.line(...sidePixel(z, y), ...sidePixel(z + length, y + 0.05), SCRATCH);
+  }
+}
+
+// Faixas tricolores de corrida, do nariz à traseira, passando por fora dos vidros.
+function plotStripes(r, spec) {
+  const { front, roofFront, roofRear, rear } = CAR_SHAPES[spec.model].greenhouse;
+  const open = CAR_SHAPES[spec.model].open;
+  const spans = open ? [[-2.3, open.z0], [open.z1, 2.3]] : [[-2.3, front.z], [roofFront.z, roofRear.z], [rear.z, 2.3]];
+  for (const [z0, z1] of spans) {
+    for (const [x0, x1, color] of [[-0.22, -0.11, spec.secondary], [-0.11, 0.05, 0xf4f0e8], [0.05, 0.22, 0x2a58b0]]) {
+      r.poly([topPixel(z0, x0), topPixel(z1, x0), topPixel(z1, x1), topPixel(z0, x1)], color);
+    }
+  }
+}
+
+// Adesivo de rua na lateral: respingos atrás, riscas de velocidade e o punho avançando para o nariz.
+function plotVinyl(r, spec, seed) {
+  const shape = points => points.map(([z, y]) => sidePixel(z, y));
+  const [x0] = sidePixel(2.2, 0), [x1] = sidePixel(0.5, 0), [, y0] = sidePixel(0, 1.0), [, y1] = sidePixel(0, 0.4);
+  for (let x = Math.floor(x0); x < x1; x++) {
+    for (let y = Math.floor(y0); y < y1; y++) {
+      if (vnoise((x + seed) / 5, y / 4) > 0.42 + (x - x0) / (x1 - x0) * 0.36) r.put(x, y, spec.secondary);
+    }
+  }
+  const silver = 0xd0d4dc, shade = 0x6a7078, ink = 0x1a1a1e;
+  for (const [y, from] of [[0.8, 0.75], [0.72, 0.95], [0.64, 0.85], [0.56, 0.65]]) r.line(...sidePixel(from, y), ...sidePixel(-0.75, y), silver, 2);
+  r.poly(shape([[0.62, 0.7], [0.22, 0.46], [-0.1, 0.44], [-0.14, 0.64], [0.1, 0.66], [0.4, 0.82]]), shade);
+  r.poly(shape([[0.1, 0.62], [-0.36, 0.64], [-0.44, 0.48], [-0.2, 0.42], [0.08, 0.46]]), silver);
+  for (const z of [-0.36, -0.28, -0.2]) r.line(...sidePixel(z, 0.46), ...sidePixel(z, 0.62), ink);
+  r.line(...sidePixel(-0.44, 0.56), ...sidePixel(-0.92, 0.62), silver, 2);
+}
+
+// Rosto de desenho no para-brisa: o vidro vira o branco dos olhos.
+function plotEyes(r, spec) {
+  const { front, roofFront } = CAR_SHAPES[spec.model].greenhouse, half = CAR_SHAPES[spec.model].glassHalf ?? 0.84;
+  const z0 = front.z + 0.02, z1 = roofFront.z - 0.02, middle = z0 + (z1 - z0) * 0.5;
+  r.poly([topPixel(z0, -half), topPixel(z1, -half), topPixel(z1, half), topPixel(z0, half)], 0xf4f4f0);
+  r.poly([topPixel(z1 - 0.1, -half), topPixel(z1, -half), topPixel(z1, half), topPixel(z1 - 0.1, half), topPixel(z1 - 0.18, 0)], spec.primary);   // pálpebra
+  for (const x of [-0.28, 0.28]) {
+    const [cx, cy] = topPixel(middle, x);
+    r.ellipse(cx, cy, 8, 4.2, 0x3a8ac8);
+    r.ellipse(cx, cy, 4, 2.2, 0x08080a);
+    r.put(cx + 2, cy - 2, 0xffffff);
+  }
+}
+
 // Amostra do acabamento para a miniatura da garagem: uma chapa curva, clara em cima e escura embaixo.
 export function paintFinishSample(r, finishId, color, width, height) {
   const finish = FINISHES[finishId] ?? FINISHES.gloss, palette = finish.palette(color);
   r.rect(0, 0, width, height, (x, y) => dither(x, y, finish.tone(x * 3, y * 2, 0.9 - y / (height * 1.4), y * 2), palette, finish.dither));
+  if (finishId === 'dusty') dustBand(r, color, 3, width, Math.floor(height / 3), height);
 }
 
 function polygonFromSide(points) {
@@ -141,6 +228,22 @@ const DECALS = {
   target({ disc }) {
     disc(0, 0, 10); disc(0, 0, 7.5, 'dark'); disc(0, 0, 5); disc(0, 0, 2.5, 'dark');
   },
+  // Os quatro abaixo, no teto/capô, são pintados aqui; `roundel` e `bat` nas laterais viram placas (carSignature.js),
+  // para o número não sair espelhado. `u` é a direita e `v` o pé do desenho.
+  bigM({ poly, onTop }) {
+    const points = [[-10, 9], [-7, -9], [-4, -9], [0, 0], [4, -9], [7, -9], [10, 9], [6, 9], [4, -1], [0, 7], [-4, -1], [-6, 9]];
+    poly(onTop ? points.map(([u, v]) => [v, u]) : points);
+  },
+  roundel({ disc, text }) {
+    disc(0, 0, 12);
+    disc(0, 0, 9.5, 'gold');
+    text(1);
+  },
+  bat({ poly, onTop, disc }) {
+    const turn = points => poly(onTop ? points.map(([u, v]) => [-v, u]) : points);
+    disc(0, 0, 11, 'light');
+    turn([[-11, -1], [-5, -5], [-2, -2], [-1, -5], [0, -3], [1, -5], [2, -2], [5, -5], [11, -1], [7, 1], [4, 0], [2, 4], [0, 2], [-2, 4], [-4, 0], [-7, 1]]);
+  },
   wings({ poly, light, disc }) {
     for (const side of [-1, 1]) {
       poly([[side * 2, -2], [side * 14, -8], [side * 13, -4], [side * 11, -1], [side * 12, 1], [side * 8, 4], [side * 2, 3]]);
@@ -154,34 +257,77 @@ const DECALS = {
 const AUTO_SPOT = {
   crosses: { z: 1.5, y: 0.74 }, number: { z: -0.2, y: 0.67 }, bolt: { z: 0.16, y: 0.65 }, stars: { z: 0.5, y: 0.69 }, bars: { z: 1.41, y: 0.7 },
   skull: { z: 0.2, y: 0.68 }, flag: { z: 0.2, y: 0.68 }, flame: { z: 0.2, y: 0.68 }, chevrons: { z: 1.4, y: 0.7 },
+  lightning: { z: 0.3, y: 0.66 }, twin: { z: 0.17, y: 0.68 }, roundel: { z: 0.17, y: 0.68 }, bat: { z: 0.17, y: 0.65 }, bigM: { z: 0.1, y: 0.68 },
   heart: { z: 0.2, y: 0.68 }, crown: { z: 0.2, y: 0.69 }, target: { z: 0.15, y: 0.68 }, wings: { z: 0.15, y: 0.7 },
 };
 const SIDE_SPOTS = { door: { z: 0.1, y: 0.68 }, fender: { z: 1.5, y: 0.9 }, nose: { z: -1.5, y: 0.9 } };
 
-function decalSpot(spec) {
-  const shape = CAR_SHAPES[spec.model].greenhouse, spot = spec.decalSpot ?? 'auto';
+export function decalSpot(spec) {
+  if (spec.decal === 'lightning') return { region: 'side', ...AUTO_SPOT.lightning };
+  const shape = CAR_SHAPES[spec.model].greenhouse;
+  // O M gigante nasce no capô; no conjunto do Mach 5 ele fica sempre lá (o número vai nas portas).
+  const spot = spec.decal === 'mach' || spec.decal === 'twin' || (spec.decal === 'bigM' && (spec.decalSpot ?? 'auto') === 'auto') ? 'hood' : spec.decalSpot ?? 'auto';
   if (spot === 'roof') return { region: 'top', z: (shape.roofFront.z + shape.roofRear.z) / 2 };
   if (spot === 'hood') return { region: 'top', z: (-2.1 + shape.front.z) / 2 };
   if (spot === 'trunk') return { region: 'top', z: (shape.rear.z + 2.2) / 2 };
   return { region: 'side', ...(SIDE_SPOTS[spot] ?? AUTO_SPOT[spec.decal]) };
 }
 
+// O M do Mach 5 cobrindo o capô inteiro, de pernas voltadas para o nariz.
+const HOOD_M = [[-0.17, -2.05], [-0.6, -0.52], [-0.4, -0.52], [0, -1.18], [0.4, -0.52], [0.6, -0.52], [0.17, -2.05], [0.23, -1.02], [0, -1.62], [-0.23, -1.02]];
+function plotHoodM(r, spec) {
+  const windshield = CAR_SHAPES[spec.model].greenhouse.front.z + 0.03, k = spec.decalScale ?? 1;
+  const along = z => windshield + (z + 0.52) / (2.05 - 0.52) * (windshield + 2.1);
+  r.poly(HOOD_M.map(([x, z]) => topPixel(along(z), x * k)), spec.glyph ?? 0xd81c1c);
+}
+
+// Relâmpago varrendo a lateral da porta até a traseira, com contorno escuro.
+function plotBolt(r, spec) {
+  const color = spec.glyph ?? 0xf8c420;
+  const bolt = [[-0.35, 0.34], [0.5, 0.72], [0.36, 0.76], [1.15, 0.98], [1.95, 0.9], [1.2, 0.82], [1.5, 0.68], [0.85, 0.66], [1.1, 0.46], [0.3, 0.52]];
+  r.poly(bolt.map(([z, y]) => sidePixel(z, y)), color);
+  for (let i = 0; i < bolt.length; i++) r.line(...sidePixel(...bolt[i]), ...sidePixel(...bolt[(i + 1) % bolt.length]), 0x14100c);
+}
+
+// Número no capô, em pé para quem olha o carro de frente. A textura do teto é deitada e tem outra escala em cada
+// eixo, então o desenho é feito em metros e convertido ponto a ponto. O número das portas é placa (carSignature.js).
+function plotHoodNumber(r, spec) {
+  const k = spec.decalScale ?? 1, spot = decalSpot(spec), label = spec.decalNumber ?? '27';
+  const [cx, cy] = topPixel(spot.z, 0), [zx] = topPixel(spot.z - 1, 0), [, xy] = topPixel(spot.z, 1);
+  const perZ = zx - cx, perX = xy - cy, radius = 0.34 * k;
+  const ink = spec.glyph ?? 0x14141a;
+  r.ellipse(cx, cy, radius * perZ, radius * perX, ink);
+  r.ellipse(cx, cy, (radius - 0.04) * perZ, (radius - 0.04) * perX, 0xf4f0e8);
+  const step = 0.011 * k, fine = 4, width = textWidth(label, fine), tall = 7 * fine;
+  rasterText({
+    put(u, v) { r.rect(Math.round(cx + (v - tall / 2) * step * perZ), Math.round(cy - (u - width / 2) * step * perX), 1, 1, ink); },
+  }, label, 0, 0, ink, fine, fine);
+}
+
 function plotDecal(r, spec) {
+  if (spec.decal === 'lightning') { plotBolt(r, spec); return; }
+  if (spec.decal === 'twin') { plotHoodNumber(r, spec); return; }
+  if (spec.decal === 'mach' || (spec.decal === 'bigM' && decalSpot(spec).region === 'top' && spec.decalSpot !== 'roof' && spec.decalSpot !== 'trunk')) {
+    plotHoodM(r, spec);
+    return;
+  }
   const draw = DECALS[spec.decal];
   if (!draw) return;
   const color = spec.glyph ?? mix(spec.secondary, 0xffffff, 0.75), k = spec.decalScale ?? 1;
   const spot = decalSpot(spec);
   const [ox, oy] = spot.region === 'top' ? topPixel(spot.z, 0) : sidePixel(spot.z, spot.y);
   const px = v => Math.round(v * k);
+  if (spot.region === 'side' && (spec.decal === 'roundel' || spec.decal === 'bat')) return;
   const tools = {
     k,
+    onTop: spot.region === 'top',
     rect: (x, y, w, h) => r.rect(Math.round(ox + x * k), Math.round(oy + y * k), Math.max(1, px(w)), Math.max(1, px(h)), color),
     dark: (x, y, w, h) => r.rect(Math.round(ox + x * k), Math.round(oy + y * k), Math.max(1, px(w)), Math.max(1, px(h)), 0x101012),
     poly: points => r.poly(points.map(([x, y]) => [ox + x * k, oy + y * k]), color),
     light: points => r.poly(points.map(([x, y]) => [ox + x * k, oy + y * k]), mix(color, 0xffffff, 0.55)),
-    disc: (x, y, radius, tone) => r.disc(ox + x * k, oy + y * k, Math.max(1, radius * k), tone === 'dark' ? 0x101012 : color),
-    text() {
-      const scale = Math.max(1, Math.round(2 * k)), label = spec.decalNumber ?? '27';
+    disc: (x, y, radius, tone) => r.disc(ox + x * k, oy + y * k, Math.max(1, radius * k), tone === 'dark' ? 0x101012 : tone === 'gold' ? 0xf8c828 : tone === 'light' ? 0xf4f0e8 : color),
+    text(size = 2) {
+      const scale = Math.max(1, Math.round(size * k)), label = spec.decalNumber ?? '27';
       rasterText(r, label, Math.round(ox - textWidth(label, scale) / 2), Math.round(oy - 3.5 * scale), color, scale, scale);
     },
   };
@@ -206,6 +352,20 @@ function plotTrim(r, spec) {
     for (let px = bx; px < ax; px += 14) r.rect(Math.round(px), Math.round(ay) - 1, 9, 3, color);
   } else if (spec.trim === 'zigzag') {
     for (let px = bx, up = true; px < ax; px += 6, up = !up) r.line(px, ay + (up ? -3 : 3), Math.min(ax, px + 6), ay + (up ? 3 : -3), color, 2);
+  } else if (spec.trim === 'arches') {            // cintura, saia e o contorno das caixas de roda
+    const shape = CAR_SHAPES[spec.model];
+    const path = points => { for (let i = 0; i + 1 < points.length; i++) r.line(...sidePixel(...points[i]), ...sidePixel(...points[i + 1]), color, 2); };
+    path(shape.stations.map(({ z, belt }) => [z, belt - 0.05]));
+    path([[-2.2, 0.34], [2.2, 0.34]]);
+    for (const z of WHEEL_POSITIONS_Z) {
+      path(Array.from({ length: 9 }, (_, i) => [z - Math.cos(Math.PI * i / 8) * 0.5, 0.34 + Math.sin(Math.PI * i / 8) * 0.5]));
+    }
+  } else if (spec.trim === 'strakes') {           // tomada de ar com lâminas correndo pela porta
+    r.poly(polygonFromSide([[0.5, 0.42], [0.95, 0.42], [0.95, 0.82], [0.62, 0.82]]), 0x08080a);
+    for (const y of [0.46, 0.56, 0.66, 0.76]) {
+      r.line(...sidePixel(-0.6, y - 0.03), ...sidePixel(0.62, y - 0.03), 0x1a1a1e, 2);
+      r.line(...sidePixel(-0.6, y + 0.01), ...sidePixel(0.95, y + 0.01), color);
+    }
   } else if (spec.trim === 'fade') {               // faixa grossa que se dissolve da frente para trás
     for (let px = Math.floor(bx); px < ax; px++) for (let py = Math.round(ay) - 3; py <= Math.round(ay) + 3; py++) {
       if (bayer(px >> 1, py >> 1) < (px - bx) / (ax - bx) * 1.2 - 0.1) r.put(px, py, color);
@@ -224,13 +384,16 @@ function paintSide(r, spec, seed) {
     return 0.74 - fromBelt / 58;
   }, 'side'));
 
+  if (spec.finish === 'dusty') plotDust(r, spec, seed);
+  if (spec.pattern === 'vinyl') plotVinyl(r, spec, seed);
+
   // vincos da carroceria
   const line = (z0, y0, z1, y1, color) => {
     const [ax, ay] = sidePixel(z0, y0), [bx, by] = sidePixel(z1, y1);
     r.line(ax, ay, bx, by, color);
   };
   const dark = mix(spec.primary, 0, 0.7);
-  line(-2.1, 0.72, 2.1, 0.74, mix(spec.primary, 0xffffff, 0.3));
+  if (!shape.signature) line(-2.1, 0.72, 2.1, 0.74, mix(spec.primary, 0xffffff, 0.3));
   line(front.z + 0.03, 0.28, front.z + 0.03, front.y, dark);
   line(pillar + 0.06, 0.28, pillar + 0.06, shape.beltAt(pillar), dark);
   line(-2.2, 0.31, 2.2, 0.33, dark);
@@ -239,21 +402,24 @@ function paintSide(r, spec, seed) {
   // vidros laterais
   const palette = glassPalette(spec.glass);
   const glass = (px, py) => dither(px, py, 0.72 - (py - 8) / 34, palette, 0.15);
-  r.poly(polygonFromSide([[front.z + 0.17, front.y + 0.04], [roofFront.z + 0.01, roofY], [pillar, roofY], [pillar, front.y + 0.04]]), glass);
-  r.poly(polygonFromSide([[backOfFront, rear.y + 0.03], [backOfFront, roofY], [roofRear.z - 0.03, roofY], [rear.z - 0.23, rear.y + 0.03]]), glass);
+  if (!shape.open) {
+    r.poly(polygonFromSide([[front.z + 0.17, front.y + 0.04], [roofFront.z + 0.01, roofY], [pillar, roofY], [pillar, front.y + 0.04]]), glass);
+    r.poly(polygonFromSide([[backOfFront, rear.y + 0.03], [backOfFront, roofY], [roofRear.z - 0.03, roofY], [rear.z - 0.23, rear.y + 0.03]]), glass);
+  }
 
   plotTrim(r, spec);
   const decalAtSide = decalSpot(spec).region === 'side';
   if (decalAtSide) plotDecal(r, spec);
 
   // caixas de roda
-  for (const z of WHEEL_POSITIONS_Z) {
+  for (const z of shape.noArches ? [] : WHEEL_POSITIONS_Z) {
     const [cx, cy] = sidePixel(z, WHEEL_ARCH_Y);
     const rx = WHEEL_ARCH_RADIUS / 4.7 * width, ry = WHEEL_ARCH_RADIUS / 1.35 * height;
     r.ellipse(cx, cy, rx, ry, 0x07070a);
   }
 
-  // luzes laterais
+  // luzes laterais (os carros de assinatura têm as próprias)
+  if (shape.signature) return;
   r.poly(polygonFromSide([[2.2, 0.72], [2.2, 0.9], [2.0, 0.92], [2.0, 0.74]]), 0xd81818);
   r.poly(polygonFromSide([[-2.18, 0.64], [-2.18, 0.72], [-1.98, 0.78], [-1.98, 0.7]]), spec.headlight);
 }
@@ -267,13 +433,25 @@ function paintTop(r, spec, seed) {
   };
   const palette = glassPalette(spec.glass);
   const glass = (px, py) => dither(px, py, 0.5 + (px % 256) / 900, palette, 0.1);
-  const { front, roofFront, roofRear, rear } = CAR_SHAPES[spec.model].greenhouse;
-  rect(front.z + 0.03, roofFront.z - 0.03, -0.84, 0.84, glass);
-  rect(roofRear.z + 0.03, rear.z - 0.03, -0.8, 0.8, glass);
+  const { greenhouse: { front, roofFront, roofRear, rear }, open, glassHalf, signature } = CAR_SHAPES[spec.model];
+  if (!open) {
+    rect(front.z + 0.03, roofFront.z - 0.03, -(glassHalf ?? 0.84), glassHalf ?? 0.84, glass);
+    rect(roofRear.z + 0.03, rear.z - 0.03, -(glassHalf ?? 0.8), glassHalf ?? 0.8, glass);
+  }
 
+  if (spec.front === 'face' && !open) plotEyes(r, spec);
+  if (spec.pattern === 'tricolor') plotStripes(r, spec);
+  if (spec.trim === 'arches') {
+    for (const side of [-0.86, 0.86]) r.line(...topPixel(-2.0, side), ...topPixel(2.2, side), spec.trimColor ?? 0xe8e4dc);
+  }
+  if (spec.finish === 'dusty') {
+    r.line(...topPixel(-1.7, -0.5), ...topPixel(-1.2, -0.62), SCRATCH);
+    r.line(...topPixel(-0.9, 0.55), ...topPixel(-0.55, 0.4), SCRATCH);
+  }
   if (decalSpot(spec).region === 'top') plotDecal(r, spec);
 
   // capô e porta-malas
+  if (signature) return;
   const seam = mix(spec.primary, 0, 0.65);
   for (const side of [-0.72, 0.72]) {
     const [ax, ay] = topPixel(-2.1, side), [bx, by] = topPixel(front.z - 0.05, side);
@@ -355,6 +533,7 @@ export function paintLivery(spec, seed) {
   paintSide(r, spec, seed);
   paintTop(r, spec, seed);
   paintCaps(r, spec);
+  (SIGNATURE_PAINT[spec.model] ?? CLASSIC_PAINT[spec.model])?.(r, spec, seed);
   r.rect(REGION.solid.x, REGION.solid.y, REGION.solid.width, REGION.solid.height, spec.spoilerColor ?? mix(spec.secondary, 0, 0.2));
   return r.commit();
 }

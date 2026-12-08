@@ -58,7 +58,7 @@ export function createSavedCarsPanel({ slotCount, describe, nameOf, isActive, on
         const info = describe(row.index);
         ctxText(ctx, nameOf(row.index) || `CARRO ${row.index + 1}`, BOX.x + 12, row.y + 3, info ? COLOR.text : COLOR.muted);
         ctxText(ctx, info ?? 'VAZIO', BOX.x + 12, row.y + 14, COLOR.muted);
-        drawButton(ctx, row.save, 'SALVAR', inside(row.save, pointer.x, pointer.y), 'primary');
+        drawButton(ctx, row.save, 'SALVAR', inside(row.save, pointer.x, pointer.y));
         if (!info) continue;
         drawButton(ctx, row.load, 'USAR', inside(row.load, pointer.x, pointer.y));
         drawButton(ctx, row.remove, 'APAGAR', inside(row.remove, pointer.x, pointer.y), { style: 'danger', quiet: true });

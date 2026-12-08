@@ -79,6 +79,16 @@ export function resetOpponent(op) {
   op.group.visible = true;
 }
 
+// Quem veste qual carro muda a cada corrida. Sai da semente da pista, então online todos veem o mesmo. O passo de 7
+// não repete carro entre os bots (a lista não é múltipla de 7). Carro de outro jogador fica como ele escolheu.
+export function dressField(field, seed) {
+  field.forEach((op, i) => {
+    if (op.reportsFinish) return;                   // gente (online): o carro chega na mensagem 'spec'
+    op.livery = LIVERIES[(seed + i * 7) % LIVERIES.length];
+    op.model.apply(op.livery);
+  });
+}
+
 function createOpponent(scene, index) {
   const livery = LIVERIES[index % LIVERIES.length];
   const model = createCarModel(livery, index * 37);

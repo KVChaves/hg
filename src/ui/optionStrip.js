@@ -137,13 +137,15 @@ export function createOptionStrip({ x, width, top, bottom, placement, getSlot, c
 
     draw(ctx, pointer) {
       const slot = getSlot(), { box, reset, picker, gray } = layout();
-      panelBox(ctx, box);
+      panelBox(ctx, box, { marks: false });
 
       for (const tile of tiles()) {
         markClickable(tile);
         ctx.fillStyle = inside(tile, pointer.x, pointer.y) ? COLOR.tileHover : COLOR.tile;
         ctx.fillRect(tile.x, tile.y, tile.width, tile.height);
-        outline(ctx, tile, tile.id === currentId(slot) ? COLOR.selected : COLOR.tileDark);
+        const chosen = tile.id === currentId(slot);
+        outline(ctx, tile, chosen ? COLOR.selected : COLOR.tileDark);
+        if (chosen) outline(ctx, { x: tile.x + 1, y: tile.y + 1, width: tile.width - 2, height: tile.height - 2 }, COLOR.selected);
         const price = priceOf(slot, tile.id), priceBand = price === null ? 0 : PRICE_BAND;
         fitImage(ctx, slot.thumbs[tile.id], { x: tile.x + THUMB_MARGIN, y: tile.y + THUMB_MARGIN, width: tile.width - THUMB_MARGIN * 2, height: tile.height - THUMB_MARGIN * 2 - priceBand });
         if (price !== null) drawPrice(ctx, tile, price, isLocked(slot, tile.id));
