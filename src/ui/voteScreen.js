@@ -6,17 +6,16 @@ import { clamp, inside, markClickable, outline, pointerOnStage } from './panelKi
 import { disc, drawCar, drawEngine, drawMark, drawMedal, drawPaper, drawPlate, drawRoad, drawWires, INK } from './routeMapArt.js';
 
 // Votação do próximo mapa: um mapa de percurso em papel, como o do jogo original. As corridas já feitas ficam
-// para trás, a de agora mostra as opções para votar (estradas azuis) e as próximas são medalhões fechados.
+// para trás só com o mapa escolhido, a de agora mostra as opções para votar (estradas azuis) e cada uma das próximas
+// tem três medalhões com interrogação. Todas as corridas do campeonato cabem na tela.
 // A partir da segunda corrida o líder da corrida anterior pode excluir um dos mapas (botão X no canto) e o líder
 // de abates tem o voto dobrado (conta 2).
 
-const RADIUS = 16, VISIBLE_COLUMNS = 6, COLUMN_GAP = 78, MIDDLE = 164, CHOICE_GAP = 58;
+const RADIUS = 16, COLUMN_GAP = 78, MAP_WIDTH = 560, MIDDLE = 164, CHOICE_GAP = 58, CHOICES = 3;
 const START = { x: 218, y: 5, width: 148, height: 40 }, SCREEN = { x: 408, y: 5, width: 150, height: 40 };
 const FOOT = { x: 244, y: 286, width: 152, height: 36 };
 const GOLD = '#f0d060', PLAYER_COLOR = '#d02018', VETO_COLOR = '#e83030', VETO_BUTTON = 11;
 const ROUTE = '#1c2166', ROAD = '#8f8d82';
-// Ramos das corridas que ainda não chegaram: alturas e aros se revezam (enfeite: o mapa só sai na votação).
-const FUTURE = [[[-27, 'target'], [27, 'wood']], [[-56, 'wood'], [0, 'silver'], [56, 'target']], [[-27, 'target'], [27, 'target']]];
 
 const biomeById = id => BIOMES.find(biome => biome.id === id);
 const centered = (ctx, text, y, color, scale = 1) => ctxText(ctx, text, Math.round(VIEW.width / 2 - textWidth(text, scale) / 2), y, color, scale);
@@ -116,18 +115,18 @@ export function createVoteScreen({ stage, onVote, onVeto = () => {} }) {
     lines.forEach(([text, color], i) => tag(ctx, text.toUpperCase(), VIEW.width / 2, 262 + i * 12, color));
   }
 
-  // Colunas visíveis: a primeira é onde o carro está (partida ou última corrida) e a seguinte é a votação.
+  const rowY = (k, count) => Math.round(MIDDLE + (k - (count - 1) / 2) * CHOICE_GAP);
+
+  // Uma coluna para a partida e uma por corrida; com muitas corridas elas se apertam para caber.
   function buildColumns() {
-    const length = state.total + 1, shown = Math.min(VISIBLE_COLUMNS, length);   // posição 0 = partida
-    const first = clamp(state.number - 1, 0, length - shown);
-    const left = Math.round(VIEW.width / 2 - (shown - 1) * COLUMN_GAP / 2) - 12;
-    return Array.from({ length: shown }, (_, i) => {
-      const step = first + i, x = left + i * COLUMN_GAP;
+    const gap = Math.min(COLUMN_GAP, Math.floor(MAP_WIDTH / state.total));
+    const left = Math.round(VIEW.width / 2 - state.total * gap / 2);
+    return Array.from({ length: state.total + 1 }, (_, step) => {
+      const x = left + step * gap;
       if (step === 0) return [{ x, y: MIDDLE, kind: 'start' }];
       if (step < state.number) return [{ x, y: MIDDLE, kind: 'past', biome: biomeById(state.played[step - 1]) }];
-      if (step === state.number) return state.candidates.map((biome, k) => ({ x, y: Math.round(MIDDLE + (k - (state.candidates.length - 1) / 2) * CHOICE_GAP), kind: 'choice', biome }));
-      if (step === state.total) return [{ x, y: MIDDLE, kind: 'future', ring: 'gold' }];
-      return FUTURE[(step - state.number - 1) % FUTURE.length].map(([dy, ring]) => ({ x, y: MIDDLE + dy, kind: 'future', ring }));
+      if (step === state.number) return state.candidates.map((biome, k) => ({ x, y: rowY(k, state.candidates.length), kind: 'choice', biome }));
+      return Array.from({ length: CHOICES }, (_, k) => ({ x, y: rowY(k, CHOICES), kind: 'future', ring: step === state.total ? 'gold' : 'silver' }));
     });
   }
 
@@ -136,35 +135,29 @@ export function createVoteScreen({ stage, onVote, onVeto = () => {} }) {
     for (let i = 0; i + 1 < columns.length; i++) {
       const from = columns[i], to = columns[i + 1];
       from.forEach((a, j) => to.forEach((b, k) => {
-        // Entre dois ramos, só liga os vizinhos: as estradas não se cruzam.
-        if (from.length > 1 && to.length > 1 && Math.abs(a.y - b.y) > CHOICE_GAP / 2 + 4) return;
+        // Entre dois ramos: segue na mesma linha e abre ou fecha pelo meio, alternando, sem estradas cruzadas.
+        if (from.length > 1 && to.length > 1 && j !== k && (i % 2 ? k : j) !== 1) return;
         const travelled = a.kind === 'start' || a.kind === 'past';
         const open = travelled && b.kind === 'choice' && state.excluded !== b.biome.id && (!state.winner || state.winner === b.biome.id);
         const route = open || (travelled && b.kind === 'past');
         drawRoad(ctx, a, b, route ? ROUTE : ROAD, { bend: (j + k + i) % 2 ? 3 : -3 });
       }));
     }
-    const last = columns.at(-1)[0];
-    if (last.ring === 'gold' || last.kind === 'choice') {          // o caminho segue para fora do mapa
-      drawRoad(ctx, { x: last.x + RADIUS + 6, y: MIDDLE }, { x: last.x + 76, y: MIDDLE }, ROAD, { dash: 5 });
-      for (let i = 0; i < 14; i += 2) {
-        const angle = i / 14 * Math.PI * 2;
-        disc(ctx, Math.round(last.x + 90 + Math.cos(angle) * 12), Math.round(MIDDLE + Math.sin(angle) * 12), 1, ROAD);
-      }
-    }
-    for (const column of columns) for (const node of column) {
-      if (node.kind === 'choice') drawChoice(ctx, node, time);
-      else if (node.kind === 'start') drawEngine(ctx, node);
+    const nodes = columns.flat();
+    for (const node of nodes) {
+      if (node.kind === 'start') drawEngine(ctx, node);
       else if (node.kind === 'past') {
         drawMedal(ctx, node, 'done');
         iconOf(ctx, node, node.biome.id);
         disc(ctx, node.x, node.y, RADIUS - 3, 'rgba(30,26,30,.55)');
-      } else {
+      } else if (node.kind === 'future') {
         drawMedal(ctx, node, node.ring);
-        drawMark(ctx, node, node.ring);
+        drawMark(ctx, node);
       }
     }
-    const here = columns.flat().findLast(node => node.kind === 'start' || node.kind === 'past');
+    // As opções por último: os nomes ficam por cima das colunas vizinhas.
+    for (const node of nodes) if (node.kind === 'choice') drawChoice(ctx, node, time);
+    const here = nodes.findLast(node => node.kind === 'start' || node.kind === 'past');
     drawCar(ctx, here.x, here.y - RADIUS - 3 - (Math.sin(time * 5) > 0 ? 1 : 0));
   }
 

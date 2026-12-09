@@ -4,7 +4,7 @@ import { BIOMES, voteCandidates } from '../world/biomes/index.js';
 
 // Votação do próximo mapa e sorteio de armas no singleplayer, com as mesmas regras e telas do multiplayer
 // (net/onlineMatch.js), só que tudo decidido aqui.
-// - Votação: três mapas ainda não jogados; quem vota é o jogador (bot não vota, como online). Da segunda corrida em
+// - Votação: três mapas ainda não oferecidos (voteCandidates); quem vota é o jogador (bot não vota, como online). Da segunda corrida em
 //   diante ele é o humano mais bem colocado, então também pode excluir um mapa. Sem voto no fim do tempo, sorteia.
 // - Sorteio: a mesa tem uma arma por piloto e os bots também disputam (online eles ficam com a arma deles porque a
 //   mesa é só dos humanos; aqui, sozinho, o jogador não teria com quem disputar). Cada bot aponta para a arma que

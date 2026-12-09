@@ -491,6 +491,7 @@ const podium = createPodiumScreen({
   stage,
   getCarSpec: carSpecByName,
   portraits: PODIUM_PORTRAITS.map(({ width, height }) => createCarPortraits(renderer, width, height)),
+  getMatchKills: matchKillsOf,
   localName: () => race.field[0].name,
   getRoster: () => online.readyRoster(),
   onKick: id => net.kick(id),

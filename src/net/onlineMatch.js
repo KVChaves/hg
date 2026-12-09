@@ -120,7 +120,7 @@ export function createOnlineMatch({ onRopeTripped = () => {}, onPlayerKilledBy =
     return { leader, killer: best && !(next && next[1] === best[1]) ? best[0] : null };
   }
 
-  // O admin abre a votação com opções sorteadas entre os biomas ainda não jogados. Com uma só opção não há o que votar.
+  // O admin abre a votação com opções sorteadas entre os biomas ainda não oferecidos. Com uma só opção não há o que votar.
   function startVote() {
     const match = getMatch(), played = [...match.biomesPlayed], candidates = voteCandidates(played, VOTE_CHOICES);
     if (candidates.length === 1) { broadcast({ k: 'vr', b: candidates[0].id, p: played, auto: true }); return; }

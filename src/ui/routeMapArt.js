@@ -124,7 +124,6 @@ export function drawWires(ctx, x, y, width) {
 
 const RINGS = {
   wood: { rim: '#b4682c', light: '#e09a50', face: '#b98f6a' },
-  target: { rim: '#8c3c30', light: '#bd6450', face: '#b08474' },
   silver: { rim: '#a9a9ac', light: '#e4e4e6', face: '#8f8d90' },
   gold: { rim: '#e0a020', light: '#ffd860', face: '#b07c58' },
   done: { rim: '#4c4a50', light: '#76747a', face: '#38363c' },
@@ -160,16 +159,9 @@ export function drawMedal(ctx, { x, y }, kind, { radius = 16, face, halo = null,
   disc(ctx, x, y, radius - 4, face ?? ring.face);
 }
 
-export function drawMark(ctx, { x, y }, kind) {
-  if (kind === 'target') {                            // mira
-    fill(ctx, '#5a241c', x - 8, y - 1, 17, 2);
-    fill(ctx, '#5a241c', x - 1, y - 8, 2, 17);
-    disc(ctx, x, y, 3, '#d8c8b0');
-    disc(ctx, x, y, 1, '#a8301a');
-  } else if (kind === 'gold') {                       // bandeira quadriculada
-    fill(ctx, INK, x - 8, y - 8, 2, 17);
-    for (let i = 0; i < 12; i++) fill(ctx, (i + Math.floor(i / 4)) % 2 ? INK : '#fff4d0', x - 6 + (i % 4) * 4, y - 8 + Math.floor(i / 4) * 4, 4, 4);
-  } else ctxText(ctx, '?', x - Math.floor((textWidth('?', 2) - 2) / 2), y - 7, '#3a383e', 2);
+// Interrogação das corridas que ainda não chegaram.
+export function drawMark(ctx, { x, y }) {
+  ctxText(ctx, '?', x - Math.floor((textWidth('?', 2) - 2) / 2), y - 7, '#3a383e', 2);
 }
 
 // Ponto de partida: um bloco de motor.
