@@ -13,15 +13,15 @@ const ROLL_EASING = 2.2;                            // perde giro ao rolar e gan
 // duration: segundos até voltar a correr; rollingEnd: chega deitado de lado; landedAt: as rodas tocam o chão.
 // bounces: início, fim e altura de cada quicada. rollStart: o giro de verdade começa, já com o carro inclinado pela guinada.
 const WRECK = {
-  duration: 7, rollingEnd: 4.2, landedAt: 5.5, turns: 2, rollStart: 0.7, slide: 1.1,
-  bounces: [[2.4, 3.2, 0.3], [3.2, 3.8, 0.12]],
+  duration: 5.2, rollingEnd: 3.1, landedAt: 4.05, turns: 2, rollStart: 0.5, slide: 1.1,
+  bounces: [[1.8, 2.4, 0.3], [2.4, 2.85, 0.12]],
 };
 
 // Volante do piloto, de 0 a 1 em volta do instante da batida, visto no lado de quem vai tombar (positivo = para o lado de fora, que é
 // o lado em que o carro tomba; negativo = o contrário): reage, puxa para um lado, desvia para o outro com mais força e solta.
 // [segundo, volante]; entre os pontos a mudança é suave, mas curta, para o movimento parecer um tranco.
-const STEER_KEYS = [[0, 0], [0.06, 0], [0.26, -0.85], [0.42, -0.8], [0.62, 1], [1.45, 1], [2.3, 0]];
-const YAW_GAIN = 1.15, YAW_TAU = 0.07, LEAN_GAIN = 0.26, LEAN_TAU = 0.12, YAW_FADE = [1, 0.8, 0.85], UNWIND_FROM = 1.6, TABLE_STEP = 1 / 120;
+const STEER_KEYS = [[0, 0], [0.05, 0], [0.22, -0.85], [0.36, -0.8], [0.54, 1], [1.1, 1], [1.75, 0]];
+const YAW_GAIN = 1.15, YAW_TAU = 0.07, LEAN_GAIN = 0.26, LEAN_TAU = 0.12, YAW_FADE = [0.8, 0.65, 0.85], UNWIND_FROM = 1.25, TABLE_STEP = 1 / 120;
 
 // Depois de tocar o chão a suspensão balança e para.
 const SETTLE_LIFT = 0.22, SETTLE_ROLL = 0.18, SETTLE_DECAY = 5, SETTLE_LIFT_RATE = 9, SETTLE_ROLL_RATE = 11;

@@ -50,7 +50,7 @@ export const PATCH_NOTES = [
     items: [
       'Interior redesenhado, com volante maior.',
       'Os dois mostradores ficam juntos atrás do volante, com os km/h num visor no meio.',
-      'Olhar para trás agora é só com a tecla Q (no celular, o botão ATRAS). Levar o mouse todo para a esquerda não põe mais a cabeça para fora da janela.',
+      'Olhar para trás: tecla Q (no celular, o botão ATRAS) ou levando o mouse todo para a esquerda, que põe a cabeça para fora da janela.',
     ],
   },
   {

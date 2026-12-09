@@ -20,6 +20,12 @@ const saveConfig = config => {
   try { localStorage.setItem(CONFIG_KEY, JSON.stringify(kept)); } catch { /* sem armazenamento: só não lembra */ }
 };
 
+// Enfeites do líder da season (coroa e aura): a escolha fica guardada e é reenviada a cada conexão; o servidor só dá efeito ao líder.
+const FLAIR_KEY = 'halfgrip.flair';
+const readSavedFlair = () => {
+  try { return JSON.parse(localStorage.getItem(FLAIR_KEY)) ?? {}; } catch { return {}; }
+};
+
 // Duplicar a aba copia o `sessionStorage` (abrir uma aba nova, não), então a cópia tem a mesma identificação da original.
 // O servidor usa isso para a cópia não entrar como um segundo piloto na sala em que a original está.
 const TAB_KEY = 'halfgrip.tab';
@@ -44,7 +50,7 @@ export function createRoomClient() {
     online: null,                                    // jogadores conectados ao servidor (contando este); nulo sem conexão
     ping: null,                                      // ida e volta até o servidor em ms; nulo sem conexão
     onStarted: () => {}, onEnded: () => {}, onGame: () => {}, onRoomChange: () => {}, onLeft: () => {},
-    connect, setName, create, join, leave, kick, configure, start, endRace, endMatch, requestRanking, requestHistory, requestMatch, requestStats, requestPlaystyles, sendCombat, sendCar, sendChat, relay,
+    connect, setName, create, join, leave, kick, configure, start, endRace, endMatch, requestRanking, requestHistory, requestMatch, requestStats, requestPlaystyles, sendCombat, sendCar, sendChat, relay, setFlair,
     get isAdmin() { return client.room?.hostId === client.id; },
   };
 
@@ -57,6 +63,7 @@ export function createRoomClient() {
       client.token = message.token;
       client.status = 'online';
       client.notice = '';
+      sendSavedFlair();
       waiting.splice(0).forEach(callback => callback());
     },
     rooms(message) { client.rooms = message.rooms; },
@@ -81,6 +88,7 @@ export function createRoomClient() {
       resumeDeadline = 0;
       client.id = message.id;
       client.status = 'online';
+      sendSavedFlair();
       client.room = message.room;
       client.chat = (message.chat ?? []).slice(-CHAT_KEEP);
       client.onRoomChange(message.room);
@@ -183,6 +191,12 @@ export function createRoomClient() {
   function requestRanking(week = '', season = null) { client.ranking = null; connect(() => send({ t: 'ranking', week, season })); }
   function sendCombat(stats) { send({ t: 'combat', stats }); }
   // O carro atual do jogador: o servidor usa se ele for campeão de uma season que ficou sem a imagem do carro.
+  function sendSavedFlair() { const saved = readSavedFlair(); if (Object.keys(saved).length) send({ t: 'flair', ...saved }); }
+  function setFlair(flair) {
+    const saved = { ...readSavedFlair(), ...flair };
+    try { localStorage.setItem(FLAIR_KEY, JSON.stringify(saved)); } catch { /* sem armazenamento: só não lembra */ }
+    send({ t: 'flair', ...flair });
+  }
   function sendCar(car) { send({ t: 'car', car }); }
   function requestStats(player = '', season = null) { client.stats = null; connect(() => send({ t: 'stats', player, season })); }
   function requestPlaystyles() { connect(() => send({ t: 'playstyles' })); }

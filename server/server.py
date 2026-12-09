@@ -367,6 +367,7 @@ class Client:
         self.room = None
         self.window_start = 0.0
         self.window_count = 0
+        self.flair = {"crown": True, "aura": True}     # enfeites do líder da season: só valem para ele e ele pode desligar
 
     def send(self, message):
         item = json.dumps(message, separators=(",", ":"))
@@ -425,12 +426,22 @@ class Room:
             return {"ok": False, "reason": "players", "min": MIN_RANKED_PLAYERS}
         return {"ok": True, "reason": ""}
 
+    season_leader = ""                      # nome (casefold) de quem lidera o ranking da season atual (Lobby.refresh_leader)
+
+    def player_info(self, member):
+        """`leader`: é o líder da season (a sala mostra as opções de enfeite). `flair`: o que ele escolheu usar; só o líder tem."""
+        info = {"id": member.id, "name": member.name}
+        if Room.season_leader and member.name.casefold() == Room.season_leader:
+            info["leader"] = True
+            info["flair"] = dict(member.flair)
+        return info
+
     def state(self):
         return {
             "id": self.id, "name": self.name, "hostId": self.host.id, "phase": self.phase, "matchId": self.match_id,
             "config": {"cars": MAX_RACERS, "bots": self.bots, "races": self.races, "backShots": self.back_shots, "weaponDraft": self.weapon_draft, "ranked": self.ranked_enabled},
             "ranked": self.ranked_status(),
-            "players": [{"id": member.id, "name": member.name} for member in self.members],
+            "players": [self.player_info(member) for member in self.members],
         }
 
     def unique_name(self, wanted, client):
@@ -456,12 +467,18 @@ class Lobby:
         self.seasons = Seasons(SEASONS_FILE, self.all_history())
         self.ranking = Ranking(ranking_file(self.seasons.number))
         self.leader_days = LeaderDays(LEADER_DAYS_FILE)
+        self.refresh_leader()
         self.legacy_rows = legacy_table(load_players(LEGACY_RANKING_FILE))
         self.chat = collections.deque(maxlen=CHAT_LOG)   # chat global: todos os conectados leem tudo, em sala ou fora dela
+
+    def refresh_leader(self):
+        """Quem está em 1º (com posição) no ranking da season atual ganha as opções de coroa e aura."""
+        Room.season_leader = next((row["name"].casefold() for row in self.ranking.table() if row["ranked"]), "")
 
     def close_season(self):
         self.seasons.close(self.ranking.table())
         self.ranking = Ranking(ranking_file(self.seasons.number))
+        self.refresh_leader()
 
     def roll_season(self):
         """Passa para a próxima season se a atual já cumpriu os dias dela."""
@@ -700,6 +717,7 @@ class Lobby:
         room.combat_pending = {racer["name"].casefold() for racer in racers if racer["human"] and not racer.get("left")}
         self.ranking.save()
         self.leader_days.record(self.ranking.table())
+        self.refresh_leader()
         self.seasons.record_day(time.strftime("%Y-%m-%d"))
         room.race_no += 1
         self.append_history({"at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "room": room.name, "match": room.match_id, "n": room.race_no, "season": self.seasons.number,
@@ -950,6 +968,14 @@ class Lobby:
         if car:
             self.seasons.claim_car(client.name, car)
 
+    def on_flair(self, client, message):
+        """O líder da season liga ou desliga a coroa e a aura; de quem não lidera a escolha só é guardada, sem efeito."""
+        for key in ("crown", "aura"):
+            if isinstance(message.get(key), bool):
+                client.flair[key] = message[key]
+        if client.room is not None:
+            self.publish_room(client.room)
+
     def on_legacy(self, client, _message):
         client.send({"t": "legacy", "players": self.legacy_rows})
 
@@ -1034,7 +1060,7 @@ class Lobby:
         client.send({"t": "pong", "s": message.get("s")})   # o cliente mede o tempo de ida e volta
 
     HANDLERS = {"ping": on_ping, "hello": on_hello, "create": on_create, "join": on_join, "name": on_name, "leave": on_leave,
-                "kick": on_kick, "config": on_config, "start": on_start, "race": on_race, "end": on_end_match, "ranking": on_ranking, "history": on_history, "legacy": on_legacy, "stats": on_stats, "playstyles": on_playstyles, "combat": on_combat, "car": on_car, "chat": on_chat, "resume": on_resume, "g": on_game}
+                "kick": on_kick, "config": on_config, "start": on_start, "race": on_race, "end": on_end_match, "ranking": on_ranking, "history": on_history, "legacy": on_legacy, "stats": on_stats, "playstyles": on_playstyles, "combat": on_combat, "car": on_car, "flair": on_flair, "chat": on_chat, "resume": on_resume, "g": on_game}
 
     def handle(self, client, text):
         try:

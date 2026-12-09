@@ -7,6 +7,7 @@ import { drawBotNames, seededRandom } from '../game/opponentProfiles.js';
 import { bulletArmorAt } from '../game/carUpgrades.js';
 import { shakeCar } from '../game/shake.js';
 import { bulletHit, RANGE_BANDS } from '../game/weaponParts.js';
+import { createLeaderFlair } from '../world/leaderFlair.js';
 import { drawOffer, draftResultTime, resolveDraft } from '../game/weaponDraft.js';
 import { hazardType } from '../game/trapTypes.js';
 import { BIOMES, pickMatchBiome, voteCandidates } from '../world/biomes/index.js';
@@ -52,6 +53,8 @@ export function createOnlineMatch({ onRopeTripped = () => {}, onPlayerKilledBy =
     net.relay({ k: 'hit', t: target.netId, a: amount, by: attacker?.netId ?? null, ...(shake > 0 && { s: round(shake) }), ...(ammo && { m: ammo }), ...(fromShot && { w: 1 }) }, ownerOf(target));
   }
 
+  const flair = createLeaderFlair();                // coroa e aura do líder da season, vistas nos carros dos outros
+
   function setUpRacers(room) {
     isHost = room.hostId === net.id;
     const others = room.players.filter(player => player.id !== net.id);
@@ -74,6 +77,7 @@ export function createOnlineMatch({ onRopeTripped = () => {}, onPlayerKilledBy =
       op.heightKind = op.tireKind = op.bumperKind = null;              // os dos humanos chegam com a aparência deles (k: 'spec')
       op.carSpec = null;
       op.name = bot ? botNames[i] : others[i - botCount].name;
+      flair.apply(op, bot ? null : others[i - botCount].flair);
       if (bot) assignProfile(op, profiles[i]);
       op.onRemoteDamage = (amount, attacker, shake, ammo, fromShot) => sendHit(op, amount, attacker, shake, ammo, fromShot);
       op.onRemoteIgnite = (seconds, attacker) => net.relay({ k: 'burn', t: op.netId, s: seconds, by: attacker?.netId ?? null }, ownerOf(op));
@@ -396,6 +400,7 @@ export function createOnlineMatch({ onRopeTripped = () => {}, onPlayerKilledBy =
 
   function update(frameTime) {
     if (!online.active) return;
+    flair.update(performance.now() / 1000);
     tickVote(frameTime);
     tickDraft(frameTime);
     if (isHost) stepHost(frameTime);
@@ -638,6 +643,7 @@ export function createOnlineMatch({ onRopeTripped = () => {}, onPlayerKilledBy =
       op.snapshot = null;
       op.lifeMax = 0;
       op.name = op.profile.name;
+      flair.clear(op);
       op.model.apply(op.livery);
       op.carSpec = null;
     }

@@ -1000,10 +1000,11 @@ function finishRaceFlow(frameTime) {
 function aimsBackward() { return Math.abs(look.yaw) > Math.PI / 2; }
 function shotBlocked() { return !backShotsAllowed() && aimsBackward(); }
 
-// Com a cabeça para fora da janela dá para olhar e atirar para trás sem perder velocidade. Só a tecla de olhar para trás
-// põe a cabeça para fora: o mouse para no limite da cabine. Voltar o olhar para perto da frente recolhe a cabeça sozinho.
+// Com a cabeça para fora da janela dá para olhar e atirar para trás sem perder velocidade. A cabeça sai pela tecla de olhar
+// para trás ou levando o mouse todo para a esquerda (o limite da cabine passa um pouco do ponto de abrir a janela).
+// Voltar o olhar para perto da frente recolhe a cabeça sozinha.
 const WINDOW_OPEN_YAW = LOOK.maxYaw + 0.02, WINDOW_CLOSE_YAW = LOOK.maxYaw - 0.2;
-const NORMAL_LOOK = { minYaw: -LOOK.maxYaw, maxYaw: LOOK.maxYaw, maxPitchUp: LOOK.maxPitchUp, maxPitchDown: LOOK.maxPitchDown };
+const NORMAL_LOOK = { minYaw: -LOOK.maxYaw, maxYaw: WINDOW_OPEN_YAW + 0.08, maxPitchUp: LOOK.maxPitchUp, maxPitchDown: LOOK.maxPitchDown };
 // Q vira o olhar para trás: a cabeça sai pela janela, dá para atirar para trás
 // (a regra da sala sobre tiro para trás vale igual) e o mouse continua girando a vista. Q de novo volta o olhar para a frente.
 function toggleLookBack() {
