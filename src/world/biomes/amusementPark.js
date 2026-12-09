@@ -1,11 +1,8 @@
 import * as THREE from 'three';
 import { paintGradient, paintStars } from '../atmosphere.js';
 import { pixelTexture } from '../textures.js';
-import { trackAt } from '../track.js';
+import { track, trackAt } from '../track.js';
 import { TRACK_WIDTH } from '../../config.js';
-import { TUNNEL_HEIGHT, TUNNEL_WALL } from '../../game/mapLayout.js';
-import { createMirrorSurface } from '../mirrorSurface.js';
-import { ctxText, textWidth } from '../../art/font.js';
 import { acrossRoad, alongRoad, archFrame, EDGE, nearRoad, overRoad, pickFrom, scatter, solid } from './propKit.js';
 import { beam, createModel, shapes } from '../meshKit.js';
 
@@ -15,8 +12,7 @@ import { beam, createModel, shapes } from '../meshKit.js';
 // e atravessa um aro de fogo sobre o lago; o tubo é o loop coberto da montanha-russa; o trecho escuro é o trem
 // fantasma. Na pista, carrinhos de bate-bate e xícaras giratórias fugidos dos brinquedos e palhaços soltos. Quatro
 // rodas-gigantes atravessam a pista. Um trecho longo de curvas é a montanha-russa: o chão vira o trilho, sobe e desce
-// sem parar e tem carrinhos andando nele. A casa dos espelhos é um túnel reto de espelhos de verdade nas paredes e no
-// teto (mirrorSurface.js), para o piloto se perder nos reflexos.
+// sem parar e tem carrinhos andando nele. Um trecho dividido por uma cerca viva tem turbo numa só faixa.
 
 const PURPLE = 0x2a1438, BULB = 0xffe080, RED = 0xd8343a, YELLOW = 0xf0c030, CREAM = 0xf4ecd8, TEAL = 0x2aa0b0, PINK = 0xe84a90;
 
@@ -253,87 +249,65 @@ function parkGate(g, { postX, span }) {
   g.add(model.group());
 }
 
-// ---- Casa dos espelhos ----
-// Túnel reto (mapLayout.placeMirrorHouse) com três espelhos de verdade: as duas paredes e o teto. Cada um é um plano só,
-// ao longo da corda do trecho; se a pista curva um tiquinho, as paredes se afastam o que for preciso para nunca
-// encostarem no limite em que o carro bate (TUNNEL_WALL). Arcos de neon e fileiras de lâmpadas dentro viram corredores
-// infinitos nos reflexos. Por fora é um pavilhão roxo de estrelas com o letreiro nas duas bocas.
-const MIRROR_GAP = 0.5, MIRROR_FRAME_EVERY = 10, NEON = [0xe84a90, 0x2aa0b0, 0xf0c030];
-function starWallTexture() {
+// ---- Labirinto de cerca viva ----
+// Trecho dividido (mapLayout.placeSplits, `hedge`): uma sebe no meio separa a pista em duas faixas e outra de cada lado
+// fecha a beira. As paredes que seguram o carro são as mesmas da bifurcação da mina (track.forkAt), então a sebe é
+// desenhada rente a elas. Só uma das faixas tem turbo. A sebe também segura tiro.
+const HEDGE_HEIGHT = 2.8, HEDGE_SINK = 1.2, HEDGE_BULB_EVERY = 10;
+function hedgeTexture() {
   const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = 32;
+  canvas.width = canvas.height = 16;
   const ctx = canvas.getContext('2d');
-  ctx.fillStyle = '#3a1a52'; ctx.fillRect(0, 0, 32, 32);
-  ctx.fillStyle = '#4a2a66'; for (let x = 0; x < 32; x += 8) ctx.fillRect(x, 0, 1, 32);
-  ctx.fillStyle = '#f0c030'; for (const [x, y] of [[4, 5], [20, 12], [11, 22], [27, 27]]) { ctx.fillRect(x, y - 1, 1, 3); ctx.fillRect(x - 1, y, 3, 1); }
+  ctx.fillStyle = '#1c5a2a'; ctx.fillRect(0, 0, 16, 16);
+  const spots = [['#2a7a38', 22], ['#12401c', 18]];
+  let seed = 7;
+  const next = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  for (const [color, count] of spots) { ctx.fillStyle = color; for (let i = 0; i < count; i++) ctx.fillRect(Math.floor(next() * 15), Math.floor(next() * 15), 2, 1); }
+  for (const color of [PINK, YELLOW, CREAM]) { ctx.fillStyle = '#' + color.toString(16).padStart(6, '0'); ctx.fillRect(Math.floor(next() * 16), Math.floor(next() * 16), 1, 1); }
   const texture = pixelTexture(canvas);
   texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
-  texture.repeat.set(4, 2);
   return texture;
 }
-function signTexture(text, width) {
-  const canvas = document.createElement('canvas');
-  canvas.width = width; canvas.height = 16;
-  const ctx = canvas.getContext('2d');
-  ctx.fillStyle = '#1a0c24'; ctx.fillRect(0, 0, width, 16);
-  for (let x = 1; x < width; x += 4) { ctx.fillStyle = (x / 4) % 2 ? '#e84a90' : '#ffe080'; ctx.fillRect(x, 1, 2, 1); ctx.fillRect(x, 14, 2, 1); }
-  ctxText(ctx, text, Math.round(width / 2 - textWidth(text) / 2), 5, '#bfe8ff');
-  return pixelTexture(canvas);
-}
 
-function addMirrorHouse(ctx) {
-  const house = ctx.layout.tunnels.find(tunnel => tunnel.mirror);
-  if (!house) return;
-  const { start, length } = house, a = { ...trackAt(start) }, b = { ...trackAt(start + length) };
-  const chord = Math.hypot(b.x - a.x, b.z - a.z), dx = (b.x - a.x) / chord, dz = (b.z - a.z) / chord, rx = -dz, rz = dx;
-  // Quanto o eixo da pista sai da corda (para os lados e para cima) ao longo do trecho.
-  let minSide = 0, maxSide = 0, high = 0, low = 0;
-  for (let d = 0; d <= length; d += 2) {
-    const t = trackAt(start + d), ox = t.x - a.x, oz = t.z - a.z, u = (ox * dx + oz * dz) / chord, above = t.y - (a.y + (b.y - a.y) * u), side = ox * rx + oz * rz;
-    minSide = Math.min(minSide, side); maxSide = Math.max(maxSide, side);
-    high = Math.max(high, above); low = Math.min(low, above);
+function addHedgeMaze(ctx) {
+  const sections = ctx.layout.splits.filter(split => split.hedge);
+  if (!sections.length) return;
+  const { count, step, px, py, pz, tx, tz, split, wall } = track;
+  const positions = [], uvs = [], index = [];
+  // Prisma ao longo da pista entre as bordas laterais `from(k)` e `to(k)`: lado, topo, lado e as duas tampas.
+  const prism = (k0, k1, from, to) => {
+    const base = positions.length / 3;
+    for (let k = k0; k <= k1; k++) {
+      const i = k % count, a = from(i), b = to(i), u = i * step / 4;
+      const at = (lat, y) => [px[i] - tz[i] * lat, py[i] + y, pz[i] + tx[i] * lat];
+      positions.push(...at(a, -HEDGE_SINK), ...at(a, HEDGE_HEIGHT), ...at(b, HEDGE_HEIGHT), ...at(b, -HEDGE_SINK));
+      uvs.push(u, 0, u, 0.7, u, 0.7 + Math.abs(b - a) / 4, u, 1.4 + Math.abs(b - a) / 4);
+    }
+    const stations = k1 - k0 + 1;
+    for (let s = 0; s < stations - 1; s++) for (let v = 0; v < 3; v++) {
+      const p = base + s * 4 + v, q = p + 4;
+      index.push(p, q, p + 1, p + 1, q, q + 1);
+    }
+    for (const s of [0, stations - 1]) { const p = base + s * 4; index.push(p, p + 1, p + 2, p, p + 2, p + 3); }
+  };
+  const bulb = new THREE.BoxGeometry(0.4, 0.4, 0.4), bulbs = solid(BULB, { fog: false });
+  for (const section of sections) {
+    const k0 = Math.ceil(section.start / step), k1 = Math.floor((section.start + section.length) / step);
+    prism(k0, k1, k => -Math.max(0.25, split[k]), k => Math.max(0.25, split[k]));
+    for (const side of [-1, 1]) prism(k0, k1, k => (side < 0 ? -wall[k] - 1.6 : wall[k] + 0.05), k => (side < 0 ? -wall[k] - 0.05 : wall[k] + 1.6));
+    for (let d = HEDGE_BULB_EVERY; d < section.length; d += HEDGE_BULB_EVERY) {   // lâmpadas amarelas no alto da sebe do meio
+      const t = trackAt(section.start + d), mesh = new THREE.Mesh(bulb, bulbs);
+      mesh.position.set(t.x, t.y + HEDGE_HEIGHT + 0.3, t.z);
+      ctx.group.add(mesh);
+    }
   }
-  const right = maxSide + TUNNEL_WALL + MIRROR_GAP, left = minSide - TUNNEL_WALL - MIRROR_GAP, width = right - left, mid = (left + right) / 2;
-  const ceiling = high + TUNNEL_HEIGHT, floor = low - 1.5, wallHeight = ceiling - floor, span = Math.hypot(chord, b.y - a.y) + 2;
-  const house3d = new THREE.Group();
-  house3d.position.set(a.x, a.y, a.z);
-  house3d.rotation.order = 'YXZ';
-  house3d.rotation.set(Math.atan2(b.y - a.y, chord), Math.atan2(-dx, -dz), 0);   // -z: para onde a pista vai; x: à direita
-  ctx.group.add(house3d);
-  const put = (mesh, x, y, z, rx = 0, ry = 0) => { mesh.position.set(x, y, z); mesh.rotation.set(rx, ry, 0); house3d.add(mesh); return mesh; };
-  const box = (w, h, d, color, x, y, z, extra) => put(new THREE.Mesh(new THREE.BoxGeometry(w, h, d), solid(color, extra)), x, y, z);
-  const along = -span / 2 + 1;
-
-  // Os três espelhos, virados para dentro.
-  put(createMirrorSurface(new THREE.PlaneGeometry(span, wallHeight)), right, floor + wallHeight / 2, along, 0, -Math.PI / 2);
-  put(createMirrorSurface(new THREE.PlaneGeometry(span, wallHeight)), left, floor + wallHeight / 2, along, 0, Math.PI / 2);
-  put(createMirrorSurface(new THREE.PlaneGeometry(width, span), { tint: 0xc8d4f0 }), mid, ceiling, along, Math.PI / 2, 0);
-
-  // Casca por fora: paredes e telhado roxos estrelados, um pouco atrás dos espelhos.
-  const shell = new THREE.MeshBasicMaterial({ map: starWallTexture() });
-  for (const x of [right + 0.4, left - 0.4]) put(new THREE.Mesh(new THREE.BoxGeometry(0.7, wallHeight + 1.2, span), shell), x, floor + wallHeight / 2 + 0.3, along);
-  put(new THREE.Mesh(new THREE.BoxGeometry(width + 1.5, 0.7, span), shell), mid, ceiling + 0.4, along);
-  for (let i = 0; i < 4; i++) box(width * (0.8 - i * 0.2) + 1, 1.2, span * (0.92 - i * 0.12), [PURPLE, 0x5a2a7a, PURPLE, 0x5a2a7a][i], mid, ceiling + 1.3 + i * 1.2, along);   // telhado em degraus
-  box(0.4, 4, 0.4, 0x3a2a30, mid, ceiling + 7, along);
-  box(0.06, 1.4, 2.4, PINK, mid, ceiling + 8.2, along + 1.2);
-
-  // Dentro: lâmpadas nos cantos do teto e arcos de neon a cada tanto, que se repetem sem fim nos espelhos.
-  for (const x of [right - 0.25, left + 0.25]) box(0.25, 0.25, span - 2, BULB, x, ceiling - 0.2, along, { fog: false });
-  let n = 0;
-  for (let z = -MIRROR_FRAME_EVERY / 2; z > -span + 1; z -= MIRROR_FRAME_EVERY, n++) {
-    const color = NEON[n % NEON.length];
-    for (const x of [right - 0.15, left + 0.15]) box(0.2, wallHeight - 1.5, 0.3, color, x, floor + (wallHeight + 1.5) / 2, z, { fog: false });
-    box(width - 0.3, 0.2, 0.3, color, mid, ceiling - 0.15, z, { fog: false });
-  }
-
-  // Fachadas nas duas bocas: pilares listrados fora da pista, viga com o letreiro e lâmpadas.
-  const sign = new THREE.MeshBasicMaterial({ map: signTexture('CASA DOS ESPELHOS', 112), fog: false, side: THREE.DoubleSide });
-  for (const [z, face] of [[1, 0], [-span + 1, Math.PI]]) {
-    for (const x of [right + 2.2, left - 2.2]) for (let y = 0; y < 6; y++) box(3, (ceiling - floor + 4) / 6, 3, y % 2 ? CREAM : RED, x, floor + (y + 0.5) * (ceiling - floor + 4) / 6, z);
-    box(width + 7, 4.5, 2.4, PURPLE, mid, ceiling + 2.2, z);
-    put(new THREE.Mesh(new THREE.PlaneGeometry(width + 2, 3.2), sign), mid, ceiling + 2.3, z + (face ? -1.25 : 1.25), 0, face);
-    for (let x = left - 3; x <= right + 3; x += 1.3) box(0.4, 0.4, 0.4, BULB, x, ceiling + 4.6, z, { fog: false });
-  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geometry.setIndex(index);
+  const hedge = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ map: hedgeTexture(), side: THREE.DoubleSide }));
+  hedge.userData.stopsShots = true;
+  ctx.group.add(hedge);
 }
 
 // ---- Parque em volta da pista ----
@@ -519,14 +493,14 @@ export const AMUSEMENT_PARK = {
   night: true,                                       // faróis acesos: o parque só tem a luz das lâmpadas
   // Muitas curvas médias entre as barracas e três fechadas.
   // `waves`: o trecho de curvas onduladas que vira a montanha-russa (layout.coaster). A pista é mais longa para caber
-  // tudo: montanha-russa, quatro rodas, casa dos espelhos, trem fantasma, loop e salto.
+  // tudo: montanha-russa, quatro rodas, trem fantasma, loop e salto.
   shape: { wiggle: 0.26, targetLength: 3200, relief: 8, hillScale: 150, sharpCurves: 3, harmonics: [[2, 0.6], [3, 0.5], [6, 0.2]], stretch: [1.15, 0.9], waves: { amplitude: 11, wavelength: 150, length: 760, zone: 'coaster' } },
   surface: { grip: 1.05, side: 1.02, offroad: 1.5 },
   layout: {
     wheel: { count: 4, period: 13 },
     // Trilho elevado de 5 a 17 m de altura, ondas de 64 m e subidas de até ~30°; quem cai volta ao começo do pedaço.
     coaster: { zone: 'coaster', rise: 11, ramp: 70, hills: [6, 64], half: TRACK_WIDTH / 2, below: 1, chunk: 150, fallLabel: 'CAIU DA MONTANHA-RUSSA' },
-    mirror: { length: [80, 100] },                   // casa dos espelhos
+    split: { count: 1, length: 130, hole: 2, hedge: true, maxCurve: 1 / 60 },   // labirinto de cerca viva: duas faixas, só uma com turbo
     twist: true,                                     // o loop coberto da montanha-russa
     jump: { fallLabel: 'CAIU NO LAGO DOS CISNES', below: 3 },
     dark: {                                          // trem fantasma: só as bordas e os sustos brilham
@@ -539,7 +513,7 @@ export const AMUSEMENT_PARK = {
       { kind: 'clownCrossing', count: 3, tight: true }, { kind: 'clownJuggler', count: 2, tight: true },
       { kind: 'bumperCars', count: 2, tight: true }, { kind: 'teacupSpin', count: 1, tight: true }, { kind: 'clownHeads', count: 1, tight: true },
     ],
-    tunnels: { count: 0, length: [70, 110] },        // o túnel do parque é a casa dos espelhos
+    tunnels: { count: 0, length: [70, 110] },
   },
   ground: {
     base: [36, 22, 44], variation: 10,
@@ -680,7 +654,7 @@ export const AMUSEMENT_PARK = {
     });
 
     addJumpShow(ctx);
-    addMirrorHouse(ctx);
+    addHedgeMaze(ctx);
     addOuterPark(ctx);
   },
 };

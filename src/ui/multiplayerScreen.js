@@ -18,6 +18,7 @@ const ROOM_PROMPT = { x: 150, y: 70, width: 340, height: 200 };
 const ROSTER = { x: 78, top: 66, height: 22 };
 const KICK = { x: 262, width: 70, height: 22 };
 const CONFIG_X = 356, CONFIG_ROWS = [72, 102], ARROW = 26, VALUE_WIDTH = 50, ARROW_X = 460;
+const RANKED = { x: 368, y: 118, width: 190, height: 22 };
 const BACK_SHOTS = { x: 368, y: 156, width: 190, height: 26 };
 const WEAPON_DRAFT = { x: 368, y: 188, width: 190, height: 26 };
 const GARAGE = { x: 368, y: 222, width: 190, height: 26 };
@@ -65,6 +66,7 @@ export function createMultiplayerScreen({ stage, net, getName, setName, onBack, 
     if (inside(GARAGE, x, y)) { queued = () => { screen.isOpen = false; onGarage(); }; return; }   // a sala continua aberta
     if (!net.isAdmin) return;
     if (inside(START, x, y)) { net.start(); return; }
+    if (inside(RANKED, x, y)) { net.configure({ ranked: room.config.ranked === false }); return; }
     if (inside(BACK_SHOTS, x, y)) { net.configure({ backShots: room.config.backShots === false }); return; }
     if (inside(WEAPON_DRAFT, x, y)) { net.configure({ weaponDraft: room.config.weaponDraft !== true }); return; }
     const arrow = arrows.find(candidate => inside(candidate, x, y));
@@ -153,8 +155,10 @@ export function createMultiplayerScreen({ stage, net, getName, setName, onBack, 
     });
     if (net.isAdmin) for (const arrow of arrows) drawButton(ctx, arrow, arrow.label, inside(arrow, pointer.x, pointer.y));
     const ranked = room.ranked ?? { ok: true };
-    const rankedText = ranked.ok ? 'PARTIDA RANKEADA' : `SEM RANKING: ${ranked.reason === 'bots' ? 'COM BOTS' : `MENOS DE ${ranked.min ?? 3} JOGADORES`}`;
-    ctxText(ctx, rankedText, CONFIG_X, 126, ranked.ok ? COLOR.selected : COLOR.muted);
+    const reasons = { bots: 'COM BOTS', disabled: 'DESATIVADA PELO ADMIN' };
+    const rankedText = ranked.ok ? 'PARTIDA RANKEADA' : `SEM RANKING: ${reasons[ranked.reason] ?? `MENOS DE ${ranked.min ?? 3} JOGADORES`}`;
+    if (net.isAdmin) drawButton(ctx, RANKED, `RANKEADA: ${room.config.ranked === false ? 'NAO' : ranked.ok ? 'SIM' : 'SIM (INATIVA)'}`, inside(RANKED, pointer.x, pointer.y));
+    else ctxText(ctx, rankedText, CONFIG_X, 126, ranked.ok ? COLOR.selected : COLOR.muted);
     // Opções de liga e desliga: botão para o admin, só o texto para os demais.
     // O sorteio de armas vem desligado (só vale ligado de verdade); atirar para trás vem ligado.
     const toggles = [[BACK_SHOTS, 'ATIRAR PARA TRAS', room.config.backShots !== false], [WEAPON_DRAFT, 'SORTEIO DE ARMAS', room.config.weaponDraft === true]];
@@ -163,7 +167,7 @@ export function createMultiplayerScreen({ stage, net, getName, setName, onBack, 
       if (net.isAdmin) drawButton(ctx, box, label, inside(box, pointer.x, pointer.y));
       else ctxText(ctx, label, CONFIG_X, box.y + 9, COLOR.text);
     }
-    ctxText(ctx, `${room.players.length} JOGADORES E ${room.config.bots} BOTS`, CONFIG_X, 141, COLOR.muted);
+    ctxText(ctx, `${room.players.length} JOGADORES E ${room.config.bots} BOTS`, CONFIG_X, 143, COLOR.muted);
     if (isWaiting()) {
       // Ocupa o lugar do botão INICIAR (que não aparece enquanto espera), entre GARAGEM e SAIR.
       const lines = [['PARTIDA EM ANDAMENTO', COLOR.selected], ['VOCE ENTRA QUANDO A', COLOR.text], ['CORRIDA ACABAR', COLOR.text]];

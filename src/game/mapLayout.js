@@ -317,14 +317,26 @@ function placeBridge(plan, placer, layout) {
 // Pista dividida (`split`: { count, length, hole, fallLabel }): no meio do trecho a pista abre um buraco para o mar
 // e sobram duas faixas, uma de cada lado. O buraco começa numa ponta fina e alarga até `hole` metros de meia
 // largura (dá tempo de escolher o lado) e fecha do mesmo jeito no fim; quem cai nele vai para a água.
-const SPLIT_TAPER = 30;
+const SPLIT_TAPER = 30, HEDGE_PINCH = 1.4;
 function placeSplits(plan, placer, layout) {
   for (let n = 0; n < (plan.count ?? 1); n++) {
-    const { length, hole } = plan, start = placer.seek(EPIC_MARGIN, length + EPIC_MARGIN, 1 / 90);
+    const { length, hole } = plan, start = placer.seek(EPIC_MARGIN, length + EPIC_MARGIN, plan.maxCurve ?? 1 / 90);
     if (start === null) return;
     placer.reserve(start - EPIC_MARGIN, start + length + EPIC_MARGIN);
-    forEachSample(start, length, (i, d) => { track.split[i] = hole * easing(Math.min(1, d / SPLIT_TAPER, (length - d) / SPLIT_TAPER)); });
+    forEachSample(start, length, (i, d) => {
+      track.split[i] = hole * easing(Math.min(1, d / SPLIT_TAPER, (length - d) / SPLIT_TAPER));
+      if (plan.hedge) track.wall[i] = Math.min(track.wall[i], TRACK_WIDTH / 2 + 3 - HEDGE_PINCH * track.split[i] / hole);   // a sebe de fora fecha junto com a do meio
+    });
     const section = { type: 'split', start, length, hole, gaps: [[start, start + length]], respawn: start - RESPAWN_BACK, water: 0, below: plan.below ?? 1.8, fallLabel: plan.fallLabel ?? 'CAIU' };
+    if (plan.hedge) {
+      // Cerca viva: o meio do trecho é uma sebe, não um buraco. As paredes seguram o carro (track.forkAt) e ninguém cai.
+      // Só uma das faixas tem turbo (o lado vem do sorteio da pista, igual para todos no multiplayer): quem quer o turbo
+      // disputa a mesma faixa, e quem fica na outra escapa da briga.
+      section.walled = true;
+      section.hedge = true;
+      const side = placer.random() < 0.5 ? -1 : 1, half = (TRACK_WIDTH / 2 - hole - 1) / 2;
+      for (const at of [0.35, 0.6, 0.85]) addBoost(layout, { start: start + length * at, length: BOOST_LENGTH, lane: side * (hole + 1 + half), half, jump: false });
+    }
     track.splits.push(section);
     layout.splits.push(section);
   }

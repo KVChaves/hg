@@ -408,6 +408,7 @@ class Room:
         self.live = None                     # corrida rankeada em andamento: quem largou (id -> nome) e quem abandonou
         self.combat_pending = set()          # quem correu a última corrida rankeada e ainda pode mandar as estatísticas de combate
         self.counted = set()                 # nomes que já tiveram esta partida contada no ranking
+        self.ranked_enabled = True          # o admin pode desligar a rankeada mesmo com humanos suficientes
         self.ranked = True                  # partida com bots ou com poucos humanos não conta para ranking nem histórico; decidido na largada
         self.banned = set()
 
@@ -416,6 +417,8 @@ class Room:
 
     def ranked_status(self):
         """Só conta para ranking e histórico quem joga sem bots e com humanos suficientes."""
+        if not self.ranked_enabled:
+            return {"ok": False, "reason": "disabled"}
         if self.bots > 0:
             return {"ok": False, "reason": "bots"}
         if len(self.members) < MIN_RANKED_PLAYERS:
@@ -425,7 +428,7 @@ class Room:
     def state(self):
         return {
             "id": self.id, "name": self.name, "hostId": self.host.id, "phase": self.phase, "matchId": self.match_id,
-            "config": {"cars": MAX_RACERS, "bots": self.bots, "races": self.races, "backShots": self.back_shots, "weaponDraft": self.weapon_draft},
+            "config": {"cars": MAX_RACERS, "bots": self.bots, "races": self.races, "backShots": self.back_shots, "weaponDraft": self.weapon_draft, "ranked": self.ranked_enabled},
             "ranked": self.ranked_status(),
             "players": [{"id": member.id, "name": member.name} for member in self.members],
         }
@@ -607,6 +610,8 @@ class Lobby:
             room.back_shots = message["backShots"]
         if isinstance(message.get("weaponDraft"), bool):
             room.weapon_draft = message["weaponDraft"]
+        if isinstance(message.get("ranked"), bool):
+            room.ranked_enabled = message["ranked"]
         self.publish_room(room)
 
     def on_start(self, client, _message):
@@ -619,7 +624,7 @@ class Lobby:
         room.match_id, room.race_no = secrets.token_hex(3), 0
         room.counted = set()
         room.live = None
-        room.ranked = room.bots == 0 and len(room.members) >= MIN_RANKED_PLAYERS
+        room.ranked = room.ranked_status()["ok"]
         state = room.state()
         for member in room.members:
             member.send({"t": "started", "room": state})

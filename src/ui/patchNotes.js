@@ -8,7 +8,7 @@ export const PATCH_NOTES = [
     items: [
       'Agora são quatro rodas-gigantes atravessando a pista, cada uma girando num ritmo.',
       'Montanha-russa: um trecho longo de curvas em que o chão é o trilho, subindo e descendo sem parar, sem beirada e com carrinhos andando nele. Quem cai volta ao começo do pedaço em que estava.',
-      'Casa dos espelhos: um corredor fechado com espelhos de verdade nas paredes e no teto. Até o seu carro aparece neles.',
+      'Labirinto de cerca viva: a pista se divide em duas faixas por uma sebe alta, que também segura tiro. Só uma das faixas tem turbo.',
       'Palhaços na pista: uns atravessam gingando, outros ficam parados fazendo malabares.',
       'Mais parque em volta da pista: quiosques de comida, bilheterias, vendedores de balão, bancos, pavilhões de bate-bate, escorregadores em espiral, chapéus mexicanos e barcos vikings.',
     ],
