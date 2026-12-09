@@ -14,6 +14,52 @@ const cone = (r, h, sides = 6) => new THREE.ConeGeometry(r, h, sides);
 const cylinder = (rTop, rBottom, h, sides = 8) => new THREE.CylinderGeometry(rTop, rBottom, h, sides);
 const ball = (r, detail = 1) => new THREE.IcosahedronGeometry(r, detail);
 
+// Corpo de palhaço (de frente para +x, ~2,8 m): sapatões, macacão de bolinhas, gola de babados, cara branca com
+// nariz vermelho, peruca e chapeuzinho. `roll(passo)` ginga as pernas e o corpo enquanto anda.
+function clownFigure(body, { suit, dots, wig, hat, armsUp }) {
+  const legs = [];
+  for (const z of [-0.32, 0.32]) {
+    const leg = new THREE.Group();
+    leg.position.set(0, 1.2, z);
+    body.add(leg);
+    add(leg, box(0.5, 1.0, 0.45), suit, 0, -0.55, 0);
+    add(leg, box(1.1, 0.3, 0.5), 0xd8343a, 0.25, -1.05, 0);                        // sapatão
+    legs.push(leg);
+  }
+  const torso = new THREE.Group();
+  torso.position.y = 1.2;
+  body.add(torso);
+  add(torso, box(0.95, 1.1, 1.1), suit, 0, 0.55, 0);
+  for (const [y, z] of [[0.3, 0.3], [0.75, -0.25], [0.5, -0.05]]) add(torso, box(0.06, 0.2, 0.2), dots, 0.49, y, z);   // bolinhas e botões
+  for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2; add(torso, box(0.3, 0.16, 0.3), i % 2 ? 0xf4ecd8 : dots, Math.cos(a) * 0.5, 1.15, Math.sin(a) * 0.55).rotation.y = -a; }   // gola de babados
+  add(torso, ball(0.5, 1), 0xf4ecd8, 0, 1.65, 0);
+  for (const z of [-0.18, 0.18]) {
+    add(torso, box(0.06, 0.26, 0.1), 0x2a60c0, 0.46, 1.78, z);                    // olhos pintados
+    add(torso, box(0.08, 0.08, 0.08), 0x1a1020, 0.49, 1.74, z);
+  }
+  add(torso, ball(0.15, 0), 0xff1a1a, 0.52, 1.62, 0, { fog: false });              // nariz
+  add(torso, box(0.06, 0.1, 0.45), 0xd8343a, 0.46, 1.45, 0);                      // boca
+  for (const z of [-0.45, 0.45]) add(torso, ball(0.32, 0), wig, -0.05, 1.75, z);   // peruca
+  add(torso, cone(0.26, 0.6, 6), hat, 0, 2.3, 0).rotation.z = -0.25;
+  add(torso, ball(0.1, 0), 0xf0c030, 0.08, 2.6, 0);
+  for (const z of [-0.65, 0.65]) {
+    const arm = add(torso, box(0.25, 0.95, 0.25), suit, 0.1, armsUp ? 1.25 : 0.65, z);
+    arm.rotation.x = armsUp ? Math.sign(z) * -0.6 : Math.sign(z) * 0.2;
+    if (!armsUp) arm.rotation.z = 0.9;
+    add(torso, ball(0.17, 0), 0xf4ecd8, armsUp ? 0.1 : 0.55, armsUp ? 1.75 : 0.95, z * (armsUp ? 1.4 : 1));   // luvas
+  }
+  let walk = 0;
+  return {
+    roll(step) {
+      walk += step * 2.4;
+      legs[0].rotation.z = Math.sin(walk) * 0.5;
+      legs[1].rotation.z = -Math.sin(walk) * 0.5;
+      torso.rotation.x = Math.sin(walk) * 0.12;
+      body.position.y = Math.abs(Math.sin(walk)) * 0.15;
+    },
+  };
+}
+
 const BUILDERS = {
   stalactite(body) {
     const down = (r, h) => { const g = cone(r, h); g.rotateX(Math.PI); return g; };   // ponta para baixo, cravada no chão
@@ -488,6 +534,33 @@ const BUILDERS = {
     add(head, cone(0.8, 1.6, 6), 0x8a48c0, 0, 3.1, 0).rotation.z = -0.3;
     add(head, ball(0.25, 0), 0xf0d030, 0.25, 3.95, 0);
     add(body, box(1.6, 0.25, 1.6), 0x5a3a2a, -0.4, 0.12, 0.3);   // pedaço da placa em que estava presa
+  },
+  clown(body) {                                      // palhaço de frente para +x: sapatões, macacão de bolinhas, gola de babados, peruca
+    return clownFigure(body, { suit: 0xe84a90, dots: 0xf0c030, wig: 0xf07a20, hat: 0x2a60c0, armsUp: true });
+  },
+  clownJuggler(body) {                               // parado numa faixa, jogando três bolas para o alto
+    const figure = clownFigure(body, { suit: 0x38b060, dots: 0xf4ecd8, wig: 0x2aa0b0, hat: 0xd8343a, armsUp: false });
+    const balls = [0xd8343a, 0xf0c030, 0x2aa0b0].map((color, i) => add(body, ball(0.2, 0), color, 0, 3.4 + i * 0.5, 0, { fog: false }));
+    // As bolas seguem o relógio (repetir a conta no mesmo quadro não muda nada): giram num arco por cima da cabeça.
+    const juggle = () => { const time = performance.now() / 1000; balls.forEach((mesh, i) => { const a = time * 6 + i * 2.1; mesh.position.set(0.55 + Math.cos(a) * 0.15, 3.3 + Math.abs(Math.sin(a)) * 1.4, Math.sin(a) * 0.55); }); };
+    balls[0].onBeforeRender = juggle;
+    return figure;
+  },
+  coasterCart(body) {                                // trem de dois carrinhos de frente para +x, engatados, com bancos e travas
+    for (const [x, color] of [[1.6, 0xd8343a], [-1.6, 0xf0c030]]) {
+      add(body, box(2.9, 0.7, 2.0), 0x2a2a2e, x, 0.45, 0);                          // chassi e rodas por baixo
+      add(body, box(2.8, 0.9, 2.1), color, x, 1.15, 0);
+      add(body, box(0.25, 0.9, 2.1), 0xf4ecd8, x + 1.3, 1.55, 0);                    // frente alta
+      for (const seat of [-0.5, 0.5]) {
+        add(body, box(0.25, 0.8, 1.8), 0x3a2a40, x + seat, 1.9, 0);                  // encosto
+        add(body, new THREE.TorusGeometry(0.4, 0.07, 4, 8, Math.PI), 0xb8b8c0, x + seat + 0.45, 1.75, 0).rotation.y = Math.PI / 2;   // trava de segurança
+      }
+      for (const z of [-0.95, 0.95]) for (const dx of [-1, 1]) add(body, cylinder(0.28, 0.28, 0.2, 8).rotateX(Math.PI / 2), 0x8a8a90, x + dx, 0.35, z);
+    }
+    add(body, box(0.6, 0.25, 0.25), 0x5a5a60, 0, 0.6, 0);                            // engate
+    add(body, box(0.15, 0.3, 0.5), 0xfff0a0, 3.1, 1.3, 0, { fog: false });           // farol do primeiro carrinho
+    add(body, box(0.1, 0.5, 1.0), 0xff3040, -3.1, 1.1, 0, { fog: false });           // lanterna do último
+    return { roll() {} };
   },
   // ---- Fim do Mundo ----
   slab(body) {                                       // pedaço de viaduto: laje de concreto, asfalto por cima e vergalhões

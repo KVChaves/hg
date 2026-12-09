@@ -52,6 +52,9 @@ export const OBSTACLE_TYPES = {
   bumperCar: { id: 'bumperCar', keep: 0.55, spin: 1.2, hitText: 'NO CARRINHO DE BATE-BATE', halfLength: 1.4, halfWidth: 1.0, damage: 0.15, hp: 80, debris: [0xd8343a, 0x2a2a2e, 0xf0d030] },
   teacup: { id: 'teacup', keep: 0.6, spin: 1.6, hitText: 'NA XICARA', halfLength: 1.7, halfWidth: 1.7, damage: 0.14, hp: 70, debris: [0xe84a90, 0xf4ecd8, 0x70c8e8] },
   clownHead: { id: 'clownHead', keep: 0.45, spin: 1.0, hitText: 'NA CABECA DO PALHACO', halfLength: 1.5, halfWidth: 1.6, damage: 0.2, hp: 90, debris: [0xf4ecd8, 0xe02020, 0xf07a20] },
+  clown: { id: 'clown', keep: 0.65, spin: 0.9, hitText: 'NO PALHACO', halfLength: 0.9, halfWidth: 0.9, damage: 0.12, hp: 50, debris: [0xf4ecd8, 0xe02020, 0x2a60c0, 0xf0c030] },
+  clownJuggler: { id: 'clownJuggler', keep: 0.6, spin: 1.0, hitText: 'NO PALHACO MALABARISTA', halfLength: 1.0, halfWidth: 1.0, damage: 0.14, hp: 60, debris: [0xf4ecd8, 0xe84a90, 0x38b060, 0xf0c030] },
+  coasterCart: { id: 'coasterCart', keep: 0.35, spin: 1.4, hitText: 'NO CARRINHO DA MONTANHA-RUSSA', halfLength: 3.4, halfWidth: 1.1, damage: 0.2, hp: 130, debris: [0xd8343a, 0xf0c030, 0x2a2a2e] },
   // Fim do Mundo
   slab: { id: 'slab', keep: 0.2, spin: 1.8, hitText: 'NO CONCRETO', halfLength: 1.4, halfWidth: 1.8, damage: 0.3, hp: 160, debris: [0x7a746e, 0x5a5450, 0x5a2a1a] },
   wreck: { id: 'wreck', keep: 0.35, spin: 1.4, hitText: 'NA CARCACA', halfLength: 2.0, halfWidth: 1.1, damage: 0.22, hp: 120, debris: [0x4a3a34, 0x2a2224, 0xff8a20] },

@@ -21,7 +21,7 @@ const ROCK = { wall: '#6e6c6a', speckle: ['#8a8784', '#54524f', '#9c9a94', '#4a4
 const CLOUD_BELOW = 38;                               // o mar de nuvens fica tantos metros abaixo do ponto mais baixo da estrada
 
 export const ALPS = {
-  id: 'alps', name: 'ALPES', music: 'winterMountain',
+  id: 'alps', name: 'ALPES', music: 'alps',
   challenge: ['SERPENTINA: CURVAS FECHADAS DESCENDO O PICO. FREIE ANTES DE CADA UMA', 'NO CUME, SALTO ENTRE DOIS PICOS: CHEGUE EMBALADO OU CAI NAS NUVENS'],
   sky: 0xc4dcf2, fog: [90, 540], cabinTint: 0xf0f4fa,
   // `banks` negativo: a estrada vai pela crista e o chão despenca dos dois lados (de 12 a 85 m do centro, 95 m abaixo).

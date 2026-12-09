@@ -72,6 +72,11 @@ export const HAZARD_KINDS = {
   bumperCars: { obstacle: 'bumperCar', motion: 'cross', speed: 6.5, warning: 0.9, range: 72, opening: true },
   teacupSpin: { obstacle: 'teacup', motion: 'cross', speed: 5, warning: 1, range: 74, opening: true },
   clownHeads: { obstacle: 'clownHead', motion: 'static', lanes: [2.5, 5.5], idle: true },
+  // Palhaços soltos pelo parque: uns atravessam a pista gingando, outros ficam parados numa faixa fazendo malabares.
+  clownCrossing: { obstacle: 'clown', motion: 'cross', speed: 3.6, warning: 1, range: 74, opening: true },
+  clownJuggler: { obstacle: 'clownJuggler', motion: 'static', lanes: [1.5, 5.5], idle: true },
+  // Carrinhos da montanha-russa andando pelo trilho, no sentido da corrida (o perigo vai com `along: 'coaster'`).
+  coasterTrain: { obstacle: 'coasterCart', motion: 'drive', speed: 11, lanes: [1.5, 5], travel: 110, idle: true },
   // Fim do Mundo: pedaço de viaduto que despenca, carro capotado pegando fogo (e a chuva de meteoros, lá de cima).
   slabFall: { obstacle: 'slab', motion: 'drop', height: 13, lanes: [0.5, 6], warning: 1.4, range: 64 },
   burningWreck: { obstacle: 'wreck', motion: 'static', lanes: [2.5, 5.5], idle: true },

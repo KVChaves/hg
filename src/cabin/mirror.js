@@ -52,6 +52,7 @@ export function createMirror(parent, car, rig) {
 
   const camera = new THREE.PerspectiveCamera(33, FRAME_W / FRAME_H, 0.1, MIRROR_FAR);
   camera.rotation.order = 'YXZ';
+  camera.userData.noReflections = true;             // o retrovisor não redesenha os espelhos da casa dos espelhos (world/mirrorSurface.js)
   const eyePosition = new THREE.Vector3();
 
   // Redesenhar a cena inteira a cada quadro custa quase o mesmo que a vista da frente; num espelho deste tamanho

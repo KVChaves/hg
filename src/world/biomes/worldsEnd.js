@@ -163,7 +163,7 @@ function brokenSignGate(g, { postX, span }) {
 }
 
 export const WORLDS_END = {
-  id: 'worldsEnd', name: 'FIM DO MUNDO', music: 'fireFactory',
+  id: 'worldsEnd', name: 'FIM DO MUNDO', music: 'worldsEnd',
   challenge: ['DESCIDA DO PREDIO CAIDO: LADEIRA INGREME E SEM MURETA', 'METEOROS E CONCRETO CAINDO: OLHE A SOMBRA NO CHAO'],
   sky: 0x4a1a12, fog: [24, 320], cabinTint: 0xf0a888,
   // Avenidas largas e retas (a do prédio caído precisa de reta longa), duas curvas fechadas.

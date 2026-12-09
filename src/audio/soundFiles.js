@@ -92,7 +92,12 @@ export const PHASE_MUSIC = {
   saltFlats: 'assets/audio/music/salt-flats.mp3',
   stormSwamp: 'assets/audio/music/storm-swamp.mp3',
   kingsRoad: 'assets/audio/music/kings-road.mp3',
-  piratePort: 'assets/audio/music/pirate-port.mp3',   // ainda sem música própria: usa a da praia (troque por pirate-port.mp3)
+  piratePort: 'assets/audio/music/pirate-port.mp3',
+  coalMine: 'assets/audio/music/coal-mine.mp3',
+  alps: 'assets/audio/music/alpes.mp3',
+  amusementPark: 'assets/audio/music/park.mp3',
+  worldsEnd: 'assets/audio/music/end-of-the-world.mp3',
+  inferno: 'assets/audio/music/inferno.mp3',
 };
 
 

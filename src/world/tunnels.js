@@ -278,6 +278,7 @@ function addGlowingEdges(group, { start, length }, colors) {
 // Um túnel escuro (`tunnel.dark`) usa o próprio visual (`dark.style`, por cima do estilo do bioma).
 export function buildTunnels(group, layout, style) {
   for (const tunnel of layout.tunnels) {
+    if (tunnel.mirror) continue;                     // casa dos espelhos: o bioma desenha (amusementPark.js)
     if (tunnel.open) { addOpenTunnel(group, tunnel, style); continue; }
     addSolidTunnel(group, tunnel, tunnel.dark ? { ...style, ...tunnel.dark.style } : style);
     if (tunnel.dark?.glowEdges) addGlowingEdges(group, tunnel, tunnel.dark.glowEdges);

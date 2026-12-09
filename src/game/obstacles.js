@@ -47,6 +47,7 @@ const OBSTACLE_SOUND = {
   barrels: 'obstacleMetal', antenna: 'obstacleMetal', rover: 'obstacleMetal', minecart: 'obstacleMetal',
   coalPile: 'obstacleRock', caveRock: 'obstacleRock',
   bumperCar: 'obstacleMetal', teacup: 'obstacleCrystal', clownHead: 'obstacleWood',
+  clown: 'obstacleFlesh', clownJuggler: 'obstacleFlesh', coasterCart: 'obstacleMetal',
   slab: 'obstacleRock', wreck: 'obstacleMetal',
   bonePillar: 'obstacleRock', cage: 'obstacleMetal', stakes: 'obstacleWood',
 };

@@ -549,7 +549,25 @@ const BUILDERS = {
     addSign(group, dist - SIGN_AHEAD, diamondSign(ctx => { ctx.fillRect(13, 7, 6, 10); ctx.fillRect(10, 17, 4, 7); ctx.fillRect(18, 17, 4, 7); ctx.fillRect(19, 9, 6, 2); }));
     onUpdate?.(time => { const on = Math.floor(time * 2) % 2 === 0; for (const mesh of lights) mesh.visible = on; });
   },
+
+  // Parque de Diversões: trilha de confete por onde os palhaços atravessam, e placa com a cara de um palhaço.
+  clownCrossing(group, { dist }) {
+    crossingTrail(group, dist, 0xe84a90, 2.5);
+    for (let i = 0; i < 18; i++) {
+      const dot = new THREE.PlaneGeometry(0.35, 0.35).rotateX(-Math.PI / 2);
+      put(group, dot, solid([0xf0c030, 0x2aa0b0, 0xf4ecd8][i % 3], { polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }), spot(dist - 1 + (i * 0.37) % 2, -HALF - 2 + i * (TRACK_WIDTH + 4) / 17, 0.04, true));
+    }
+    addSign(group, dist - SIGN_AHEAD, CLOWN_SIGN());
+  },
+  clownJuggler(group, { dist }) { addSign(group, dist - SIGN_AHEAD, CLOWN_SIGN()); },
 };
+
+// Cara de palhaço no losango amarelo: peruca dos lados, olhos e nariz.
+const CLOWN_SIGN = () => diamondSign(ctx => {
+  ctx.fillRect(12, 10, 8, 12); ctx.fillRect(8, 11, 3, 5); ctx.fillRect(21, 11, 3, 5);
+  ctx.fillStyle = '#f0c020'; ctx.fillRect(13, 13, 2, 2); ctx.fillRect(17, 13, 2, 2); ctx.fillRect(13, 19, 6, 1);
+  ctx.fillStyle = '#e02020'; ctx.fillRect(15, 16, 2, 2);
+});
 
 export function buildHazardSites(group, layout, onUpdate) {
   for (const site of layout.hazards) BUILDERS[site.kind]?.(group, site, onUpdate);

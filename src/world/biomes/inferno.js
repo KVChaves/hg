@@ -195,7 +195,7 @@ function hellGate(g, { postX, span }) {
 }
 
 export const INFERNO = {
-  id: 'inferno', name: 'INFERNO', music: 'fireFactory',
+  id: 'inferno', name: 'INFERNO', music: 'inferno',
   challenge: ['BEIRA DO ABISMO SEM MURETA: SEGURE A TRAJETORIA', 'CURVAS LONGAS EM VOLTA DOS POCOS: SEGURE O DRIFT E ENCHA O NITRO'],
   sky: 0x220606, fog: [12, 190], cabinTint: 0xff9a80,
   // Poucas curvas fechadas e longas voltas largas (drift sustentado), sobe e desce entre agulhas de basalto.

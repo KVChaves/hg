@@ -5,6 +5,7 @@ import { JUMP_WALL } from '../game/mapLayout.js';
 import { CLIFF_EDGE, nearestIndex, track, trackAt, TWIST_RADIUS } from './track.js';
 import { pixelTexture, imageCanvas, useImage } from './textures.js';
 import { wallTexture } from './tunnels.js';
+import { ctxText, textWidth } from '../art/font.js';
 
 // Aparência dos trechos épicos: o salto (rampa e plataformas de pedra sobre água ou abismo) e o tubo em que a estrada gira.
 
@@ -690,12 +691,109 @@ function addFallenBuilding(group, { start, length, half, below }, onUpdate) {
   });
 }
 
+// Montanha-russa (Parque de Diversões): o chão é o próprio trilho. Dormentes escuros atravessados com frestas, vários
+// pares de trilhos vermelhos correndo junto com a pista, longarinas vermelhas grossas nas beiradas (sem mureta: é só
+// para ver onde acaba) com lâmpadas, e cavaletes de treliça descendo até o chão. Na entrada, a plataforma de embarque
+// com o letreiro. Cada pedaço do trecho (mapLayout.placeCoaster) desenha o seu; juntos eles formam o trilho inteiro.
+const COASTER_POST_EVERY = 7, COASTER_BULB_EVERY = 2.5, COASTER_SPINE = 0.9;
+function coasterTexture() {
+  const size = 32, canvas = document.createElement('canvas');
+  canvas.width = canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#0c0612'; ctx.fillRect(0, 0, size, size);                    // vão entre os dormentes
+  for (let y = 0; y < size; y += 8) {
+    ctx.fillStyle = '#4a3a52'; ctx.fillRect(0, y, size, 4);                       // dormente
+    ctx.fillStyle = '#6a5a72'; ctx.fillRect(0, y, size, 1);
+    ctx.fillStyle = '#9a9aa8'; for (const x of [4, 9, 22, 27]) ctx.fillRect(x, y + 2, 1, 1);   // parafusos
+  }
+  for (const x of [5, 24]) {
+    ctx.fillStyle = '#8a1a20'; ctx.fillRect(x, 0, 3, size);                       // trilho
+    ctx.fillStyle = '#ff5a50'; ctx.fillRect(x + 1, 0, 1, size);                   // brilho no topo do trilho
+  }
+  const texture = pixelTexture(canvas);
+  texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+  return texture;
+}
+
+function addCoaster(group, section) {
+  const { start, length, half } = section, from = start - 0.5, to = start + length + 0.5;
+  group.add(new THREE.Mesh(deckGeometry(from, to, half), new THREE.MeshBasicMaterial({ map: coasterTexture(), side: THREE.DoubleSide })));
+  group.add(new THREE.Mesh(slabGeometry(from, to, -half + 0.4, half - 0.4, t => t.y - 0.05, t => t.y - COASTER_SPINE), new THREE.MeshBasicMaterial({ color: 0x2a1a30 })));
+  const rail = new THREE.MeshBasicMaterial({ color: 0xd8343a });
+  for (const side of [-1, 1]) group.add(new THREE.Mesh(slabGeometry(from, to, side * half - 0.35, side * half + 0.35, t => t.y + 0.3, t => t.y - 0.6), rail));
+
+  // Cavaletes: dois pilares por ponto, com travessas, do trilho até o chão do parque.
+  const unit = new THREE.BoxGeometry(1, 1, 1), matrix = new THREE.Matrix4(), position = new THREE.Vector3(), scale = new THREE.Vector3(), rotation = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
+  const pieces = [];
+  for (let d = (COASTER_POST_EVERY - (start % COASTER_POST_EVERY)) % COASTER_POST_EVERY; d <= length; d += COASTER_POST_EVERY) {
+    const t = trackAt(start + d), yaw = Math.atan2(-t.tx, -t.tz), top = t.y - COASTER_SPINE;
+    const feet = [-1, 1].map(side => {
+      const lateral = side * (half - 1.2), x = t.x - t.tz * lateral, z = t.z + t.tx * lateral;
+      return { x, z, ground: track.heightAt(x, z) - 0.6 };
+    });
+    for (const { x, z, ground } of feet) if (top - ground > 0.3) pieces.push({ x, y: (top + ground) / 2, z, w: 0.6, h: top - ground, d: 0.6, yaw });
+    const low = Math.max(...feet.map(foot => foot.ground));
+    for (let y = top - 3.5; y > low + 1; y -= 4) pieces.push({ x: t.x, y, z: t.z, w: (half - 1.2) * 2, h: 0.3, d: 0.3, yaw });
+  }
+  if (pieces.length) {
+    const posts = new THREE.InstancedMesh(unit, new THREE.MeshBasicMaterial({ color: 0x6a5a7a }), pieces.length);
+    pieces.forEach(({ x, y, z, w, h, d, yaw }, i) => {
+      rotation.setFromAxisAngle(up, yaw);
+      posts.setMatrixAt(i, matrix.compose(position.set(x, y, z), rotation, scale.set(w, h, d)));
+    });
+    enableCulling(posts);
+    group.add(posts);
+  }
+
+  // Lâmpadas nas duas longarinas, alternando amarelo e rosa.
+  const bulbs = [];
+  for (let d = 0; d <= length; d += COASTER_BULB_EVERY) for (const side of [-1, 1]) {
+    const t = trackAt(start + d), lateral = side * half;
+    bulbs.push([t.x - t.tz * lateral, t.y + 0.45, t.z + t.tx * lateral]);
+  }
+  for (const [parity, color] of [[0, 0xffe080], [1, 0xe84a90]]) {
+    const mine = bulbs.filter((_, i) => Math.floor(i / 2) % 2 === parity);
+    const mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(0.3, 0.3, 0.3), new THREE.MeshBasicMaterial({ color, fog: false }), mine.length);
+    mine.forEach(([x, y, z], i) => mesh.setMatrixAt(i, matrix.compose(position.set(x, y, z), rotation.identity(), scale.set(1, 1, 1))));
+    enableCulling(mesh);
+    group.add(mesh);
+  }
+  if (Math.abs(start - section.coaster.start) < 0.01) addCoasterStation(group, start, half);
+}
+
+// Plataforma de embarque no pé da subida: pilares listrados, telhado roxo e o letreiro aceso.
+function addCoasterStation(group, at, half) {
+  const t = trackAt(at - 6), yaw = Math.atan2(-t.tx, -t.tz), station = new THREE.Group();
+  station.position.set(t.x, t.y, t.z);
+  station.rotation.y = yaw;
+  const box = (w, h, d, x, y, z, color, extra) => {
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshBasicMaterial({ color, ...extra }));
+    mesh.position.set(x, y, z);
+    station.add(mesh);
+  };
+  for (const side of [-1, 1]) for (const z of [-5, 5]) for (let y = 0; y < 8; y++) box(0.7, 1, 0.7, side * (half + 1.6), y + 0.5, z, y % 2 ? 0xf4ecd8 : 0xd8343a);
+  box(half * 2 + 5, 0.6, 13, 0, 8.3, 0, 0x2a1438);
+  for (let x = -half - 2; x <= half + 2; x += 1.2) box(0.35, 0.35, 0.35, x, 7.9, 6.5, 0xffe080, { fog: false });
+  const canvas = document.createElement('canvas');
+  canvas.width = 96; canvas.height = 16;
+  const ctx = canvas.getContext('2d'), text = 'MONTANHA-RUSSA';
+  ctx.fillStyle = '#5a2a7a'; ctx.fillRect(0, 0, 96, 16);
+  ctx.fillStyle = '#f0c030'; ctx.fillRect(0, 0, 96, 1); ctx.fillRect(0, 15, 96, 1);
+  ctxText(ctx, text, Math.round(48 - textWidth(text) / 2), 5, '#ffe080');
+  const sign = new THREE.Mesh(new THREE.PlaneGeometry(18, 3), new THREE.MeshBasicMaterial({ map: pixelTexture(canvas), fog: false, side: THREE.DoubleSide }));
+  sign.position.set(0, 10.2, 6.4);
+  station.add(sign);
+  group.add(station);
+}
+
 export function buildEpicSections(group, layout, biome, onUpdate) {
   for (const section of layout.epics) {
     if (section.type === 'twist') {
       addTube(group, section, biome.epic.tube);
     } else if (section.type === 'castle') {
       addRiver(group, section, section.water, biome.epic.abyss, false, onUpdate);   // o fosso; o resto é de castle.js
+    } else if (section.type === 'bridge' && section.style === 'coaster') {
+      addCoaster(group, section);                    // sem rio embaixo: o trilho passa por cima do parque
     } else if (section.type === 'bridge' && section.style === 'ship') {
       addShipCrossing(group, section);               // o mar em volta já é do bioma (Porto dos Piratas)
     } else if (section.type === 'bridge') {

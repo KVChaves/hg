@@ -15,7 +15,7 @@ const AMBER = 0xffc870;
 const roofAt = lateral => TUNNEL_HEIGHT * Math.sqrt(Math.max(0, 1 - (lateral / TUNNEL_HALF_WIDTH) ** 2));
 
 export const COAL_MINE = {
-  id: 'coalMine', name: 'MINA DE CARVAO', music: 'fireFactory',
+  id: 'coalMine', name: 'MINA DE CARVAO', music: 'coalMine',
   challenge: ['A MINA INTEIRA FICA NO ESCURO: SIGA AS LAMPADAS', 'PEDRAS CAEM DO TETO E VAGONETAS ANDAM NOS TRILHOS'],   // aparece no pop-up de antes da largada
   sky: 0x0a0806, fog: [5, 95], cabinTint: 0xe8b880,
   night: true,                                       // faróis acesos a corrida toda

@@ -379,6 +379,51 @@ function placeLedges(plan, placer, layout) {
   }
 }
 
+// Montanha-russa (`coaster`: { zone, rise, ramp, hills: [altura, onda], half, below, chunk, fallLabel }): o trecho de
+// curvas onduladas marcado no traçado (track.zones, `shape.waves`) vira um trilho elevado sem mureta que sobe e desce
+// sem parar. O carro fica colado no trilho (sem voo livre: o trilho segura como o de um carrinho de verdade), mas quem
+// sai pela beirada cai lá embaixo. O trecho é dividido em pedaços de `chunk` m: quem cai volta ao começo do pedaço
+// em que estava, não ao começo da montanha-russa inteira.
+function placeCoaster(plan, placer, layout) {
+  const zone = track.zones[plan.zone];
+  if (!zone) return;
+  const { start, length } = zone, { rise, ramp, half = BRIDGE_HALF, below = 1, chunk = 160 } = plan, [hill, wave] = plan.hills;
+  placer.reserve(start - EPIC_MARGIN, start + length + EPIC_MARGIN);
+  forEachSample(start, length, (i, d) => {
+    const envelope = easing(Math.min(1, d / ramp, (length - d) / ramp));
+    track.lift[i] = envelope * (rise + hill * Math.sin(2 * Math.PI * d / wave));
+    track.py[i] += track.lift[i];
+    track.bridge[i] = 2;
+    track.bridgeHalf[i] = half;
+    track.epic[i] = 1;
+    track.wall[i] = half + BRIDGE_REACH - BRIDGE_HALF;
+  });
+  const pieces = Math.max(1, Math.round(length / chunk));
+  for (let n = 0; n < pieces; n++) {
+    const from = start + length * n / pieces, to = start + length * (n + 1) / pieces;
+    const section = { type: 'bridge', style: 'coaster', start: from, length: to - from, gaps: [[from, to]], respawn: from - RESPAWN_BACK, water: 0, below, fallLabel: plan.fallLabel ?? 'CAIU', half, rise, ramp, coaster: { start, length } };
+    layout.epics.push(section);
+    track.bridges.push(section);
+  }
+}
+
+// Casa dos espelhos (`mirror`: { length: [min, max] }): túnel fechado numa reta quase perfeita, com espelhos de verdade
+// nas duas paredes e no teto (world/mirrorSurface.js). Pede reta porque cada espelho é um plano só: tenta as mais
+// retas primeiro e aceita uma curva bem aberta se a pista não tiver nada melhor.
+const MIRROR_CURVES = [1 / 900, 1 / 500, 1 / 300, 1 / 180];
+function placeMirrorHouse(plan, placer, layout) {
+  const length = plan.length[0] + placer.random() * (plan.length[1] - plan.length[0]);
+  for (const maxCurve of MIRROR_CURVES) {
+    const start = placer.seek(TUNNEL_MARGIN, length + TUNNEL_MARGIN, maxCurve);
+    if (start === null) continue;
+    placer.reserve(start - TUNNEL_MARGIN, start + length + TUNNEL_MARGIN);
+    layout.tunnels.push({ start, length, open: false, mirror: true });
+    narrowWalls(placer, start, length);
+    markEnclosed(start, length);
+    return;
+  }
+}
+
 // Trecho escuro: um túnel fechado em que só se enxerga o que brilha (`dark.fog`: neblina [perto, longe] lá dentro).
 function placeDarkTunnel(plan, placer, layout) {
   const length = plan.length[0] + placer.random() * (plan.length[1] - plan.length[0]);
@@ -463,11 +508,23 @@ function placeBoosts(plan, placer, layout) {
 // logo depois da entrada de um túnel fechado (sem ser o escuro). `side`: de que lado da pista vem o perigo.
 // `zone` (hazardKinds.js): só dentro desse trecho da pista (track.zones), com curva ou não. `travel`: o obstáculo anda
 // pela pista; o ponto reserva a reta toda por onde ele vai, para não entrar em salto, túnel ou castelo.
+const ALONG_MARGIN = 50, TIGHT_MARGIN = 28, TIGHT_MAX_CURVE = 1 / 40;                             // `along`: nem na subida do começo do trecho
 const HAZARD_MARGIN = 45, HAZARD_MAX_CURVE = 1 / 70, TUNNEL_HAZARD_IN = 10, TRAVEL_MAX_CURVE = 1 / 30, BEFORE_CASTLE_STOP = 50, TRAVEL_MARGIN = 20, ZONE_MARGIN = 30;   // bichos na mata: mais juntos que os outros perigos   // carruagens: folga curta, cabem mais
 function placeHazards(plans, placer, layout) {
   const random = placer.random;
-  for (const { kind, count, onLedges } of plans) {
-    const tunnels = layout.tunnels.filter(tunnel => !tunnel.open && !tunnel.dark), type = HAZARD_KINDS[kind];
+  for (const { kind, count, onLedges, along, tight } of plans) {
+    const tunnels = layout.tunnels.filter(tunnel => !tunnel.open && !tunnel.dark && !tunnel.mirror), type = HAZARD_KINDS[kind];
+    // `along`: espalhados por igual num trecho do traçado (track.zones) que já é de outra coisa, como os carrinhos que
+    // andam pelo trilho da montanha-russa. Não reservam nada: o trecho inteiro já está reservado.
+    const zone = along ? track.zones[along] : null;
+    if (along) {
+      if (zone) for (let n = 0; n < count; n++) {
+        const room = Math.max(0, zone.length - ALONG_MARGIN - (type.travel ?? 0)), site = { kind, dist: zone.start + ALONG_MARGIN + room * (n + 0.3 + random() * 0.4) / count, side: n % 2 ? 1 : -1 };
+        layout.hazards.push(site);
+        track.hazards.push(site);
+      }
+      continue;
+    }
     // `onLedges`: primeiro um em cada beira de penhasco, vindo do lado fechado (o paredão); os que sobram, onde der.
     const ledgeSpots = onLedges ? track.ledges.map(ledge => ({ dist: ledge.start + ledge.length / 2, side: -ledge.side })) : [];
     for (let n = 0; n < count; n++) {
@@ -497,6 +554,10 @@ function placeHazards(plans, placer, layout) {
       } else {
         dist = placer.seek(HAZARD_MARGIN, HAZARD_MARGIN, HAZARD_MAX_CURVE);
         if (dist !== null) placer.reserve(dist - HAZARD_MARGIN, dist + HAZARD_MARGIN);
+        else if (tight) {                            // `tight`: pista cheia, aceita folga menor e curva mais fechada
+          dist = placer.seek(TIGHT_MARGIN, TIGHT_MARGIN, TIGHT_MAX_CURVE);
+          if (dist !== null) placer.reserve(dist - TIGHT_MARGIN, dist + TIGHT_MARGIN);
+        }
       }
       if (dist === null) continue;
       const site = { kind, dist, side: side ?? (type.uphill ? uphillSide(dist) : random() < 0.5 ? -1 : 1) };
@@ -521,10 +582,10 @@ const WHEEL_MARGIN = 60, WHEEL_MAX_CURVE = 1 / 150;
 function placeWheels(plan, placer, layout) {
   const random = placer.random;
   for (let n = 0; n < (plan.count ?? 1); n++) {
-    const dist = placer.seek(WHEEL_MARGIN, WHEEL_MARGIN, WHEEL_MAX_CURVE) ?? placer.seek(WHEEL_MARGIN, WHEEL_MARGIN, 1 / 70);
+    const dist = placer.seek(WHEEL_MARGIN, WHEEL_MARGIN, WHEEL_MAX_CURVE) ?? placer.seek(WHEEL_MARGIN, WHEEL_MARGIN, 1 / 70) ?? placer.seek(WHEEL_MARGIN * 0.7, WHEEL_MARGIN * 0.7, 1 / 45);
     if (dist === null) return;
     placer.reserve(dist - WHEEL_MARGIN, dist + WHEEL_MARGIN);
-    const wheel = { dist, period: plan.period ?? 26, phase: random(), dir: random() < 0.5 ? -1 : 1 };
+    const wheel = { dist, period: (plan.period ?? 26) * (1 + (n % 3) * 0.12), phase: random(), dir: random() < 0.5 ? -1 : 1 };   // cada roda num ritmo
     track.wheels.push(wheel);
     layout.wheels.push(wheel);
   }
@@ -592,12 +653,14 @@ export function createMapLayout(plan, seed) {
     const range = track.zones[zone];
     if (range) narrowWalls(placer, range.start, range.length, half);
   }
+  if (plan.coaster) placeCoaster(plan.coaster, placer, layout);   // tem lugar marcado no traçado: vem antes dos outros trechos
   if (plan.twist) placeTwist(placer, layout);        // os trechos épicos pedem retas longas: escolhem primeiro
   if (!plan.castle) placeRiverJump(plan.jump ?? {}, placer, layout);   // no castelo, a ponte levadiça é o salto
   if (plan.ledges) placeLedges(plan.ledges, placer, layout);   // antes das pontes: a beira do penhasco pede um lado livre de outros braços
   for (const bridge of [plan.bridge ?? []].flat()) placeBridge(bridge, placer, layout);   // uma ponte ou uma lista delas
   if (plan.split) placeSplits(plan.split, placer, layout);
   if (plan.dark) placeDarkTunnel(plan.dark, placer, layout);
+  if (plan.mirror) placeMirrorHouse(plan.mirror, placer, layout);
   if (plan.storm) placeStorm(plan.storm, placer, layout);
   if (plan.belts) placeBelts(plan.belts, placer, layout);
   if (plan.gusts) placeGusts(plan.gusts, placer, layout);

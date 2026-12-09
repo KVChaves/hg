@@ -3,6 +3,7 @@ import { alignToTwist } from './track.js';
 import { poseRig } from '../game/carRoll.js';
 import { createCarModel } from './car/carModel.js';
 import { cloakLevel } from '../game/cloak.js';
+import { reflectionOnly } from './mirrorSurface.js';
 
 // Visão pela janela (ao virar demais para a esquerda): o piloto põe a cabeça para fora da janela dele e pode olhar
 // para trás e atirar em quem vem atrás. A câmera continua sendo a da cabine, só que com a cabeça deslocada para
@@ -15,6 +16,7 @@ export function createWindowView({ scene, car, initialSpec, seed }) {
   model.group.rotation.order = 'YXZ';
   model.group.visible = false;
   scene.add(model.group);
+  reflectionOnly.add(model.group);                   // escondido na cabine, mas aparece nos espelhos (mirrorSurface.js)
 
   const view = {
     active: false,
@@ -27,7 +29,7 @@ export function createWindowView({ scene, car, initialSpec, seed }) {
     setLights: on => model.setLights(on),
     update(dt) {
       model.roll(car.speed * dt);
-      if (!view.active) return;
+      // A pose é atualizada mesmo fora da janela: os espelhos da casa dos espelhos mostram o carro.
       model.group.position.set(car.wx, car.wy, car.wz);
       model.group.rotation.set(car.pitch, car.yaw, car.roll * ROLL_VISUAL + car.twist);
       if (car.wrecked > 0) poseFlippingCar(model.group, car.flip, car.wrecked);
