@@ -2,6 +2,7 @@ import { SLIPSTREAM_KMH, VIEW } from '../config.js';
 import { drawStartLights } from './uiArt.js';
 import { drawCrosshair } from './crosshair.js';
 import { drawPowerIcons } from './powerIcons.js';
+import { paintHelpIcon } from '../art/roadsideCrew.js';
 import { ctxText, textWidth } from '../art/font.js';
 import { bayer, hash } from '../art/shade.js';
 import { clearClickable } from './panelKit.js';
@@ -15,7 +16,8 @@ const CENTER_X = VIEW.width / 2, CENTER_Y = VIEW.height / 2;
 
 const SLIPSTREAM_MIN_SHOWN = 0.08, SLIPSTREAM_STREAKS = 26, SLIPSTREAM_CENTER_Y = 145, SLIPSTREAM_TOP = 62, SLIPSTREAM_BOTTOM = 228;
 const TOP_MESSAGE_X = 275, TOP_MESSAGE_Y = 32;       // abaixo do título dos feitos, ainda no teto da cabine
-const SUPPLY_BIG_TEXT = 26;                          // mensagens maiores usam a letra pequena para não cobrir o placar
+const SUPPLY_ICON = 26, SUPPLY_BIG_COUNT = 4;       // com mais ganhos que isto, a letra fica pequena para não cobrir o placar
+const SUPPLY_ICON_GAP = 1, SUPPLY_GAP = 8;
 const WRONG_WAY_BLINK = 5;                           // meias-piscadas por segundo do aviso de contramão
 const BURN_FLAMES = 34, BURN_FLAME_HEIGHT = 46, BURN_FRAMES = 12;   // chamas no pé da tela com o carro pegando fogo
 const BURN_COLORS = ['#7a1808', '#d83a10', '#ff8a20', '#ffd060'];
@@ -27,6 +29,30 @@ function centered(ctx, text, y, color, scale = 1) {
   const x = Math.round(CENTER_X - textWidth(text, scale) / 2);
   ctxText(ctx, text, x + 1, y + 1, '#000000', scale);
   ctxText(ctx, text, x, y, color, scale);
+}
+
+const supplyIcons = new Map();                       // cada ícone é pintado uma vez só
+
+function supplyIcon(item) {
+  const key = item.slot?.type.id ?? item.type?.id ?? item.id;
+  if (!supplyIcons.has(key)) supplyIcons.set(key, paintHelpIcon(item));
+  return supplyIcons.get(key);
+}
+
+// O que o jogador acabou de ganhar, em linha: ícone do item e a quantidade ao lado.
+function drawSupplies(ctx, gains) {
+  const scale = gains.length > SUPPLY_BIG_COUNT ? 1 : 2;
+  const widths = gains.map(({ text }) => SUPPLY_ICON + SUPPLY_ICON_GAP + textWidth(text, scale));
+  const total = widths.reduce((sum, width) => sum + width, SUPPLY_GAP * (gains.length - 1));
+  let x = Math.round(TOP_MESSAGE_X - total / 2);
+  const textY = TOP_MESSAGE_Y + (scale === 1 ? 4 : 0), iconY = TOP_MESSAGE_Y - 6;
+  gains.forEach(({ item, text }, i) => {
+    ctx.drawImage(supplyIcon(item), x, iconY);
+    const textX = x + SUPPLY_ICON + SUPPLY_ICON_GAP;
+    ctxText(ctx, text, textX + 1, textY + 1, '#000000', scale);
+    ctxText(ctx, text, textX, textY, '#6fe070', scale);
+    x += widths[i] + SUPPLY_GAP;
+  });
 }
 
 export const GRID_PORTRAIT = { width: 76, height: 38 };
@@ -213,11 +239,7 @@ export function createHud(canvas, { chat, matchTable, isTableHeld, killFeed, pau
     drawSlipstream();
     if (weapon.isReloading) centered(ctx, 'RECARREGANDO', 214, '#e8d8c0');
     if (traps.notice.time > 0) centered(ctx, traps.notice.text, 228, traps.notice.good ? '#6fe070' : '#f06050');
-    if (roadsideHelp.messageTime > 0) {
-      const scale = roadsideHelp.message.length > SUPPLY_BIG_TEXT ? 1 : 2, x = Math.round(TOP_MESSAGE_X - textWidth(roadsideHelp.message, scale) / 2);
-      ctxText(ctx, roadsideHelp.message, x + 1, TOP_MESSAGE_Y + 1, '#000000', scale);
-      ctxText(ctx, roadsideHelp.message, x, TOP_MESSAGE_Y, '#6fe070', scale);
-    }
+    if (roadsideHelp.messageTime > 0) drawSupplies(ctx, roadsideHelp.message);
     if (weapon.hitPartTime > 0 && weapon.hitPart) centered(ctx, `${weapon.hitPart}!`, 198, '#ff8040');
     if (weapon.outOfAmmo > 0) centered(ctx, 'SEM MUNICAO', 214, '#f06050');
     if (!TOUCH && !isLocked() && !spectator.active && !pause.isOpen) centered(ctx, 'CLIQUE PARA CAPTURAR O MOUSE', 150, '#e8d8c0');

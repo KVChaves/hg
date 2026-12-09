@@ -175,9 +175,9 @@ function rewardKillFor(racer, victim, context = {}) {
   const supplies = roadsideHelp.suppliesFor(racer);
   if (!supplies) return;
   const someoneBehind = race.field.some(other => other !== racer && other.dist < racer.dist && !race.hasFinished(other));
-  const labels = giveKillReward(supplies, { ...context, gap: gapToLeader(racer, race.field), someoneBehind, pact: Boolean(racer.isPlayer && car.parts.pact) });
+  const gains = giveKillReward(supplies, { ...context, gap: gapToLeader(racer, race.field), someoneBehind, pact: Boolean(racer.isPlayer && car.parts.pact) });
   if (!racer.isPlayer) return;
-  roadsideHelp.showMessage(labels.map(label => `+${label}`).join(' '));
+  roadsideHelp.showMessage(gains);
   audio.playWorldSound('itemCollected', 0, 0);
 }
 
@@ -354,14 +354,13 @@ const lapSupplies = createLapSupplies({
   race,
   suppliesFor: racer => roadsideHelp.suppliesFor(racer),
   onPlayerSupplied: ({ nitro, ammo, extinguisher, items }) => {
-    const percent = value => `${Math.round(value * 100)}%`;
     featFeed.announce('SUPRIMENTOS', { color: '#6fe070' });
-    roadsideHelp.showMessage([nitro > 0 && `+NITRO ${percent(nitro)}`, ammo > 0 && `+MUNICAO ${percent(ammo)}`, extinguisher > 0 && `+EXTINTOR ${percent(extinguisher)}`, ...items.map(label => `+${label}`)].filter(Boolean).join(' '));
+    roadsideHelp.showMessage([{ id: 'nitro', amount: nitro }, { id: 'ammo', amount: ammo }, { id: 'extinguisher', amount: extinguisher }, ...items]);
     audio.playWorldSound('itemCollected', 0, 0);
   },
   onLeaderReward: ({ ammo, extinguisher, items }) => {
     featFeed.announce('BONUS DO LIDER', { color: '#ffe060' });
-    roadsideHelp.showMessage([ammo > 0 && `+MUNICAO ${Math.round(ammo * 100)}%`, extinguisher > 0 && `+EXTINTOR ${Math.round(extinguisher * 100)}%`, ...items.map(label => `+${label}`)].filter(Boolean).join(' '));
+    roadsideHelp.showMessage([{ id: 'ammo', amount: ammo }, { id: 'extinguisher', amount: extinguisher }, ...items]);
     audio.playWorldSound('itemCollected', 0, 0);
   },
 });

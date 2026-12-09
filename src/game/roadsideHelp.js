@@ -116,6 +116,26 @@ export function itemLabel({ id, slot, amount }) {
   return amount ? `${HELP_ITEMS[id]} ${Math.round(amount * 100)}%` : HELP_ITEMS[id];
 }
 
+// Aviso do que o jogador ganhou: um ícone por item. O que vem em tanque mostra a porcentagem; item de bagageiro,
+// quantas cargas. `gains` são itens como os do NPC: { id, amount }, { slot } ou { type }.
+function summarize(gains) {
+  const traps = new Map(), entries = [];
+  for (const item of gains) {
+    const type = item.slot?.type ?? item.type;
+    if (!type) {
+      if (item.amount > 0) entries.push({ item, text: `+${Math.round(item.amount * 100)}%` });
+      continue;
+    }
+    let entry = traps.get(type.id);
+    if (!entry) {
+      traps.set(type.id, entry = { item: { type }, count: 0 });
+      entries.push(entry);
+    }
+    entry.text = `+${++entry.count}`;
+  }
+  return entries;
+}
+
 // Um dos dois NPCs sempre oferece nitro; o outro traz o que mais falta ao piloto (fora o nitro).
 function chooseItems(supplies) {
   const best = Object.entries(supplies.levels())
@@ -132,17 +152,17 @@ export function createRoadsideHelp({ race, car, weapon, traps, onPlayerOffer, on
     supplies: racer.isPlayer ? playerSupplies(car, weapon, traps) : opponentSupplies(racer),
   }]));
   const help = {
-    message: '', messageTime: 0, update, reset, canPickUp: racer => canPickUp(racer),
+    message: [], messageTime: 0, update, reset, canPickUp: racer => canPickUp(racer),
     offerFor: racer => states.get(racer).offer,
     suppliesFor: racer => states.get(racer).supplies,
-    showMessage(text) {
-      help.message = text;
+    showMessage(gains) {
+      help.message = summarize(gains);
       help.messageTime = MESSAGE_TIME;
     },
   };
 
   function reset() {
-    help.message = '';
+    help.message = [];
     help.messageTime = 0;
     for (const [racer, state] of states) {
       setOffer(racer, state, null);
@@ -213,7 +233,7 @@ export function createRoadsideHelp({ race, car, weapon, traps, onPlayerOffer, on
     state.supplies.give[item.id](item);
     state.offer.taken = true;
     if (!racer.isPlayer) { racer.errand = null; return; }
-    help.showMessage(`+${itemLabel(item)}`);
+    help.showMessage([item]);
     onPlayerPickup(item);
   }
 

@@ -48,7 +48,7 @@ export function createLapSupplies({ race, suppliesFor, onPlayerSupplied, onLeade
     const isLeader = race.order[0]?.name === racer.name;
     const contents = deliver(racer, contentsFor(racer, share, isLeader));
     if (!racer.isPlayer) return;
-    const report = { nitro: contents.nitro / (racer.nitroCapacity ?? 1), ammo: share, extinguisher: share, items: contents.items.map(item => item.type.label) };
+    const report = { nitro: contents.nitro / (racer.nitroCapacity ?? 1), ammo: share, extinguisher: share, items: contents.items };
     if (isLeader) onLeaderReward(report);
     else onPlayerSupplied(report);
   }

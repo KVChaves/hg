@@ -51,15 +51,14 @@ export function pickKillItem({ points, gap = 0, someoneBehind = true, pact = fal
 }
 
 // `supplies` é o que roadsideHelp.suppliesFor(piloto) devolve; `gap` é a distância (m) de quem abateu até o líder.
-// Entrega os itens e devolve os nomes.
+// Entrega os itens e devolve o que entregou, para o aviso na tela.
 export function giveKillReward(supplies, { gap = 0, someoneBehind, pact, ...context }) {
   const points = killPoints(context), amount = points * POINT_SHARE;
   const nitro = (points + nitroDistancePoints(gap)) * POINT_SHARE;
-  const percent = value => Math.round(value * 100);
   supplies.give.ammo({ amount });
   supplies.give.nitro({ amount: nitro });
   supplies.give.extinguisher({ amount });
   const type = pickKillItem({ points, gap, someoneBehind, pact, slots: supplies.slots() });
   if (type) supplies.give.trapOfType({ type });
-  return [`MUNICAO ${percent(amount)}%`, `NITRO ${percent(nitro)}%`, `EXTINTOR ${percent(amount)}%`, ...(type ? [type.label] : [])];
+  return [{ id: 'ammo', amount }, { id: 'nitro', amount: nitro }, { id: 'extinguisher', amount }, ...(type ? [{ type }] : [])];
 }
