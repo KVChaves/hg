@@ -1,4 +1,5 @@
 import { SLIPSTREAM_KMH, VIEW } from '../config.js';
+import { ARENA_FIELDS } from '../game/arenaRules.js';
 import { drawStartLights } from './uiArt.js';
 import { drawCrosshair } from './crosshair.js';
 import { drawPowerIcons } from './powerIcons.js';
@@ -68,14 +69,23 @@ function mapBestLines(best) {
   ];
 }
 
-function drawIntroPopup(ctx, timeLeft, grid, portraitOf, best) {
+export const clockText = seconds => `${Math.floor(Math.ceil(seconds) / 60)}:${String(Math.ceil(seconds) % 60).padStart(2, '0')}`;
+
+// As regras do combate, no lugar do melhor do mapa: [texto, cor].
+const arenaLines = rules => [
+  [ARENA_FIELDS.map(({ key, label, show }) => `${label}: ${show(rules[key])}`).join('   '), '#ffe9a0'],
+  ['CARRO DE FABRICA, SEM PECAS E ITENS. SO A ARMA CONTA.', '#80e0ff'],
+];
+const ARENA_ENDINGS = { kills: 'META DE ABATES ALCANCADA', lives: 'ULTIMO DE PE', time: 'TEMPO ESGOTADO' };
+
+function drawIntroPopup(ctx, timeLeft, grid, portraitOf, best, rules = null) {
   const w = 440, rowH = GRID_PORTRAIT.height + 4, rows = Math.ceil(grid.length / 2);
-  const lines = mapBestLines(best);
+  const lines = rules ? arenaLines(rules) : mapBestLines(best);
   const h = 44 + rows * rowH + 22 + lines.length * 12;
   const x = Math.round(CENTER_X - w / 2), y = Math.round(VIEW.height / 2 - h / 2);
   ctx.fillStyle = 'rgba(0,0,0,0.88)'; ctx.fillRect(x, y, w, h);
   ctx.fillStyle = '#f0d060'; ctx.fillRect(x, y, w, 2); ctx.fillRect(x, y + h - 2, w, 2); ctx.fillRect(x, y, 2, h); ctx.fillRect(x + w - 2, y, 2, h);
-  centered(ctx, 'ORDEM DE LARGADA', y + 8, '#f0d060', 2);
+  centered(ctx, rules ? 'COMBATE NO COLISEU' : 'ORDEM DE LARGADA', y + 8, '#f0d060', 2);
   const colW = (w - 24) / 2;
   grid.forEach((racer, slot) => {
     const cx = x + 12 + (slot & 1) * colW, cy = y + 32 + (slot >> 1) * rowH;
@@ -88,7 +98,7 @@ function drawIntroPopup(ctx, timeLeft, grid, portraitOf, best) {
     ctxText(ctx, racer.name, cx + 26 + GRID_PORTRAIT.width + 6, cy + 14, mine ? '#ffe9a0' : '#e8d8c0');
   });
   lines.forEach(([text, color], i) => centered(ctx, text, y + 34 + rows * rowH + i * 12, color));
-  centered(ctx, `A CORRIDA COMECA EM ${Math.ceil(timeLeft)}`, y + h - 14, '#a89878');
+  centered(ctx, `${rules ? 'O COMBATE' : 'A CORRIDA'} COMECA EM ${Math.ceil(timeLeft)}`, y + h - 14, '#a89878');
 }
 
 const DAMAGE_BAND = 22;                           // largura em pixels da borda vermelha ao levar dano
@@ -108,7 +118,7 @@ function paintDamageBand(width, height, edgeAt) {
   return band;
 }
 
-export function createHud(canvas, { chat, matchTable, isTableHeld, killFeed, pause, scope, featFeed, mainMenu, multiplayer, podium, matchSetup, results, voteScreen, draftScreen, matchLabel, biomeName, mapBest = () => null, biomeChallenge = () => [], race, weapon, hands, garage, workshop, windowView, spectator, spectatorExit, isLocked, combat, car, activeCamera, opponents, isBehindCabin, isInSmoke, roadsideHelp, traps, powerStatus = () => [], showHunterMarks = () => false, settings, netPing = () => null, touch = null, carSpecOf = () => null, portraits = () => null }) {
+export function createHud(canvas, { arena, chat, matchTable, isTableHeld, killFeed, pause, scope, featFeed, mainMenu, multiplayer, podium, matchSetup, results, voteScreen, draftScreen, matchLabel, biomeName, mapBest = () => null, biomeChallenge = () => [], race, weapon, hands, garage, workshop, windowView, spectator, spectatorExit, isLocked, combat, car, activeCamera, opponents, isBehindCabin, isInSmoke, roadsideHelp, traps, powerStatus = () => [], showHunterMarks = () => false, settings, netPing = () => null, touch = null, carSpecOf = () => null, portraits = () => null }) {
   canvas.width = VIEW.width;
   canvas.height = VIEW.height;
   const gridPortrait = racer => { const spec = carSpecOf(racer); return spec && portraits(spec); };
@@ -129,9 +139,12 @@ export function createHud(canvas, { chat, matchTable, isTableHeld, killFeed, pau
     right: () => ctx.drawImage(bands.right, VIEW.width - DAMAGE_BAND, 0),
   };
 
+  // Coliseu: o eliminado já assistindo (ou com o combate encerrado) não fica com o próprio carro destruído na tela.
+  const outOfArena = () => arena.active && (spectator.active || race.finished);
+
   // Mostra de que lado veio o tiro; o carro destruído fica com a tela toda cercada.
   function drawDamage() {
-    if (car.wrecked > 0) {
+    if (car.wrecked > 0 && !outOfArena()) {
       Object.values(drawBand).forEach(draw => draw());
       return;
     }
@@ -246,6 +259,15 @@ export function createHud(canvas, { chat, matchTable, isTableHeld, killFeed, pau
     centered(ctx, `VACUO +${Math.ceil(strength * SLIPSTREAM_KMH)} KM/H`, 63, '#80e0ff');
   }
 
+  // Coliseu: relógio, abates, vidas e quantos ainda estão de pé, no alto da tela.
+  function drawArenaStatus() {
+    const mine = arena.mine();
+    if (!mine || !race.started || race.finished) return;
+    const { killGoal } = arena.rules, alive = arena.board().filter(row => row.lives !== 0).length;
+    const text = [clockText(arena.timeLeft), `ABATES ${mine.kills}${killGoal ? `/${killGoal}` : ''}`, `VIDAS ${mine.lives < 0 ? 'SEM FIM' : mine.lives}`, `DE PE ${alive}`].join('   ');
+    centered(ctx, text, 5, arena.timeLeft < 30 ? '#ff8a60' : '#ffe9a0');
+  }
+
   function drawMessages() {
     featFeed.draw(ctx, activeCamera());
     drawSlipstream();
@@ -268,14 +290,14 @@ export function createHud(canvas, { chat, matchTable, isTableHeld, killFeed, pau
       const count = Math.min(3, Math.ceil(race.countdown));
       drawStartLights(ctx, VIEW.width / 2, 12, count >= 3 ? ['red'] : count === 2 ? ['red', 'yellow'] : ['yellow']);
       centered(ctx, String(count), 118, '#ffe9a0', 4);
-      mapBestLines(mapBest()).forEach(([text, color], i) => centered(ctx, text, 166 + i * 12, color));
+      if (!arena.active) mapBestLines(mapBest()).forEach(([text, color], i) => centered(ctx, text, 166 + i * 12, color));
     }
     if (race.started && race.goTimer > 0) drawStartLights(ctx, VIEW.width / 2, 12, ['green']);
-    if (!race.started && race.intro > 0) drawIntroPopup(ctx, race.intro, race.grid, gridPortrait, mapBest());
+    if (!race.started && race.intro > 0) drawIntroPopup(ctx, race.intro, race.grid, gridPortrait, mapBest(), arena.active ? arena.rules : null);
     else if (race.goTimer > 0) centered(ctx, 'GO!', 118, '#6fe070', 4);
     if (race.started) killFeed.draw(ctx);
-    if (car.wrecked > 0) {
-      centered(ctx, 'CARRO DESTRUIDO', 118, '#f06050', 2);
+    if (car.wrecked > 0 && !outOfArena()) {
+      centered(ctx, car.eliminated ? 'ELIMINADO' : 'CARRO DESTRUIDO', 118, '#f06050', 2);
       if (car.destroyedBy) centered(ctx, `POR ${String(car.destroyedBy).toUpperCase()}`, 140, '#ffe9a0');
     } else if (car.sunk > 0) {
       centered(ctx, car.jump?.fallLabel ?? 'CAIU', 118, '#5ac8f0', 2);
@@ -289,9 +311,16 @@ export function createHud(canvas, { chat, matchTable, isTableHeld, killFeed, pau
     }
     if (spectator.active) {
       centered(ctx, `ESPECTANDO ${spectator.targetName}`, 20, '#ffe9a0', 2);
-      centered(ctx, TOUCH ? '< > TROCA DE PILOTO    SAIR' : `< > TROCA DE PILOTO    ${spectatorExit()}`, TOUCH ? 40 : 336, '#e8d8c0');
+      const exit = arena.active ? 'ASSISTA ATE O FIM' : TOUCH ? 'SAIR' : spectatorExit();
+      centered(ctx, `< > TROCA DE PILOTO    ${exit}`, TOUCH ? 40 : 336, '#e8d8c0');
     }
-    if (race.finished) {
+    if (arena.active) {
+      drawArenaStatus();
+      if (arena.result) {
+        centered(ctx, race.finalRank === 1 ? 'VOCE VENCEU!' : `VENCEDOR: ${arena.result.winner.toUpperCase()}`, 118, '#ffe9a0', 2);
+        centered(ctx, ARENA_ENDINGS[arena.result.reason] ?? '', 142, '#e8d8c0');
+      }
+    } else if (race.finished) {
       centered(ctx, `CHEGOU EM ${race.finalRank} DE ${race.field.length}`, 118, '#ffe9a0', 2);
     }
   }
@@ -331,7 +360,7 @@ export function createHud(canvas, { chat, matchTable, isTableHeld, killFeed, pau
       if (traps.aiming) drawThrowReticle();
       else if (hands.isHoldingGun()) drawGunCrosshair();
     }
-    if (race.started) drawRacerNames(ctx, activeCamera(), opponents, (x, y, z) => isInSmoke(x, z) || (!windowView.active && !scoped && isBehindCabin(x, y, z)));
+    if (race.started) drawRacerNames(ctx, activeCamera(), opponents.filter(op => op.group.visible), (x, y, z) => isInSmoke(x, z) || (!windowView.active && !scoped && isBehindCabin(x, y, z)));
     if (race.started && !spectator.active && showHunterMarks()) drawHunterMarks(ctx, activeCamera(), opponents);
     if (scoped) scope.draw(ctx);
     if (!windowView.active && !spectator.active) drawBurning();

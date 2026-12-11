@@ -1,5 +1,6 @@
 import { MAX_RACERS, VIEW } from '../config.js';
 import { ctxText, textWidth } from '../art/font.js';
+import { ARENA_DEFAULTS, ARENA_FIELDS, isArenaRoom } from '../game/arenaRules.js';
 import { createNameField } from './nameField.js';
 import { ROOM_NAME_LENGTH } from '../net/roomClient.js';
 import { COLOR, drawButton, drawHeading, drawRowStripe, drawRule, inside, panelBox, pointerOnStage } from './panelKit.js';
@@ -16,16 +17,39 @@ const ROOM_ROW = { top: 122, height: 26, count: 6 };
 const JOIN_X = 484, JOIN_WIDTH = 76;
 const ROOM_PROMPT = { x: 150, y: 70, width: 340, height: 200 };
 
-const ROSTER = { x: 78, top: 66, height: 22 };
-const KICK = { x: 262, width: 70, height: 22 };
-const CONFIG_X = 356, CONFIG_ROWS = [72, 102], ARROW = 26, VALUE_WIDTH = 50, ARROW_X = 460;
-const RANKED = { x: 368, y: 118, width: 190, height: 22 };
-const BACK_SHOTS = { x: 368, y: 156, width: 190, height: 26 };
-const WEAPON_DRAFT = { x: 368, y: 188, width: 190, height: 26 };
-const GARAGE = { x: 368, y: 222, width: 190, height: 26 };
-const START = { x: 368, y: 256, width: 190, height: 26 };
-const LEAVE = { x: 368, y: 290, width: 190, height: 26 };
-const CONFIG_FIELDS = [{ key: 'bots', label: 'BOTS', min: 0 }, { key: 'races', label: 'CORRIDAS', min: 1, max: 10 }];
+// Dentro da sala: pilotos à esquerda, regras à direita e as ações no rodapé.
+const MODE_Y = PANEL.y + 31, SECTION_Y = 71;
+const PILOTS = { x: 74, width: 240 }, RULES = { x: 326, width: 240 };
+const ROSTER = { x: PILOTS.x + 6, top: 85, height: 22 };
+const KICK = { x: 250, width: 62, height: 20 };
+const RULE_ROW = { top: 85, height: 24 };
+const ARROW = 22, VALUE_WIDTH = 60, ARROW_X = RULES.x + RULES.width - ARROW * 2 - VALUE_WIDTH - 2;
+const NOTE_Y = 244, FOOTER_Y = 270;
+const LEAVE = { x: PILOTS.x, y: 296, width: 120, height: 28 };
+const GARAGE = { x: 204, y: 296, width: 120, height: 28 };
+const START = { x: 366, y: 296, width: 200, height: 28 };
+
+// Cada regra da sala vira uma linha "NOME  < valor >": `show` escreve o valor e `change` diz o que muda com a seta.
+const numberRule = (key, label) => ({ label, show: ({ config }) => String(config[key]), change: ({ config }, step) => ({ [key]: config[key] + step }) });   // o servidor limita ao que cabe na sala
+const switchRule = (key, label, isOn) => ({ label, show: ({ config }) => (isOn(config) ? 'SIM' : 'NAO'), change: ({ config }) => ({ [key]: !isOn(config) }) });
+const optionRule = ({ key, label, options, show }) => {
+  const valueOf = ({ config }) => config[key] ?? ARENA_DEFAULTS[key];
+  return {
+    label, show: room => show(valueOf(room)),
+    change: (room, step) => ({ [key]: options[(options.indexOf(valueOf(room)) + step + options.length) % options.length] }),
+  };
+};
+const BOTS = numberRule('bots', 'BOTS');
+const BACK_SHOTS = switchRule('backShots', 'ATIRAR PARA TRAS', config => config.backShots !== false);   // vem ligado
+const RACE_RULES = [
+  BOTS,
+  numberRule('races', 'CORRIDAS'),
+  BACK_SHOTS,
+  switchRule('weaponDraft', 'SORTEIO DE ARMAS', config => config.weaponDraft === true),               // só vale ligado de verdade
+  switchRule('ranked', 'RANKEADA', config => config.ranked !== false),
+];
+const ARENA_RULES = [BOTS, ...ARENA_FIELDS.map(optionRule), BACK_SHOTS];   // o Coliseu não tem ranking nem sorteio de armas
+const rulesOf = room => (isArenaRoom(room) ? ARENA_RULES : RACE_RULES);
 
 const centered = (ctx, text, y, color, scale = 1) => ctxText(ctx, text, Math.round(VIEW.width / 2 - textWidth(text, scale) / 2), y, color, scale);
 
@@ -38,15 +62,19 @@ export function createMultiplayerScreen({ stage, net, getName, setName, onBack, 
   const roomPrompt = createTextPrompt({
     box: ROOM_PROMPT, title: 'NOME DA SALA', confirmLabel: 'CRIAR', maxLength: ROOM_NAME_LENGTH, allowEmpty: true,
     isActive: () => screen.isOpen,
-    onConfirm: name => net.create(name),
+    choices: [{ id: 'race', label: 'CORRIDA NORMAL' }, { id: 'arena', label: 'ARENA COLISEU' }],
+    onConfirm: (name, mode) => net.create(name, mode),
   });
 
   const joinButton = index => ({ x: JOIN_X, y: ROOM_ROW.top + index * ROOM_ROW.height + 2, width: JOIN_WIDTH, height: ROOM_ROW.height - 6 });
   const kickButton = index => ({ ...KICK, y: ROSTER.top + index * ROSTER.height + 1 });
-  const arrows = CONFIG_FIELDS.flatMap((field, row) => [
-    { field, step: -1, label: '<', x: ARROW_X, y: CONFIG_ROWS[row] - 6, width: ARROW, height: 22 },
-    { field, step: 1, label: '>', x: ARROW_X + ARROW + VALUE_WIDTH, y: CONFIG_ROWS[row] - 6, width: ARROW, height: 22 },
-  ]);
+  const ruleArrows = room => rulesOf(room).flatMap((rule, row) => {
+    const y = RULE_ROW.top + row * RULE_ROW.height + 1;
+    return [
+      { rule, step: -1, label: '<', x: ARROW_X, y, width: ARROW, height: 20 },
+      { rule, step: 1, label: '>', x: ARROW_X + ARROW + VALUE_WIDTH, y, width: ARROW, height: 20 },
+    ];
+  });
 
   const isOpenRoomFull = room => room.players >= MAX_RACERS;
 
@@ -60,18 +88,14 @@ export function createMultiplayerScreen({ stage, net, getName, setName, onBack, 
     });
   }
 
-  
   function clickRoom(x, y) {
     const { room } = net;
     if (inside(LEAVE, x, y)) { net.leave(); return; }
     if (inside(GARAGE, x, y)) { queued = () => { screen.isOpen = false; onGarage(); }; return; }   // a sala continua aberta
     if (!net.isAdmin) return;
     if (inside(START, x, y)) { net.start(); return; }
-    if (inside(RANKED, x, y)) { net.configure({ ranked: room.config.ranked === false }); return; }
-    if (inside(BACK_SHOTS, x, y)) { net.configure({ backShots: room.config.backShots === false }); return; }
-    if (inside(WEAPON_DRAFT, x, y)) { net.configure({ weaponDraft: room.config.weaponDraft !== true }); return; }
-    const arrow = arrows.find(candidate => inside(candidate, x, y));
-    if (arrow) { net.configure({ [arrow.field.key]: room.config[arrow.field.key] + arrow.step }); return; }   // o servidor limita ao que cabe na sala
+    const arrow = ruleArrows(room).find(candidate => inside(candidate, x, y));
+    if (arrow) { net.configure(arrow.rule.change(room, arrow.step)); return; }
     room.players.forEach((player, i) => {
       if (player.id !== net.id && inside(kickButton(i), x, y)) net.kick(player.id);
     });
@@ -124,6 +148,7 @@ export function createMultiplayerScreen({ stage, net, getName, setName, onBack, 
       drawRowStripe(ctx, row, i, rowHovered);
       ctxText(ctx, room.name, PANEL.x + 20, y, COLOR.text);
       ctxText(ctx, `${room.players}/${room.cars}`, PANEL.x + 300, y, full ? COLOR.danger : COLOR.muted);
+      if (room.mode === 'arena') ctxText(ctx, 'COLISEU', PANEL.x + 232, y, '#f0a040');
       if (room.phase === 'playing') ctxText(ctx, 'EM JOGO', PANEL.x + 340, y, COLOR.selected);
       if (full) ctxText(ctx, 'CHEIA', button.x + 20, y, COLOR.danger);
       else drawButton(ctx, button, 'ENTRAR', inside(button, pointer.x, pointer.y), { quiet: !rowHovered });
@@ -136,13 +161,14 @@ export function createMultiplayerScreen({ stage, net, getName, setName, onBack, 
     for (let i = 0; i < MAX_RACERS; i++) {
       const y = ROSTER.top + i * ROSTER.height + 7, player = room.players[i];
       const isBot = !player && i < room.players.length + room.config.bots;
+      drawRowStripe(ctx, { x: PILOTS.x, y: ROSTER.top + i * ROSTER.height, width: PILOTS.width, height: ROSTER.height - 1 }, i);
       ctxText(ctx, `${i + 1}.`, ROSTER.x, y, COLOR.muted);
       if (player) {
         const title = TITLES[player.award];          // com título, o nome sobe para ele caber embaixo
         ctxText(ctx, player.name, ROSTER.x + 24, title ? y - 4 : y, player.id === net.id ? COLOR.selected : COLOR.text);
         if (title) ctxText(ctx, title.label, ROSTER.x + 24, y + 6, title.color);
         if (player.id === room.hostId) ctxText(ctx, 'ADMIN', ROSTER.x + 110, y, COLOR.selected);
-        if (player.leader) drawCrownIcon(ctx, ROSTER.x + 164, y - 1);
+        if (player.leader) drawCrownIcon(ctx, ROSTER.x + 150, y - 1);
         if (net.isAdmin && player.id !== net.id) drawButton(ctx, kickButton(i), 'EXPULSAR', inside(kickButton(i), pointer.x, pointer.y), { style: 'danger', quiet: true });
       } else {
         ctxText(ctx, isBot ? 'BOT' : 'VAGA LIVRE', ROSTER.x + 24, y, COLOR.muted);
@@ -158,35 +184,61 @@ export function createMultiplayerScreen({ stage, net, getName, setName, onBack, 
     ctx.fillStyle = '#e84a40'; ctx.fillRect(x + 5, y + 6, 3, 1);
   }
 
-  function drawConfig(ctx, room) {
-    CONFIG_FIELDS.forEach((field, row) => {
-      const y = CONFIG_ROWS[row], value = String(room.config[field.key]);
-      ctxText(ctx, field.label, CONFIG_X, y, COLOR.text);
-      ctxText(ctx, value, ARROW_X + ARROW + Math.round((VALUE_WIDTH - textWidth(value)) / 2), y, COLOR.selected);
+  function drawSection(ctx, { x, width }, title, detail = '') {
+    ctxText(ctx, title, x + 6, SECTION_Y, COLOR.muted);
+    if (detail) ctxText(ctx, detail, x + width - textWidth(detail) - 2, SECTION_Y, COLOR.muted);
+    drawRule(ctx, x, SECTION_Y + 10, width);
+  }
+
+  // As setas só aparecem para o admin; os demais veem os mesmos valores, no mesmo lugar.
+  function drawRules(ctx, room) {
+    rulesOf(room).forEach((rule, row) => {
+      const top = RULE_ROW.top + row * RULE_ROW.height, value = rule.show(room);
+      drawRowStripe(ctx, { x: RULES.x, y: top, width: RULES.width, height: RULE_ROW.height - 2 }, row);
+      ctxText(ctx, rule.label, RULES.x + 6, top + 7, COLOR.text);
+      ctxText(ctx, value, ARROW_X + ARROW + Math.round((VALUE_WIDTH - textWidth(value)) / 2), top + 7, COLOR.selected);
     });
-    if (net.isAdmin) for (const arrow of arrows) drawButton(ctx, arrow, arrow.label, inside(arrow, pointer.x, pointer.y));
+    if (net.isAdmin) for (const arrow of ruleArrows(room)) drawButton(ctx, arrow, arrow.label, inside(arrow, pointer.x, pointer.y));
+  }
+
+  // Embaixo das regras: se a partida vale para o ranking (ou, no Coliseu, o que muda nele).
+  function drawNote(ctx, room) {
+    const note = (text, color, line = 0) => ctxText(ctx, text, RULES.x + 6, NOTE_Y + line * 11, color);
+    if (isArenaRoom(room)) {
+      note('CARRO BASE: SO A ARMA CONTA', '#f0a040');
+      note('SEM RANKING', COLOR.muted, 1);
+      return;
+    }
     const ranked = room.ranked ?? { ok: true };
     const reasons = { bots: 'COM BOTS', disabled: 'DESATIVADA PELO ADMIN' };
-    const rankedText = ranked.ok ? 'PARTIDA RANKEADA' : `SEM RANKING: ${reasons[ranked.reason] ?? `MENOS DE ${ranked.min ?? 3} JOGADORES`}`;
-    if (net.isAdmin) drawButton(ctx, RANKED, `RANKEADA: ${room.config.ranked === false ? 'NAO' : ranked.ok ? 'SIM' : 'SIM (INATIVA)'}`, inside(RANKED, pointer.x, pointer.y));
-    else ctxText(ctx, rankedText, CONFIG_X, 126, ranked.ok ? COLOR.selected : COLOR.muted);
-    // Opções de liga e desliga: botão para o admin, só o texto para os demais.
-    // O sorteio de armas vem desligado (só vale ligado de verdade); atirar para trás vem ligado.
-    const toggles = [[BACK_SHOTS, 'ATIRAR PARA TRAS', room.config.backShots !== false], [WEAPON_DRAFT, 'SORTEIO DE ARMAS', room.config.weaponDraft === true]];
-    for (const [box, name, value] of toggles) {
-      const label = `${name}: ${value ? 'SIM' : 'NAO'}`;
-      if (net.isAdmin) drawButton(ctx, box, label, inside(box, pointer.x, pointer.y));
-      else ctxText(ctx, label, CONFIG_X, box.y + 9, COLOR.text);
-    }
-    ctxText(ctx, `${room.players.length} JOGADORES E ${room.config.bots} BOTS`, CONFIG_X, 143, COLOR.muted);
-    if (isWaiting()) {
-      // Ocupa o lugar do botão INICIAR (que não aparece enquanto espera), entre GARAGEM e SAIR.
-      const lines = [['PARTIDA EM ANDAMENTO', COLOR.selected], ['VOCE ENTRA QUANDO A', COLOR.text], ['CORRIDA ACABAR', COLOR.text]];
-      lines.forEach(([text, color], i) => ctxText(ctx, text, START.x + Math.round((START.width - textWidth(text)) / 2), START.y - 6 + i * 12, color));
-    } else if (net.isAdmin) drawButton(ctx, START, 'INICIAR PARTIDA', inside(START, pointer.x, pointer.y), 'primary');
-    else ctxText(ctx, 'AGUARDANDO O ADMIN', START.x + 42, START.y + 9, COLOR.muted);
-    drawButton(ctx, GARAGE, 'GARAGEM', inside(GARAGE, pointer.x, pointer.y));
+    if (ranked.ok) note('PARTIDA RANKEADA', COLOR.selected);
+    else note(`SEM RANKING: ${reasons[ranked.reason] ?? `MENOS DE ${ranked.min ?? 3} JOGADORES`}`, COLOR.muted);
+  }
+
+  function drawFooter(ctx) {
+    drawRule(ctx, PANEL.x + 14, FOOTER_Y + 14, PANEL.width - 28);
     drawButton(ctx, LEAVE, 'SAIR DA SALA', inside(LEAVE, pointer.x, pointer.y), 'danger');
+    drawButton(ctx, GARAGE, 'GARAGEM', inside(GARAGE, pointer.x, pointer.y));
+    const status = (text, color, y) => ctxText(ctx, text, START.x + Math.round((START.width - textWidth(text)) / 2), y, color);
+    if (isWaiting()) {                                 // ocupa o lugar do botão INICIAR, que não aparece enquanto espera
+      status('PARTIDA EM ANDAMENTO', COLOR.selected, START.y + 5);
+      status('VOCE ENTRA QUANDO ELA ACABAR', COLOR.text, START.y + 17);
+    } else if (net.isAdmin) drawButton(ctx, START, 'INICIAR PARTIDA', inside(START, pointer.x, pointer.y), 'primary');
+    else status('AGUARDANDO O ADMIN', COLOR.muted, START.y + 11);
+  }
+
+  function drawRoom(ctx, room) {
+    drawHeading(ctx, room.name, VIEW.width / 2, PANEL.y + 12);
+    if (net.status === 'reconnecting') centered(ctx, 'RECONECTANDO...', MODE_Y, COLOR.selected);
+    else if (isArenaRoom(room)) centered(ctx, 'ARENA COLISEU', MODE_Y, '#f0a040');
+    else centered(ctx, 'CORRIDA NORMAL', MODE_Y, COLOR.muted);
+    const { players, config } = room;
+    drawSection(ctx, PILOTS, 'PILOTOS', `${players.length + config.bots}/${MAX_RACERS}`);
+    drawSection(ctx, RULES, 'REGRAS', net.isAdmin ? '' : 'SO O ADMIN MUDA');
+    drawRoster(ctx, room);
+    drawRules(ctx, room);
+    drawNote(ctx, room);
+    drawFooter(ctx);
   }
 
   screen.draw = ctx => {
@@ -194,10 +246,7 @@ export function createMultiplayerScreen({ stage, net, getName, setName, onBack, 
     if (roomPrompt.isOpen()) { roomPrompt.draw(ctx, pointer); return; }
     const { room } = net;
     if (!room) { drawBrowse(ctx); return; }
-    drawHeading(ctx, room.name, VIEW.width / 2, PANEL.y + 12);
-    drawRoster(ctx, room);
-    drawConfig(ctx, room);
-    if (net.status === 'reconnecting') centered(ctx, 'RECONECTANDO...', PANEL.y + 36, COLOR.selected);
+    drawRoom(ctx, room);
   };
   return screen;
 }

@@ -4,6 +4,21 @@
 
 export const PATCH_NOTES = [
   {
+    title: 'MODO COLISEU',
+    items: [
+      'Novo modo de combate no multiplayer: na hora de criar a sala, escolha CORRIDA NORMAL ou ARENA COLISEU.',
+      'A arena é um círculo de areia cercado pelo Coliseu. Todos usam o carro de fábrica, sem peças, itens nem melhorias: só a arma.',
+      'O admin ajusta as vidas de cada um, os abates para vencer, a munição por vida e o tempo do combate.',
+      'Quem fica sem vidas assiste até o fim. O Coliseu não conta para o ranking.',
+    ],
+  },
+  {
+    title: 'MAIS DINHEIRO NA GARAGEM',
+    items: [
+      'O orçamento subiu de R$ 1350 para R$ 1495. Os preços não mudaram.',
+    ],
+  },
+  {
     title: 'O MELHOR DE CADA MAPA',
     items: [
       'Na largada aparece quem tem mais vitórias naquele mapa e quem tem a maior % de vitória nele (a partir de 3 corridas no mapa). Empatados aparecem juntos.',

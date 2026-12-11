@@ -7,7 +7,7 @@ import { weaponPartsCost, weaponPartsWithTag } from './weaponParts.js';
 // O preço de um nível é o total até ele, então descer um nível devolve a diferença.
 // Personalização visual é de graça.
 
-export const BUDGET = 1350;
+export const BUDGET = 1495;
 
 // Cada melhoria tem 5 níveis além do original. `factor` multiplica a vida, o tanque de nitro, a munição da corrida ou o
 // tanque do extintor (game/extinguisher.js).

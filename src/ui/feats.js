@@ -1,6 +1,8 @@
 // O que o jogador faz de bonito vira mensagem na pilha (featFeed): drift e tempo no ar ao vivo, ultrapassagens
 // e abates, que ganham uma segunda linha quando acontecem numa situação especial (às cegas, no ar, por um fio...).
 
+import { track } from '../world/track.js';
+
 const COLOR = { kill: '#ff5a3a', special: '#ffb030', air: '#c890ff', pass: '#6fe070', blind: '#f0e890', trap: '#ffd070' };
 const DRIFT_GRADES = [[3, 'DRIFT INSANO', '#ff7040'], [1.6, 'GRANDE DRIFT', '#ffe060'], [0, 'DRIFT', '#80e0ff']];
 const DRIFT_SHOWN_FROM = 0.4, AIR_SHOWN_FROM = 0.25, AIR_COUNTS_FROM = 0.4, HOP_STREAK_GAP = 2;   // segundos
@@ -43,7 +45,7 @@ export function createFeats({ featFeed, race, car, driftTracker }) {
     }
 
     const racing = race.started && !race.finished && car.wrecked <= 0;
-    if (racing && lastRank !== null && race.rank < lastRank) featFeed.announce('ULTRAPASSOU', { key: 'pass', color: COLOR.pass });
+    if (racing && !track.arena && lastRank !== null && race.rank < lastRank) featFeed.announce('ULTRAPASSOU', { key: 'pass', color: COLOR.pass });
     lastRank = racing ? race.rank : null;
   }
 

@@ -66,6 +66,9 @@ UNSENT_LIMIT = 4096             # bytes ainda não enviados que o sistema aceita
 
 MIN_RACERS, MAX_RACERS = 2, 8                      # MAX_RACERS é o número de vagas da sala
 MIN_RACES, MAX_RACES = 1, 10
+# Ajustes da sala do Coliseu (modo arena) e as opções de cada um (src/game/arenaRules.js). 0 = sem limite.
+ARENA_OPTIONS = {"lives": (1, 2, 3, 5, 7, 10, 0), "killGoal": (3, 5, 10, 15, 20, 30, 0), "ammo": (50, 100, 200, 300, 0), "minutes": (2, 3, 5, 7, 10, 15)}
+ARENA_DEFAULTS = {"lives": 3, "killGoal": 10, "ammo": 100, "minutes": 5}
 MAX_ROOMS = 64
 RESUME_GRACE = 20                                   # segundos que a vaga fica guardada depois de a conexão cair
 CHAT_LENGTH = 60
@@ -430,7 +433,9 @@ class Client:
 
 
 class Room:
-    def __init__(self, host, name):
+    def __init__(self, host, name, mode="race"):
+        self.mode = "arena" if mode == "arena" else "race"      # escolhido na criação da sala
+        self.arena = dict(ARENA_DEFAULTS)
         self.id = secrets.token_hex(3)
         self.name = clean_text(name, ROOM_NAME_LENGTH) or f"Sala de {host.name}"
         self.host = host
@@ -456,10 +461,12 @@ class Room:
         self.banned = set()
 
     def public_info(self):
-        return {"id": self.id, "name": self.name, "players": len(self.members), "cars": MAX_RACERS, "phase": self.phase}
+        return {"id": self.id, "name": self.name, "players": len(self.members), "cars": MAX_RACERS, "phase": self.phase, "mode": self.mode}
 
     def ranked_status(self):
         """Só conta para ranking e histórico quem joga sem bots e com humanos suficientes."""
+        if self.mode == "arena":                 # o ranking é de corrida
+            return {"ok": False, "reason": "arena"}
         if not self.ranked_enabled:
             return {"ok": False, "reason": "disabled"}
         if self.bots > 0:
@@ -489,7 +496,7 @@ class Room:
     def state(self):
         return {
             "id": self.id, "name": self.name, "hostId": self.host.id, "phase": self.phase, "matchId": self.match_id,
-            "config": {"cars": MAX_RACERS, "bots": self.bots, "races": self.races, "backShots": self.back_shots, "weaponDraft": self.weapon_draft, "ranked": self.ranked_enabled},
+            "config": {"cars": MAX_RACERS, "bots": self.bots, "races": self.races, "backShots": self.back_shots, "weaponDraft": self.weapon_draft, "ranked": self.ranked_enabled, "mode": self.mode, **self.arena},
             "ranked": self.ranked_status(),
             "players": [self.player_info(member) for member in self.members],
         }
@@ -633,7 +640,7 @@ class Lobby:
     def on_create(self, client, message):
         if client.room or len(self.rooms) >= MAX_ROOMS:
             return client.send({"t": "error", "code": "cannot_create"})
-        room = Room(client, message.get("name"))
+        room = Room(client, message.get("name"), message.get("mode"))
         self.rooms[room.id] = room
         self.join(client, room)
         self.publish_room(room)
@@ -700,6 +707,10 @@ class Lobby:
             room.weapon_draft = message["weaponDraft"]
         if isinstance(message.get("ranked"), bool):
             room.ranked_enabled = message["ranked"]
+        for key, options in ARENA_OPTIONS.items():
+            value = message.get(key)
+            if isinstance(value, int) and not isinstance(value, bool) and value in options:
+                room.arena[key] = value
         self.publish_room(room)
 
     def on_start(self, client, _message):

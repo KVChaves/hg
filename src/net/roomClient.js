@@ -22,7 +22,7 @@ const readSavedConfig = () => {
   try { return JSON.parse(localStorage.getItem(CONFIG_KEY)) ?? {}; } catch { return {}; }
 };
 const saveConfig = config => {
-  const kept = Object.fromEntries(Object.entries({ ...readSavedConfig(), ...config }).filter(([key]) => ['bots', 'races', 'backShots', 'weaponDraft', 'ranked'].includes(key)));
+  const kept = Object.fromEntries(Object.entries({ ...readSavedConfig(), ...config }).filter(([key]) => ['bots', 'races', 'backShots', 'weaponDraft', 'ranked', 'lives', 'killGoal', 'ammo', 'minutes'].includes(key)));
   try { localStorage.setItem(CONFIG_KEY, JSON.stringify(kept)); } catch { /* sem armazenamento: só não lembra */ }
 };
 
@@ -184,7 +184,8 @@ export function createRoomClient() {
 
   function setName(name) { send({ t: 'name', name }); }
   // Sem nome, o servidor chama a sala de "Sala de <admin>".
-  function create(name = '') { client.notice = ''; send({ t: 'create', name }); }
+  // `mode`: 'race' (corrida) ou 'arena' (Coliseu); não muda depois.
+  function create(name = '', mode = 'race') { client.notice = ''; send({ t: 'create', name, mode }); }
   function join(room) { client.notice = ''; send({ t: 'join', room }); }
   function leave() { send({ t: 'leave' }); client.room = null; }
   function kick(id) { send({ t: 'kick', id }); }

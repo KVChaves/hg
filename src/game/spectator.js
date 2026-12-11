@@ -6,7 +6,7 @@ const DISTANCE = 7.5, HEIGHT = 2.8, LOOK_AHEAD = 3, LOOK_HEIGHT = 1, FOLLOW_SPEE
 
 export function createSpectator({ opponents, race, camera }) {
   let targetName = null, yaw = 0;
-  const candidates = () => opponents.filter(op => op.group.visible);
+  const candidates = () => opponents.filter(op => op.group.visible && !op.eliminated);
   const find = () => candidates().find(op => op.name === targetName);
 
   const spectator = {

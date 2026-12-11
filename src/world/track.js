@@ -6,7 +6,7 @@ import { insertCastle, insertSerpentine, insertStraight, insertWaves, resample }
 // Pista gerada por semente: uma curva fechada em volta do centro, reamostrada em passos iguais, apoiada
 // num relevo. `track` é sempre o mesmo objeto; gerar outra pista troca o conteúdo dele.
 
-export const track = { length: 1, count: 0, step: 1, px: null, py: null, pz: null, tx: null, tz: null, slope: null, curvature: null, turn: null, wall: null, shoulder: 0, roll: null, gap: null, epic: null, drop: null, bed: null, enclosed: null, lift: null, flight: null, bridge: null, ownFloor: null, pier: null, bridgeHalf: null, split: null, ledge: null, cliff: null, cliffSide: null, cliffFloor: null, castle: null, mount: null, blendArms: false, zones: {}, jumps: [], bridges: [], ledges: [], splits: [], darkZones: [], stormZones: [], belts: [], gusts: [], boosts: [], hazards: [], wheels: [], valley: null, openWall: 0, chasmRange: null, heightAt: () => 0, meshHeightAt: () => 0 };
+export const track = { length: 1, count: 0, step: 1, px: null, py: null, pz: null, tx: null, tz: null, slope: null, curvature: null, turn: null, wall: null, shoulder: 0, roll: null, gap: null, epic: null, drop: null, bed: null, enclosed: null, lift: null, flight: null, bridge: null, ownFloor: null, pier: null, bridgeHalf: null, split: null, ledge: null, cliff: null, cliffSide: null, cliffFloor: null, castle: null, mount: null, blendArms: false, zones: {}, jumps: [], bridges: [], ledges: [], splits: [], darkZones: [], stormZones: [], belts: [], gusts: [], boosts: [], hazards: [], wheels: [], arena: null, valley: null, openWall: 0, chasmRange: null, heightAt: () => 0, meshHeightAt: () => 0 };
 
 const CONTROL_COUNT = 18, HARMONICS = [[2, 0.8], [3, 0.55], [4, 0.3]];
 export const OPEN_WALL = TRACK_WIDTH / 2 + 3;         // até onde o centro do carro pode sair da pista, onde ficam os muros
@@ -417,9 +417,38 @@ export function generateTrack(seed, shape) {
     lift: new Float32Array(geometry.count), flight: new Uint8Array(geometry.count), bridge: new Uint8Array(geometry.count), ownFloor: new Uint8Array(geometry.count),
     bridgeHalf: new Float32Array(geometry.count), split: new Float32Array(geometry.count),
     ledge: new Int8Array(geometry.count), cliff: new Float32Array(geometry.count), cliffSide: new Int8Array(geometry.count), cliffFloor: new Float32Array(geometry.count),
-    castle: extras.castle, zones: extras.zones, mount, blendArms: Boolean(mount), jumps: [], bridges: [], ledges: [], splits: [], darkZones: [], stormZones: [], belts: [], gusts: [], boosts: [], hazards: [], wheels: [],
+    arena: null, castle: extras.castle, zones: extras.zones, mount, blendArms: Boolean(mount), jumps: [], bridges: [], ledges: [], splits: [], darkZones: [], stormZones: [], belts: [], gusts: [], boosts: [], hazards: [], wheels: [],
     heightAt: groundAt, meshHeightAt: meshAt,
   });
+}
+
+// Arena (modo Coliseu): um disco plano de `radius` metros, sem pista. Para fogo no chão, tiro e rede continuarem
+// valendo, ela registra uma volta "fantasma" no meio do disco: a distância é o ângulo e a faixa é o quanto se está
+// para dentro dessa volta (arenaCoords). Quem precisa de movimento ou vizinhança de verdade olha `track.arena`.
+const ARENA_FAR = 1000;                               // "sem muro" para as contas de pista: quem segura é o raio da arena
+export function generateArena(radius) {
+  const ring = radius / 2, count = Math.round(Math.PI * 2 * ring / 3), length = Math.PI * 2 * ring, step = length / count;
+  const floats = () => new Float32Array(count), bytes = () => new Uint8Array(count), signed = () => new Int8Array(count);
+  const px = floats(), pz = floats(), tx = floats(), tz = floats();
+  for (let i = 0; i < count; i++) {
+    const angle = i / count * Math.PI * 2;
+    px[i] = Math.cos(angle) * ring; pz[i] = Math.sin(angle) * ring;
+    tx[i] = -Math.sin(angle); tz[i] = Math.cos(angle);
+  }
+  Object.assign(track, {
+    length, count, step, px, pz, tx, tz, py: floats(), slope: floats(), turn: floats(), curvature: floats(),
+    wall: floats().fill(ARENA_FAR), openWall: ARENA_FAR, shoulder: 0, valley: null, pier: null, chasmRange: [RIVER_FROM, RIVER_TO],
+    roll: floats(), gap: bytes(), epic: bytes(), drop: floats(), bed: floats(), enclosed: bytes(), lift: floats(), flight: bytes(), bridge: bytes(), ownFloor: bytes(),
+    bridgeHalf: floats(), split: floats(), ledge: signed(), cliff: floats(), cliffSide: signed(), cliffFloor: floats(),
+    arena: { radius, ring }, castle: null, zones: {}, mount: null, blendArms: false, mud: false, jumps: [], bridges: [], ledges: [], splits: [], darkZones: [], stormZones: [], belts: [], gusts: [], boosts: [], hazards: [], wheels: [],
+    heightAt: () => 0, meshHeightAt: () => 0,
+  });
+}
+
+// (x, z) da arena em distância e faixa da volta fantasma, o inverso de `trackAt(dist)` + faixa.
+export function arenaCoords(x, z) {
+  const { ring } = track.arena, angle = Math.atan2(z, x);
+  return { dist: (angle < 0 ? angle + Math.PI * 2 : angle) * ring, lane: ring - Math.hypot(x, z) };
 }
 
 const sample = { x: 0, y: 0, z: 0, tx: 0, tz: -1, slope: 0, grade: 0 };

@@ -4,6 +4,8 @@ import { createAudioSystem } from './audio/audioSystem.js';
 import { createRenderer, createWorldPass } from './core/renderer.js';
 import { clampLook, isLocked, keys, look, pushLook, releasePointer, capturePointer, setupInput } from './core/input.js';
 import { TOUCH } from './core/touchMode.js';
+import { createArena } from './game/arena.js';
+import { arenaReserveFactor } from './game/arenaRules.js';
 import { createAimAssist } from './game/aimAssist.js';
 import { createTouchControls } from './ui/touchControls.js';
 import { updateKeyboard } from './ui/touchKeyboard.js';
@@ -57,7 +59,7 @@ import { createKillFeed } from './ui/killFeed.js';
 import { createHands } from './ui/hands.js';
 import { createScope } from './ui/scope.js';
 import { createPauseMenu } from './ui/pauseMenu.js';
-import { createHud, GRID_PORTRAIT } from './ui/hud.js';
+import { clockText, createHud, GRID_PORTRAIT } from './ui/hud.js';
 import { CHAMPION_PORTRAIT, createMainMenu } from './ui/mainMenu.js';
 import { createCarPortraits } from './ui/carPortrait.js';
 import { createMultiplayerScreen } from './ui/multiplayerScreen.js';
@@ -72,6 +74,7 @@ import { createWeaponDraftScreen } from './ui/weaponDraftScreen.js';
 import { weaponThumb } from './ui/garage/garageThumbs.js';
 import { createWeaponWorkshop } from './ui/weaponWorkshop.js';
 import { createCarDamageEffects } from './world/carDamageEffects.js';
+import { COLOSSEUM } from './world/colosseum.js';
 import { createWindowView } from './world/windowView.js';
 import { createCarLights } from './world/car/carLights.js';
 import { darkZoneAt, gustAt, stormAt, track, trackAt, wrapDistance } from './world/track.js';
@@ -150,7 +153,8 @@ function announceDestruction(victim, killer) {
     combatStats.killedBy(killer);
     partPowers.onDestroyedBy(killer);                // núcleo Rancor
   }
-  killFeed.add(victim, killer);
+  arena.noteKill(victim, killer);
+  if (!arena.active) killFeed.add(victim, killer);   // na arena a lista segue o placar do admin, igual para todos
 }
 
 // `cause`: como o jogador destruiu (ver ui/feats.js); muda a mensagem.
@@ -159,7 +163,7 @@ function creditKill(victim, cause, via) {
   weapon.kills++;
   matchKills++;
   addRaceKill(race.field[0], victim);
-  combatStats.kill(victim, cause, Boolean(victim) && wrapDistance(victim.dist - race.field[0].dist) < 0, cause === 'shot' ? weapon.killDistance(victim) : 0);
+  combatStats.kill(victim, cause, !arena.active && Boolean(victim) && wrapDistance(victim.dist - race.field[0].dist) < 0, cause === 'shot' ? weapon.killDistance(victim) : 0);
   audio.playKill();
   const context = feats.kill(victim, cause);
   partPowers.onKill();                               // núcleos Predador e Sede de Sangue
@@ -171,7 +175,7 @@ function creditKill(victim, cause, via) {
 // Abate rende pontos (ver game/killReward.js) convertidos em munição, nitro e extintor, mais um item. Bots só ganham os pontos de sequência/pancada/armadilha.
 // Só quem é simulado neste navegador recebe aqui; os outros recebem no navegador que os simula.
 function rewardKillFor(racer, victim, context = {}) {
-  if (!racer || racer.remote || !race.started || race.finished) return;
+  if (arena.active || !racer || racer.remote || !race.started || race.finished) return;   // na arena abate não rende suprimentos
   const supplies = roadsideHelp.suppliesFor(racer);
   if (!supplies) return;
   const someoneBehind = race.field.some(other => other !== racer && other.dist < racer.dist && !race.hasFinished(other));
@@ -248,6 +252,11 @@ const weapon = createWeapon({ onRecoil: pushLook, scene: world, camera, targets:
   onMark: (target, seconds) => partPowers.markForRams(target, seconds),
   onVeil: seconds => partPowers.veil(seconds) });
 const combatStats = createCombatStats({ weapon, car });
+// Modo Coliseu (game/arena.js): placar, vidas e fim do combate.
+const arena = createArena({ car, race, weapon, killFeed });
+race.arenaBoard = () => (arena.active ? arena.board() : null);
+race.onArenaRespawn = () => weapon.refill();
+race.arenaClock = () => (arena.active ? clockText(arena.timeLeft) : null);
 const harpoon = createHarpoon({ owner: race.field[0], car, race, holdToExtend: false, playerAim: true, aimYaw: () => car.yaw + look.yaw, visual: createHarpoonVisual(world), onSound: playAt, onRemotePull: (target, shooter) => online.sendPull(target, shooter), onTetherEnd: target => online.sendPullEnd(target, race.field[0]), onTrip: onRopeTrip, onKill: onRacerDestroyed, onHooked: target => {
   featFeed.announce('ARPOADO', { color: '#8ad0ff' });
   featFeed.addCount(target, 'Arpao');
@@ -394,7 +403,20 @@ const scope = createScope({
   canAim: () => !spectator.active && !inMenus() && !outOfAction(),
 });
 
-function applyEquipment({ weaponId, trunk, upgrades, parts, weaponParts }) {
+// `arenaAmmo` (porcentagem): modo Coliseu, com o carro de fábrica e só a arma, sem peças, itens nem melhorias.
+function applyEquipment({ weaponId, trunk, upgrades, parts, weaponParts }, arenaAmmo = null) {
+  if (arenaAmmo !== null) {
+    weapon.equip(buildWeapon(weaponId), arenaReserveFactor(arenaAmmo));
+    race.field[0].weaponId = weaponId;
+    weapon.setTracerColor(customs[weaponId].colors.flash);
+    cabin.setWeapon(weapon.type, weapon.maxReserve);
+    traps.setLoadout([]);
+    car.armor = CAR_TOUGHNESS;
+    car.parts = partStats({});
+    car.shakeScale = 1;
+    car.nitroCapacity = car.extinguisherCapacity = 1;
+    return;
+  }
   weapon.equip(buildWeapon(weaponId, weaponParts?.[weaponId]), upgradeFactor('ammo', upgrades.ammo));
   race.field[0].weaponId = weaponId;                // os bots sabem com o que o jogador atira (botStyles.weaponOf)
   weapon.setTracerColor(customs[weaponId].colors.flash);
@@ -501,6 +523,7 @@ const podium = createPodiumScreen({
   portraits: PODIUM_PORTRAITS.map(({ width, height }) => createCarPortraits(renderer, width, height)),
   getMatchKills: matchKillsOf,
   getTitle: titleOf,
+  getArenaStats: name => (arena.active ? arena.statsOf(name) : null),
   localName: () => race.field[0].name,
   getRoster: () => online.readyRoster(),
   onKick: id => net.kick(id),
@@ -573,7 +596,7 @@ const pause = createPauseMenu({
   onQuit: () => window.close(),                      // o navegador só permite em abas abertas por script
 });
 const matchTable = createMatchTable({
-  getMatch: () => match, race, localName: () => race.field[0].name, getMatchKills: matchKillsOf, getTitle: titleOf,
+  getMatch: () => match, race, localName: () => race.field[0].name, getMatchKills: matchKillsOf, getTitle: titleOf, arena,
   // O jogador guarda a vida em fração (car.health); os bots, em pontos. Quem é de outro navegador manda a vida máxima.
   lifeOf: racer => {
     if (racer.isPlayer) { const max = CAR_MAX_HP * car.armor; return { hp: car.health * max, max }; }
@@ -625,7 +648,7 @@ const touch = TOUCH ? createTouchControls({
 }) : null;
 setupMobileShell({ onHidden: () => { if (inRaceView() && !spectator.active) pause.open(); } });
 const gridPortraits = createCarPortraits(renderer, GRID_PORTRAIT.width, GRID_PORTRAIT.height);
-const drawHud = createHud(hudCanvas, { touch, portraits: gridPortraits, carSpecOf: racer => (racer.isPlayer ? garage.carSpec() : racer.carSpec ?? racer.livery ?? null), netPing: () => net.ping, settings, chat, matchTable, isTableHeld: () => Boolean(keys.scoreboard) && !(garage.isTyping() || multiplayer.isTyping() || chat.isOpen()), killFeed, pause, scope, featFeed, mainMenu, multiplayer, podium, matchSetup, results, voteScreen, draftScreen, matchLabel: () => `CORRIDA ${match ? match.currentRace : 1} DE ${match ? match.raceCount : 1}`, biomeName: () => biome.name, mapBest: () => (net.mapBest?.biome === biome.id ? net.mapBest : null), biomeChallenge: () => biome.challenge ?? [], race, weapon, hands, garage, workshop, windowView, spectator, spectatorExit: () => (online.active ? 'ESPACO IR PARA A GARAGEM' : 'ESPACO VER RESULTADOS'), isLocked, combat, car, roadsideHelp, traps, powerStatus, opponents, activeCamera: () => (spectator.active ? spectator.camera : camera), isBehindCabin: (x, y, z) => !spectator.active && cabin.isBehindCabin(x, y, z), isInSmoke,
+const drawHud = createHud(hudCanvas, { arena, touch, portraits: gridPortraits, carSpecOf: racer => (racer.isPlayer ? garage.carSpec() : racer.carSpec ?? racer.livery ?? null), netPing: () => net.ping, settings, chat, matchTable, isTableHeld: () => Boolean(keys.scoreboard) && !(garage.isTyping() || multiplayer.isTyping() || chat.isOpen()), killFeed, pause, scope, featFeed, mainMenu, multiplayer, podium, matchSetup, results, voteScreen, draftScreen, matchLabel: () => (arena.active ? 'COMBATE' : `CORRIDA ${match ? match.currentRace : 1} DE ${match ? match.raceCount : 1}`), biomeName: () => biome.name, mapBest: () => (net.mapBest?.biome === biome.id ? net.mapBest : null), biomeChallenge: () => biome.challenge ?? [], race, weapon, hands, garage, workshop, windowView, spectator, spectatorExit: () => (online.active ? 'ESPACO IR PARA A GARAGEM' : 'ESPACO VER RESULTADOS'), isLocked, combat, car, roadsideHelp, traps, powerStatus, opponents, activeCamera: () => (spectator.active ? spectator.camera : camera), isBehindCabin: (x, y, z) => !spectator.active && cabin.isBehindCabin(x, y, z), isInSmoke,
   // Visor de caçador: as marcas aparecem com a visão prejudicada (tinta, fumaça, escuridão, tempestade, chuva ou neblina, noite).
   showHunterMarks: () => partPowers.huntsInDark() && (car.effects.paint > 0 || car.effects.smoke > 0 || darkness.level > 0.3 || sandstorm.level > 0.3 || weather.level > 0.3 || Boolean(biome?.night)) });
 const inMenus = () => pause.isOpen || mainMenu.isOpen || multiplayer.isOpen || podium.isOpen || matchSetup.isOpen || results.isOpen || voteScreen.isOpen || draftScreen.isOpen || garage.isOpen || workshop.isOpen;
@@ -694,7 +717,7 @@ function readRacerConditions() {
     const yaw = op.group.rotation.y;
     Object.assign(racerConditions[i + 1], {
       x: op.wx, z: op.wz, yaw, vx: -Math.sin(yaw) * op.v, vz: -Math.cos(yaw) * op.v, health: op.hp / op.maxHp, burning: op.effects.burning > 0 && op.dead <= 0, elevation: op.wy + elevationOf(op, op.dead),
-      visible: Math.hypot(op.x - car.x, op.z - car.z) < DAMAGE_EFFECT_RANGE, cloaked: cloakLevel(op) > 0,
+      visible: !op.eliminated && Math.hypot(op.x - car.x, op.z - car.z) < DAMAGE_EFFECT_RANGE, cloaked: cloakLevel(op) > 0,
     });
   });
   return activeConditions;
@@ -767,7 +790,7 @@ function setRacerCount(cars) {
   activeConditions = racerConditions.slice(0, cars);
 }
 
-online = createOnlineMatch({ onRopeTripped: announceRopeTrip,
+online = createOnlineMatch({ arena, onRopeTripped: announceRopeTrip,
   onPlayerKilledBy: killer => { announceDestruction(race.field.find(racer => racer.isPlayer), killer); feats.playerDestroyed(killer); },
   onPlayerShot: () => audio.playBulletHit(),
   onShotDamage: showShotDamage,
@@ -785,6 +808,7 @@ online = createOnlineMatch({ onRopeTripped: announceRopeTrip,
   },
   setMatch: created => {
     match = created;
+    if (!created) arena.stop();
     matchKills = 0;
     partPowers.resetMatch();
   },
@@ -935,7 +959,10 @@ function planUpcomingBiome() {
 // Antes da primeira corrida (a partida ainda não existe) o bioma é o escolhido na configuração ou um sorteado na hora.
 let previewedBiome = null;
 const firstBiome = () => BIOMES.find(candidate => candidate.id === matchSetup.matchConfig().biome) ?? (previewedBiome ??= pickMatchBiome([]));
-const upcomingBiomeName = () => (match ? BIOMES.find(candidate => candidate.id === match.upcomingBiome)?.name ?? null : firstBiome().name);
+const upcomingBiomeName = () => {
+  if (match?.upcomingBiome === COLOSSEUM.id) return `${COLOSSEUM.name} - CARRO BASE, SO A ARMA CONTA`;
+  return match ? BIOMES.find(candidate => candidate.id === match.upcomingBiome)?.name ?? null : firstBiome().name;
+};
 
 // `grid` são os nomes na ordem de largada; sem ele usa a largada padrão.
 let lastRace = null;                                 // bioma, semente e largada da corrida atual, para reiniciá-la igual
@@ -970,9 +997,11 @@ function beginRace(chosenBiome, seed, grid) {
   feats.reset();
   driftTracker.reset();
   lapSupplies.reset();
+  arena.stop();
   race.reset(grid);
   combatStats.reset();
-  applyEquipment(equipment);
+  if (biome.arena) applyEquipment({ ...equipment, weaponId: garage.arenaWeapon() }, net.room?.config?.ammo ?? 100);
+  else applyEquipment(equipment);
   partPowers.reset();
   combat.reset();
   roadsideHelp.reset();
@@ -985,6 +1014,7 @@ function beginRace(chosenBiome, seed, grid) {
   sinceFinish = 0;
   skipSpectate = false;
   spectator.reset();
+  if (biome.arena) arena.start(net.room?.config);
   audio.startRace();
 }
 
@@ -1000,7 +1030,7 @@ function goToGarageEarly() {
   windowView.applySpec(garage.carSpec());
   garage.openBetweenRaces(Infinity, { waitsForHost: true, waiting: true, waitLabel: 'ESPERANDO O FIM DA CORRIDA' });
 }
-const wantsSpectate = () => !inMenus() && !skipSpectate && spectator.hasTargets() && (online.active ? race.crossed && !race.finished : race.finished);
+const wantsSpectate = () => !inMenus() && !skipSpectate && spectator.hasTargets() && (arena.active ? arena.watching() && !race.finished : online.active ? race.crossed && !race.finished : race.finished);
 
 function finishRaceFlow(frameTime) {
   if (!race.finished || results.isOpen || !match) return;
@@ -1016,6 +1046,7 @@ function finishRaceFlow(frameTime) {
   audio.stopRace();
   releasePointer();
   if (online.active) { garage.closeAfterWait(); workshop.isOpen = false; }   // quem esperava na garagem vê os resultados e a votação por cima
+  if (arena.active) return;                          // o combate vai direto para o pódio (net/onlineMatch.js)
   results.open(match, race.finishResults, { waitsForHost: online.active });
 }
 
@@ -1059,7 +1090,7 @@ function step(frameTime) {
     if (left) spectator.cycle(-1);
     if (right) spectator.cycle(1);
     if (enter && !online.active) skipSpectate = true;
-    else if (enter && online.active) goToGarageEarly();
+    else if (enter && online.active && !arena.active) goToGarageEarly();
   }
   spectator.update(frameTime, wantsSpectate());
   if (inMenus() && isLocked()) releasePointer();   // numa tela de menu o mouse nunca fica preso
@@ -1077,7 +1108,7 @@ function step(frameTime) {
   race.update(dt, traps.active);
   driftTracker.update(dt);
   combatStats.update(dt, race.started && !race.finished && !race.crossed, race.crossed);
-  lapSupplies.update();
+  if (!arena.active) lapSupplies.update();
   featFeed.update(dt);
   killFeed.update(dt);
   feats.update(dt);
@@ -1099,7 +1130,7 @@ function step(frameTime) {
   foam.update(dt);
   combat.update(dt);
   partPowers.update(dt);
-  roadsideHelp.update(dt);
+  if (!arena.active) roadsideHelp.update(dt);
   roadsideNpcs.update(dt, car.x, car.z);
   damageEffects.update(dt, readRacerConditions());
   world.updateMap(dt, car.x, car.y, car.z, car.yaw);
@@ -1107,7 +1138,7 @@ function step(frameTime) {
   cabin.setAmbient(garage.isOpen ? NEUTRAL_AMBIENT : darkTint);
   weapon.update(dt, driving.fire && !traps.aiming && hands.isGunReady() && !shotBlocked());
   const gear = readGearbox(car, driving.accelerate);
-  cabin.update({ look, weapon, gear, race, traps, rivals: findRivals(race, opponents, car), dt, frameTime });
+  cabin.update({ look, weapon, gear, race, traps, rivals: arena.active ? null : findRivals(race, opponents, car), dt, frameTime });
   hands.update(dt, gear);
   scope.update(frameTime);
   if (touch) aimAssist.update(dt, Boolean(driving.fire || driving.aim) && hands.isHoldingGun() && !traps.aiming, lookLimits());

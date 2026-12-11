@@ -1,6 +1,8 @@
-import { CAR_MAX_HP } from '../config.js';
+import { CAR_MAX_HP, CAR_TOUGHNESS } from '../config.js';
 import { bearingFrom, damagePlayer } from '../game/car.js';
+import { arenaProfile, isArenaRoom } from '../game/arenaRules.js';
 import { createMatch } from '../game/championship.js';
+import { COLOSSEUM } from '../world/colosseum.js';
 import { assignProfile, damageOpponent } from '../game/opponents.js';
 import { rankedProfiles, setRankedPlaystyles } from '../game/rankedPlay.js';
 import { drawBotNames, seededRandom } from '../game/opponentProfiles.js';
@@ -22,13 +24,14 @@ const SNAPSHOT_INTERVAL = 1 / 15;
 const VOTE_TIME = 10, VOTE_RESULT_TIME = 1.8, VOTE_CHOICES = 3, VETO_TIME = 4;   // com alguém podendo excluir um mapa, a votação dura um pouco mais
 const DRAFT_SETTLE = 1.5, CURSOR_INTERVAL = 1 / 15;   // sorteio de armas: com todos apontando, espera antes de revelar; envio da mão
 const GARAGE_TIME = 45, GARAGE_GRACE = 1, RESULTS_TIME = 16, FINISH_GRACE = 30;
+const ARENA_END_TIME = 4;                            // do fim do combate no Coliseu até o pódio
 const HIT_FLASH_TIME = 0.3, HARPOON_HEIGHT = 0.62, NOSE_FORWARD = 2.3;
 const BOT_PREFIX = 'bot';
 
 const round = value => Math.round(value * 100) / 100;
 const isBotId = id => id.startsWith(BOT_PREFIX);
 
-export function createOnlineMatch({ onRopeTripped = () => {}, onPlayerKilledBy = () => {}, onPlayerShot = () => {}, onShotDamage = () => {}, net, scene, race, car, opponents, combat, traps, mines, nets, emp, burning, foam, harpoon, pulls, weapon, look, garage, results, podium, voteScreen, draftScreen, getSpec, getLoadout, setRacerCount, setMatch, getMatch, getMatchKills, combatStats, beginRace, getBiome, playAt, creditKill, rewardKillFor, announceTrapCatch, obstacles, raceKills: killTable, addRaceKill, onLateJoin, closeWorkshop = () => {} }) {
+export function createOnlineMatch({ arena, onRopeTripped = () => {}, onPlayerKilledBy = () => {}, onPlayerShot = () => {}, onShotDamage = () => {}, net, scene, race, car, opponents, combat, traps, mines, nets, emp, burning, foam, harpoon, pulls, weapon, look, garage, results, podium, voteScreen, draftScreen, getSpec, getLoadout, setRacerCount, setMatch, getMatch, getMatchKills, combatStats, beginRace, getBiome, playAt, creditKill, rewardKillFor, announceTrapCatch, obstacles, raceKills: killTable, addRaceKill, onLateJoin, closeWorkshop = () => {} }) {
   let lead = { leader: null, time: new Map(), lost: new Map() };   // liderança da corrida (só o admin usa)
   const byId = new Map(), harpoonVisuals = new Map(), ready = new Set(), pool = [...opponents];
   let isHost = false, phase = 'idle', phaseTimer = 0, snapshotTimer = 0, finishGrace = 0;
@@ -47,6 +50,9 @@ export function createOnlineMatch({ onRopeTripped = () => {}, onPlayerKilledBy =
     net.relay(data);
     handle(net.id, data);
   }
+
+  // O que o juiz do Coliseu (game/arena.js) precisa da rede.
+  const link = { get isHost() { return isHost; }, broadcast, toHost: data => net.relay(data, net.room.hostId) };
 
   // `ammo`: tipo de munição; quem recebe aplica o efeito dela contra o escudo e a blindagem do próprio carro.
   function sendHit(target, amount, attacker, shake = 0, ammo = null, fromShot = false) {
@@ -79,7 +85,10 @@ export function createOnlineMatch({ onRopeTripped = () => {}, onPlayerKilledBy =
       op.carSpec = null;
       op.name = bot ? botNames[i] : others[i - botCount].name;
       flair.apply(op, !bot && others[i - botCount].leader);
-      if (bot) assignProfile(op, profiles[i]);
+      if (isArenaRoom(room)) {                       // Coliseu: todo carro é o de fábrica, com a vida padrão
+        assignProfile(op, arenaProfile(bot ? profiles[i] : op.profile));
+        op.maxHp = op.hp = CAR_MAX_HP * CAR_TOUGHNESS;
+      } else if (bot) assignProfile(op, profiles[i]);
       op.onRemoteDamage = (amount, attacker, shake, ammo, fromShot) => sendHit(op, amount, attacker, shake, ammo, fromShot);
       op.onRemoteIgnite = (seconds, attacker) => net.relay({ k: 'burn', t: op.netId, s: seconds, by: attacker?.netId ?? null }, ownerOf(op));
       byId.set(op.netId, op);
@@ -92,16 +101,20 @@ export function createOnlineMatch({ onRopeTripped = () => {}, onPlayerKilledBy =
     ready.clear();
     phase = 'garage';
     phaseTimer = seconds + GARAGE_GRACE;
-    garage.openBetweenRaces(seconds, { waitsForHost: true });
+    garage.openBetweenRaces(seconds, { waitsForHost: true, arena: isArenaRoom(net.room) });
   }
 
   function start(room) {
     online.active = true;
     race.setOnline(true);
     setUpRacers(room);
-    setMatch(createMatch({ racerNames: race.field.map(racer => racer.name), raceCount: room.config.races }));
+    const created = createMatch({ racerNames: race.field.map(racer => racer.name), raceCount: isArenaRoom(room) ? 1 : room.config.races });
+    setMatch(created);
     phase = 'waiting';
-    if (isHost) startVote();                         // o mapa se vota antes da garagem; a partida só larga com todos prontos
+    if (isArenaRoom(room)) {                         // o mapa é um só: direto para a garagem, escolher a arma
+      created.upcomingBiome = COLOSSEUM.id;
+      openGarage(Infinity);
+    } else if (isHost) startVote();                  // o mapa se vota antes da garagem; a partida só larga com todos prontos
   }
 
   // Privilégios da votação, a partir da segunda corrida: o humano que chegou na frente na última corrida pode excluir
@@ -200,7 +213,7 @@ export function createOnlineMatch({ onRopeTripped = () => {}, onPlayerKilledBy =
     if (phase === 'garage') {
       phaseTimer -= dt;
       if (phaseTimer <= 0 || humanIds().every(id => ready.has(id))) launchRace();
-    } else if (phase === 'race' && race.started && !race.finished) {
+    } else if (phase === 'race' && !arena.active && race.started && !race.finished) {
       trackLead(dt);
       const humans = race.field.filter(racer => !isBotId(racer.netId));
       const done = humans.filter(racer => race.hasFinished(racer)).length;
@@ -407,6 +420,9 @@ export function createOnlineMatch({ onRopeTripped = () => {}, onPlayerKilledBy =
     tickDraft(frameTime);
     if (isHost) stepHost(frameTime);
     if (phase === 'race') {
+      arena.update(frameTime, link);
+    }
+    if (phase === 'race' || (phase === 'results' && arena.active)) {   // no Coliseu os carros seguem se movendo até o pódio
       sendSnapshots(frameTime);
       drawRemoteHarpoons();
     }
@@ -434,6 +450,7 @@ export function createOnlineMatch({ onRopeTripped = () => {}, onPlayerKilledBy =
     } else {
       destroyed = damageOpponent(target, a, attacker, s, m);
       dealt = target.shotDamage;
+      if (destroyed) arena.noteKill(target, attacker);
     }
     // Tiro de arma: devolve ao atirador o dano que de fato chegou (só aqui se sabem placas, vidro e peças).
     if (w && attacker && dealt > 0) net.relay({ k: 'dm', t, d: round(dealt) }, ownerOf(attacker));
@@ -525,6 +542,16 @@ export function createOnlineMatch({ onRopeTripped = () => {}, onPlayerKilledBy =
       phase = 'voteResult';
       phaseTimer = data.auto ? 0.1 : VOTE_RESULT_TIME;
     },
+    ad: data => arena.death(data.v, data.by, link),
+    as: data => arena.receive(data),
+    aend: data => {
+      if (phase !== 'race' || !arena.active) return;
+      race.applyFinish(arena.finish(data));
+      killTable.clear();
+      for (const row of arena.board()) killTable.set(row.name, row.kills);
+      phase = 'results';
+      phaseTimer = ARENA_END_TIME;
+    },
     hit: receiveHit,
     dm: data => { const target = byId.get(data.t); if (target) onShotDamage(target, data.d); },
     nd: data => {                                    // para-choque ladrão de nitro de outro jogador: o nosso carro perde nitro
@@ -592,6 +619,7 @@ export function createOnlineMatch({ onRopeTripped = () => {}, onPlayerKilledBy =
       racer.model?.apply(look);
       racer.carSpec = look;                          // para o retrato do vencedor nos resultados
       // Das peças dele, o que muda a conta daqui: o peso do chassi nas batidas e o pneu de aço nos tiros.
+      if (isArenaRoom(net.room)) return;             // no Coliseu as peças não valem
       racer.heightKind = data.s.heightKind;
       racer.tireKind = data.s.tireKind;
       racer.bumperKind = data.s.bumper;
@@ -601,9 +629,9 @@ export function createOnlineMatch({ onRopeTripped = () => {}, onPlayerKilledBy =
       getMatch().upcomingBiome = null;
       garage.closeAfterWait();
       for (const visual of harpoonVisuals.values()) visual.hide();
-      beginRace(BIOMES.find(biome => biome.id === data.b), data.s, data.g);
+      beginRace(data.b === COLOSSEUM.id ? COLOSSEUM : BIOMES.find(biome => biome.id === data.b), data.s, data.g);
       net.relay({ k: 'spec', s: getSpec() });
-      net.sendLoadout(getLoadout());
+      if (!arena.active) net.sendLoadout(getLoadout());
       phase = 'race';
       finishGrace = 0;
       lead = { leader: null, time: new Map(), lost: new Map() };
@@ -671,11 +699,11 @@ export function createOnlineMatch({ onRopeTripped = () => {}, onPlayerKilledBy =
     race.setOnline(true);
     setUpRacers(room);
     const names = race.field.map(racer => racer.name);
-    const created = createMatch({ racerNames: names, raceCount: room.config.races });
+    const created = createMatch({ racerNames: names, raceCount: isArenaRoom(room) ? 1 : room.config.races });
     created.restore(matchData, names);
     setMatch(created);
     onLateJoin();
-    if (matchData.upcomingBiome) openGarage(GARAGE_TIME);   // mapa já escolhido: entra na garagem; senão espera a votação em andamento
+    if (matchData.upcomingBiome) openGarage(isArenaRoom(room) ? Infinity : GARAGE_TIME);   // mapa já escolhido: entra na garagem; senão espera a votação em andamento
     else { results.close(); phase = 'waiting'; }
   }
 

@@ -68,6 +68,11 @@ export function createWeapon({ scene, camera, targets, extraTargets = () => [], 
     weapon.burstMode = false;
   };
 
+  // Arena: volta à vida com o pente cheio e a reserva no máximo.
+  weapon.refill = () => {
+    Object.assign(weapon, { ammo: weapon.capacity, reserve: weapon.maxReserve, isReloading: false, carryingRound: false, roundProgress: 0, roundsToLoad: 0 });
+  };
+
   // Seletor (fuzis): alterna entre automático e rajada de 3. Devolve o modo novo, ou nulo se a arma não tem seletor.
   weapon.toggleFireMode = () => {
     if (!powers().selector) return null;

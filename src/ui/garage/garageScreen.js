@@ -1,6 +1,7 @@
 import { ctxText, textWidth } from '../../art/font.js';
 import { PARTS } from '../../cabin/parts/index.js';
 import { PART_KEYS, partsCost } from '../../game/carUpgrades.js';
+import { arenaProfile } from '../../game/arenaRules.js';
 import { equipForcedWeapon, releaseForcedWeapon, saveEquipment, savedParts, savedTrunk } from '../../game/equipment.js';
 import { loadSavedCars, SAVED_CAR_SLOTS, storeSavedCars } from '../../game/savedCars.js';
 import { BUDGET, fitsBudget, loadoutCost, maxUpgradeLevel, pactBlocked, trunkUnits } from '../../game/shop.js';
@@ -188,14 +189,18 @@ export function createGarageScreen({ stage, cabin, customs, equipment, getName, 
     refreshCar();
   }
   let pointer = { x: -1, y: -1 }, dragging = false;
+  // Coliseu: a garagem só deixa escolher a arma, qualquer uma e de graça. A escolha vale para o combate e não mexe
+  // no equipamento salvo. `arenaWeapon` nulo é a garagem normal.
+  let arenaWeapon = null, arenaChoice = null;
 
   const screen = { isOpen: false, get view() { return category() === 'cabine' ? 'cabin' : 'car'; } };
 
-  const categories = () => (inMatch() ? CATEGORIES.filter(entry => MATCH_CATEGORIES.includes(entry.id))
+  const categories = () => (arenaWeapon ? CATEGORIES.filter(entry => entry.id === 'arma') : inMatch() ? CATEGORIES.filter(entry => MATCH_CATEGORIES.includes(entry.id))
     : CATEGORIES.filter(entry => entry.id !== 'campeao' || ownedSeasons(getName()).length > 0));
   const category = () => (categories().some(entry => entry.id === chosenCategory) ? chosenCategory : 'arma');
   // A peça aberta (nula em ITENS). Fora da partida a arma não tem peças aqui.
   function activeSlot() {
+    if (arenaWeapon) return weaponSlot;
     const slot = picked[category()] ?? null;
     return slot?.group === 'gunpart' && !inMatch() ? weaponSlot : slot;
   }
@@ -209,7 +214,8 @@ export function createGarageScreen({ stage, cabin, customs, equipment, getName, 
   function chips() {
     const current = category();
     let list = [];
-    if (current === 'visual') list = [...slots.filter(slot => slot.category === 'visual'), RANDOM_ENTRY];
+    if (arenaWeapon) list = [];
+    else if (current === 'visual') list = [...slots.filter(slot => slot.category === 'visual'), RANDOM_ENTRY];
     else if (current === 'pecas' || current === 'cabine' || current === 'campeao') list = slots.filter(slot => slot.category === current);
     else if (current === 'arma' && inMatch()) list = [weaponSlot, ...gunPartSlots];
     const rows = Math.ceil(list.length / CHIPS.columns), gapY = Math.min(CHIPS.tallest, Math.floor(CHIPS.space / Math.max(1, rows)));
@@ -223,7 +229,7 @@ export function createGarageScreen({ stage, cabin, customs, equipment, getName, 
     if (slot.group === 'interior') return cabin.loadout[slot.key];
     if (slot.group === 'exterior') return slot.category === 'campeao' && !slot.options[carSelection.options[slot.key]] ? 'none' : carSelection.options[slot.key];
     if (slot.group === 'gunpart') return equipment.weaponParts[equipment.weaponId][slot.key];
-    return equipment.weaponId;
+    return arenaWeapon ?? equipment.weaponId;
   }
   const currentColor = slot => (slot.group === 'interior' ? cabin.loadout.colors[slot.key] : carSelection.colors[slot.key]);
   const labelOf = slot => (slot.label ?? (slot.group === 'interior' ? PARTS[slot.key].label : CAR_SLOTS[slot.key].label));
@@ -247,6 +253,7 @@ export function createGarageScreen({ stage, cabin, customs, equipment, getName, 
   }
 
   const chooseEquipment = (slot, id) => {
+    if (arenaWeapon) { arenaWeapon = arenaChoice = id; return true; }
     if (lockedWeapon && id !== lockedWeapon) { showNotice('ARMA SORTEADA'); return false; }
     return purchase(withChoice(slot, id));
   };
@@ -285,7 +292,7 @@ export function createGarageScreen({ stage, cabin, customs, equipment, getName, 
   const priceOfEquipment = (slot, id) => {
     if (isPartSlot(slot)) return slot.options[id].price;
     if (slot.group === 'gunpart') return WEAPON_PARTS[slot.key].variants[id].price;
-    if (slot.group !== 'equipment') return null;
+    if (slot.group !== 'equipment' || arenaWeapon) return null;
     return WEAPON_TYPES[id].price + weaponPartsCost(id, equipment.weaponParts?.[id]);   // a arma já com as peças de combate dela
   };
 
@@ -329,7 +336,7 @@ export function createGarageScreen({ stage, cabin, customs, equipment, getName, 
   const isLockedOption = (slot, id) => {
     if (isPartSlot(slot)) return !fitsBudget(withPart(slot, id));
     if (slot.group === 'gunpart') return !fitsBudget(withGunPart(slot, id));
-    return slot.group === 'equipment' && ((lockedWeapon && id !== lockedWeapon) || !fitsBudget(withChoice(slot, id)));
+    return slot.group === 'equipment' && !arenaWeapon && ((lockedWeapon && id !== lockedWeapon) || !fitsBudget(withChoice(slot, id)));
   };
   const originalSwatch = slot => (slot.key === 'cabinColor' ? PARTS.cabinColor.options[cabin.loadout.cabinColor].swatch : ORIGINAL_SWATCH[slot.key]);
   const strip = createOptionStrip({
@@ -345,7 +352,7 @@ export function createGarageScreen({ stage, cabin, customs, equipment, getName, 
   const canGoBack = () => !inMatch() && !browsing;
   const sideButtons = () => [
     !inMatch() && { box: SAVED_CARS_BUTTON, label: 'MEUS CARROS', open: () => { savedCarsPanel.isOpen = true; } },
-    { box: STATS_BUTTON, label: 'FICHA DO CARRO', open: () => { statsPanel.isOpen = true; } },
+    !arenaWeapon && { box: STATS_BUTTON, label: 'FICHA DO CARRO', open: () => { statsPanel.isOpen = true; } },
     !inMatch() && { box: WORKSHOP_BUTTON, label: 'OFICINA >', open: () => { screen.isOpen = false; onOpenWorkshop(equipment.weaponId); } },
     canGoBack() && { box: MENU_BUTTON, label: '< MENU', open: () => { screen.isOpen = false; onBack(); } },
   ].filter(Boolean);
@@ -408,6 +415,7 @@ export function createGarageScreen({ stage, cabin, customs, equipment, getName, 
     const title = inMatch() ? 'AJUSTES' : 'GARAGEM';
     slantRect(ctx, { x: -6, y: 0, width: textWidth(title, 2) + 26, height: 18 }, COLOR.selected, 6);
     ctxText(ctx, title, 7, 2, COLOR.ink, 2);
+    if (arenaWeapon) return;                         // no Coliseu não há saldo
     const warning = noFunds > 0 ? 'SEM SALDO' : noticeTime > 0 ? notice : null;
     const value = `R$ ${BUDGET - loadoutCost(equipment)}`, scale = textWidth(value, 3) <= SIDE_WIDTH ? 3 : 2;
     rightText(ctx, warning ?? 'SALDO', SIDE_X + SIDE_WIDTH, 4, warning ? COLOR.danger : COLOR.muted);
@@ -415,7 +423,7 @@ export function createGarageScreen({ stage, cabin, customs, equipment, getName, 
   }
 
   function drawStats(ctx) {
-    headlineStats(equipment).forEach((stat, i) => {
+    headlineStats(arenaWeapon ? arenaProfile({ ...equipment, weaponId: arenaWeapon, parts: {} }) : equipment).forEach((stat, i) => {
       const y = STATS_TOP + i * STAT_ROW;
       ctxText(ctx, stat.label, SIDE_X, y, COLOR.muted);
       rightText(ctx, stat.value, SIDE_X + SIDE_WIDTH, y, COLOR.text);
@@ -443,7 +451,7 @@ export function createGarageScreen({ stage, cabin, customs, equipment, getName, 
   // Nome da peça e do que está nela, sempre à vista em cima da faixa.
   const labelOfCurrent = slot => (slot.group === 'gunpart' ? slot.label : labelOf(slot));
   function valueOf(slot) {
-    if (slot.group === 'equipment') return `${WEAPON_TYPES[equipment.weaponId].label}${lockedWeapon ? ' (SORTEADA)' : ''}`;
+    if (slot.group === 'equipment') return `${WEAPON_TYPES[currentId(slot)].label}${lockedWeapon ? ' (SORTEADA)' : ''}`;
     if (!slot.options) return '';
     return slot.options[currentId(slot)].name.split('  ')[0];
   }
@@ -559,6 +567,7 @@ export function createGarageScreen({ stage, cabin, customs, equipment, getName, 
 
   // Entre as corridas a garagem abre com tempo contado; o relógio segue mesmo com o jogador na oficina.
   screen.openFromMenu = onDone => {
+    arenaWeapon = null;
     browsing = true;
     browseDone = onDone ?? null;
     betweenRaces = 0;
@@ -568,6 +577,7 @@ export function createGarageScreen({ stage, cabin, customs, equipment, getName, 
   screen.openBetweenRaces = (seconds, options = {}) => {
     browsing = false;
     betweenRaces = seconds;
+    arenaWeapon = options.arena ? arenaChoice ?? equipment.weaponId : null;
     waitsForHost = Boolean(options.waitsForHost);
     waiting = Boolean(options.waiting);              // online: abriu antes de a corrida acabar; o botão só libera depois da votação
     waitLabel = options.waitLabel ?? 'AGUARDANDO...';
@@ -591,6 +601,7 @@ export function createGarageScreen({ stage, cabin, customs, equipment, getName, 
     screen.isOpen = false;
     waiting = waitsForHost = false;
     betweenRaces = 0;
+    arenaWeapon = null;
   };
   // Sorteio de armas: `id` passa a ser a única arma equipável (o saldo se ajusta se preciso); nulo solta e devolve a do jogador.
   screen.lockWeapon = id => {
@@ -601,6 +612,7 @@ export function createGarageScreen({ stage, cabin, customs, equipment, getName, 
     refreshCar();
   };
   screen.lockedWeapon = () => lockedWeapon;
+  screen.arenaWeapon = () => arenaChoice ?? equipment.weaponId;   // a arma do combate no Coliseu
   screen.isTyping = () => nameField.isEditing() || savedCarsPanel.isNaming();
   screen.changeUpgrade = changeUpgrade;
   screen.savedCarsPanel = savedCarsPanel;

@@ -34,7 +34,7 @@ function wheelLine(canvas) {
 }
 
 // `portraits` são três desenhadores de retrato, um para cada tamanho de PODIUM_PORTRAITS.
-export function createPodiumScreen({ stage, localName, getRoster, onReady, onKick, getCarSpec = () => null, portraits = [], getMatchKills = () => 0, getTitle = () => null }) {
+export function createPodiumScreen({ stage, localName, getRoster, onReady, onKick, getCarSpec = () => null, portraits = [], getMatchKills = () => 0, getTitle = () => null, getArenaStats = () => null }) {
   const screen = { isOpen: false };
   const readyPanel = createReadyPanel({ getRoster, onKick });
   let match = null, confirmed = false, pointer = { x: -1, y: -1 }, openedAt = 0, cars = [];
@@ -116,8 +116,9 @@ export function createPodiumScreen({ stage, localName, getRoster, onReady, onKic
       centeredAt(ctx, entry.name, x, textTop + (big ? 0 : 4), isLocal ? COLOR.selected : COLOR.text, big ? 2 : 1);
       const kills = getMatchKills(entry.name), title = TITLES[getTitle(entry.name)], shift = title ? 6 : 0;
       if (title) centeredAt(ctx, title.label, x, textTop + 17, title.color);
-      centeredAt(ctx, `${entry.points} PTS  ${kills} ${kills === 1 ? 'ABATE' : 'ABATES'}`, x, textTop + 20 + shift, COLOR.muted);
-      drawMedals(ctx, entry, x, textTop + 33 + shift);
+      const arena = getArenaStats(entry.name), killText = `${kills} ${kills === 1 ? 'ABATE' : 'ABATES'}`;
+      centeredAt(ctx, arena ? `${killText}  ${arena.deaths} ${arena.deaths === 1 ? 'MORTE' : 'MORTES'}` : `${entry.points} PTS  ${killText}`, x, textTop + 20 + shift, COLOR.muted);
+      if (!arena) drawMedals(ctx, entry, x, textTop + 33 + shift);   // Coliseu é um combate só: não há medalhas a somar
     }
 
     const car = cars[place], arrived = calm ? 1 : easeOut(Math.max(0, Math.min(1, (time - step.delay - RISE_TIME) / 0.35)));

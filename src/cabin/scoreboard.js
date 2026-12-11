@@ -45,10 +45,12 @@ function paintRows(ctx, race) {
   for (const i of shown) {
     if (i - previous > 1) ctxText(ctx, '----', MARGIN, FIRST_ROW + row++ * ROW_HEIGHT, '#dddddd');
     const entry = race.order[i];
-    const text = `${i + 1}. ${entry.name.slice(0, 10)}`;
+    const arena = entry.kills !== undefined;         // Coliseu: abates à direita e o nome riscado quando as vidas acabam
+    const text = `${i + 1}. ${entry.name.slice(0, arena ? 8 : 10)}`;
     const y = FIRST_ROW + row++ * ROW_HEIGHT, color = entry.isPlayer ? '#f01818' : '#e8e8e8';
     ctxText(ctx, text, MARGIN, y, color);
-    if (race.hasFinished(entry)) {                   // já cruzou a chegada: risca o nome
+    if (arena) ctxText(ctx, String(entry.kills), WIDTH - MARGIN - textWidth(String(entry.kills)), y, color);
+    if (arena ? entry.lives === 0 : race.hasFinished(entry)) {   // já cruzou a chegada (ou saiu do combate): risca o nome
       ctx.fillStyle = color;
       ctx.fillRect(MARGIN - 1, y + 3, textWidth(text) + 2, 1);
     }
@@ -95,7 +97,7 @@ export function createScoreboard(parent) {
   let lastKey = '', open = false;
   const update = (race, kills, rivals) => {
     const meters = rival => (rival ? Math.min(MAX_METERS, Math.round(Math.abs(rival.meters))) : '-');
-    const key = `${race.order.map(entry => entry.name + (race.hasFinished(entry) ? '*' : '')).join()}|${race.lap}|${kills}|${meters(rivals?.ahead)}|${meters(rivals?.behind)}`;
+    const key = `${race.order.map(entry => entry.name + (race.hasFinished(entry) ? '*' : '') + (entry.kills ?? '') + (entry.lives ?? '')).join()}|${race.arenaClock?.() ?? race.lap}|${kills}|${meters(rivals?.ahead)}|${meters(rivals?.behind)}`;
     if (key === lastKey) return;
     lastKey = key;
 
@@ -104,7 +106,7 @@ export function createScoreboard(parent) {
     paintRivals(ctx, rivals, FIRST_ROW + rows * ROW_HEIGHT + 3);   // sempre logo abaixo da última linha, sem cobrir nenhum nome
     paintSkull(ctx, MARGIN, FOOTER_Y, '#e8e8e8');
     ctxText(ctx, `X ${kills}`, MARGIN + 10, FOOTER_Y, '#e8e8e8');
-    const laps = `${race.lap} / ${LAPS}`;
+    const laps = race.arenaClock?.() ?? `${race.lap} / ${LAPS}`;   // no Coliseu, o tempo que resta
     ctxText(ctx, laps, WIDTH - MARGIN - textWidth(laps), FOOTER_Y, '#e8e8e8');
     sprite.refresh();
   };

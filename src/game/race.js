@@ -1,11 +1,13 @@
 import { CAR_MAX_HP, LAPS, TRACK_WIDTH } from '../config.js';
-import { beltPush, boostAt, bridgeHalfAt, CLIFF_EDGE, splitAt, forkAt, gustAt, hazardAt, raceClock, inFlightZone, inGap, isEpic, ledgeAt, nearestIndex, onBridge, OPEN_WALL, surfaceAt, track, trackAt, valleyRise, valleySlope, wrapDistance } from '../world/track.js';
+import { arenaCoords, beltPush, boostAt, bridgeHalfAt, CLIFF_EDGE, splitAt, forkAt, gustAt, hazardAt, raceClock, inFlightZone, inGap, isEpic, ledgeAt, nearestIndex, onBridge, OPEN_WALL, surfaceAt, track, trackAt, valleyRise, valleySlope, wrapDistance } from '../world/track.js';
 import { gridDistance, gridLane } from './startGrid.js';
 import { BOOST_SPEED, BOOST_TIME, crashDamage, damagePlayer, resetCar, trackCapsizes } from './car.js';
 import { resetRig, rigLean } from './carRoll.js';
 import { createFlip, flipLandingTime, lifeAfterDestruction, RESPAWN_PROTECTION } from './carFlip.js';
 import { createCollisions } from './collisions.js';
 import { placeOpponent, resetOpponent, updateOpponent, updateRemoteRacer } from './opponents.js';
+import { updateArenaBot } from './arenaBots.js';
+import { gridSpawn, safeSpawn } from './arenaRules.js';
 import { slipstreamStrength } from './slipstream.js';
 import { cloakLevel } from './cloak.js';
 import { capJumpArc, FALL_TIME, fallIsCertain, GRAVITY, sinkStep, stepFlight } from './flight.js';
@@ -59,6 +61,7 @@ export function createRace(car, opponents, { onCrash, onDestroyed, onContact }) 
 
   function placeOnGrid(grid) {
     race.grid = grid;                                  // a ordem de largada, mostrada antes da contagem
+    if (track.arena) { grid.forEach((racer, slot) => placeInArena(racer, gridSpawn(slot, grid.length))); return; }
     grid.forEach((racer, slot) => {
       const lane = gridLane(slot), distance = gridDistance(slot), t = trackAt(distance);
       if (racer.isPlayer) {
@@ -77,6 +80,41 @@ export function createRace(car, opponents, { onCrash, onDestroyed, onContact }) 
         placeOpponent(racer);
       }
     });
+  }
+
+  // Põe um carro num ponto da arena, virado para o rumo dado.
+  function placeInArena(racer, { x, z, yaw }) {
+    if (!racer.isPlayer) {
+      Object.assign(racer, { x, z, heading: yaw });
+      placeOpponent(racer);
+      return;
+    }
+    const { dist, lane } = arenaCoords(x, z);
+    Object.assign(car, { x, z, yaw, y: 0, wx: x, wy: 0, wz: z, pitch: 0, vx: 0, vz: 0, trackIndex: -1 });
+    race.playerDist = playerStart = race.lastS = dist;
+    Object.assign(playerProxy, { x, z, wx: x, wy: 0, wz: z, y: 0, yaw, dist, lane });
+  }
+
+  // Arena: chão plano e um muro redondo em volta.
+  function updatePlayerInArena(dt) {
+    const { radius } = track.arena, distance = Math.hypot(car.x, car.z);
+    if (distance > radius) {
+      const nx = car.x / distance, nz = car.z / distance, vn = car.vx * nx + car.vz * nz;
+      car.x = nx * radius;
+      car.z = nz * radius;
+      if (vn > 0) {
+        reportWallCrash(vn);
+        car.vx -= nx * vn * (1 + WALL_BOUNCE);
+        car.vz -= nz * vn * (1 + WALL_BOUNCE);
+        crashDamage(car, vn * IMPACT_DAMAGE / CAR_MAX_HP);
+      }
+      const side = -Math.sin(car.yaw) * -nz - Math.cos(car.yaw) * nx < 0 ? -1 : 1;   // desliza para o lado em que o bico já aponta
+      turnAlongWall(nx, nz, -nz * side, nx * side, dt);
+    }
+    const { dist, lane } = arenaCoords(car.x, car.z);
+    Object.assign(car, { y: 0, vy: 0, airborne: false, sunk: 0, jump: null, enclosed: false, icy: false, tube: false, twist: 0, offTrack: 0, lateral: lane, roadTurn: 0, gust: 0, wx: car.x, wy: 0, wz: car.z });
+    race.prevDist = race.playerDist = dist;
+    Object.assign(playerProxy, { dist, lane, v: car.speed });
   }
 
   // Na primeira corrida o jogador larga perto do fim do grid.
@@ -117,6 +155,7 @@ export function createRace(car, opponents, { onCrash, onDestroyed, onContact }) 
   }
 
   function updatePlayerOnTrack(dt) {
+    if (track.arena) { updatePlayerInArena(dt); return; }
     const { length, step, px, pz, tx, tz } = track;
     const i = car.trackIndex = nearestIndex(car.x, car.z, car.trackIndex);
     const dx = car.x - px[i], dz = car.z - pz[i];
@@ -334,26 +373,35 @@ export function createRace(car, opponents, { onCrash, onDestroyed, onContact }) 
 
   // Sem vida o carro capota; depois volta ao centro da pista com menos vida do que antes.
   function respawnPlayer() {
-    const t = trackAt(race.playerDist);
-    car.x = t.x;
-    car.z = t.z;
-    car.yaw = Math.atan2(-t.tx, -t.tz);
-    car.vx = car.vz = car.spin = 0;
-    car.health = lifeAfterDestruction(car.destroyed);
+    if (track.arena) {                               // volta longe dos outros, com a vida cheia
+      placeInArena(playerProxy, safeSpawn(field, playerProxy));
+      car.speed = car.spin = car.nitro = 0;
+      car.nitroToFill = 1;
+      car.health = 1;
+      race.onArenaRespawn?.(playerProxy);
+    } else {
+      const t = trackAt(race.playerDist);
+      car.x = t.x;
+      car.z = t.z;
+      car.yaw = Math.atan2(-t.tx, -t.tz);
+      car.vx = car.vz = car.spin = 0;
+      car.health = lifeAfterDestruction(car.destroyed);
+      if (car.sunk <= 0) Object.assign(car, { y: t.y, vy: 0, airborne: false, jump: null });   // destruído no ar: volta no chão (dentro d'água a queda termina sozinha)
+    }
     car.invulnerable = RESPAWN_PROTECTION;
     car.flip = null;
     car.destroyedBy = null;
-    if (car.sunk <= 0) Object.assign(car, { y: t.y, vy: 0, airborne: false, jump: null });   // destruído no ar: volta no chão (dentro d'água a queda termina sozinha)
     for (const name in car.effects) car.effects[name] = 0;
   }
 
   function updatePlayerCondition(dt) {
     car.invulnerable = Math.max(0, car.invulnerable - dt);
     if (car.wrecked > 0) {
-      if ((car.wrecked -= dt) <= 0) {
+      if (car.eliminated) car.wrecked = Math.max(1, car.wrecked - dt);   // sem vidas na arena: não volta mais
+      else if ((car.wrecked -= dt) <= 0) {
         car.wrecked = 0;
         respawnPlayer();
-      } else {
+      } else if (!track.arena) {
         returnToTrack(dt);
       }
     } else if (car.health <= 0) {
@@ -392,6 +440,11 @@ export function createRace(car, opponents, { onCrash, onDestroyed, onContact }) 
   }
 
   function updateRanking() {
+    if (track.arena) {                               // a classificação da arena é o placar do combate (game/arena.js)
+      race.order = race.arenaBoard?.() ?? field.map(racer => ({ name: racer.name, isPlayer: racer.isPlayer }));
+      race.rank = race.order.findIndex(entry => entry.isPlayer) + 1;
+      return;
+    }
     const order = [{ name: playerProxy.name, progress: race.playerDist, isPlayer: true }];
     for (const op of opponents) order.push({ name: op.name, progress: op.dist });
     order.sort((a, b) => b.progress - a.progress);
@@ -426,7 +479,7 @@ export function createRace(car, opponents, { onCrash, onDestroyed, onContact }) 
     race.wrongWay = false;
     resetCar(car);
     opponents.forEach(resetOpponent);
-    Object.assign(playerProxy, { dead: 0, protectedFor: 0, slipstream: 0 });
+    Object.assign(playerProxy, { dead: 0, protectedFor: 0, slipstream: 0, eliminated: false });
     // Quem não estava na corrida anterior (entrou depois) larga no fim do grid.
     const previous = finishNames?.map(name => field.find(racer => racer.name === name)).filter(Boolean);
     placeOnGrid(previous ? [...previous, ...field.filter(racer => !previous.includes(racer))] : firstGrid());
@@ -475,14 +528,15 @@ export function createRace(car, opponents, { onCrash, onDestroyed, onContact }) 
     raceClock.time = race.time;
     updatePlayerCondition(dt);
     updatePlayerOnTrack(dt);
-    updateWrongWay(dt);
-    updateSlipstreams(dt);
+    if (!track.arena) { updateWrongWay(dt); updateSlipstreams(dt); }
+    else { race.wrongWay = false; car.slipstream = 0; }
     if (race.started) {
       fillNitro(car, dt);
       for (const op of opponents) if (!op.remote) fillNitro(op, dt);
     }
     for (const op of opponents) {
       if (op.remote) updateRemoteRacer(op, dt);
+      else if (track.arena) updateArenaBot(op, dt, field, race.started);
       else updateOpponent(op, dt, field, race.started, activeTraps, race.time, race.obstacles);
       if (op.remote) op.effects.cloak = Math.max(0, op.effects.cloak - dt);   // entre um retrato e outro da rede
       else if (op.dead > 0) op.effects.cloak = 0;    // destruído, a camuflagem acaba

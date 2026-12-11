@@ -8,7 +8,8 @@ import { buildEpicSections, buildLedges } from './epicVisuals.js';
 import { buildFerrisWheels } from './ferrisWheelVisual.js';
 import { buildCastle, castleFootprint } from './castle.js';
 import { buildBeltSites, buildBoostSites, buildGustSites, buildHazardSites, buildStormSites } from './hazardSites.js';
-import { createRandom, generateTrack, isOverChasm, surfaceAt, track, trackAt, valleyReach } from './track.js';
+import { buildColosseum } from './colosseum.js';
+import { createRandom, generateArena, generateTrack, isOverChasm, surfaceAt, track, trackAt, valleyReach } from './track.js';
 import { pixelTexture, surfaceTexture } from './textures.js';
 import { enableCulling } from './instancing.js';
 import { collectSolids, createShotBlock } from './shotBlock.js';
@@ -344,8 +345,9 @@ export function createWorldScene() {
       scene.remove(content);
       disposeGroup(content);
     }
-    generateTrack(seed, biome.shape);
-    const layout = createMapLayout(biome.layout, seed);   // define também o relevo dos saltos, antes de desenhar o chão
+    if (biome.arena) generateArena(biome.arena.radius);
+    else generateTrack(seed, biome.shape);
+    const layout = biome.arena ? null : createMapLayout(biome.layout, seed);   // define também o relevo dos saltos, antes de desenhar o chão
     content = new THREE.Group();
     scene.add(content);
 
@@ -357,6 +359,14 @@ export function createWorldScene() {
     limitFog();
 
     atmosphere.setBiome(biome);
+    if (biome.arena) {                               // arena não tem estrada nem beira de pista: é um cenário só
+      biomeAnimations = [];
+      const { ground, solids } = buildColosseum(content, createRandom(seed + 2), animation => biomeAnimations.push(animation));
+      shotBlock.setGround(ground);
+      shotBlock.setRoad(Infinity);                   // o chão inteiro é piso plano
+      shotBlock.setSolids(solids);
+      return layout;
+    }
     const texture = surfaceTexture(biome.ground);
     const { image, keepPaint, paint } = biome.ground;
     if (!image || !pngReady(image) || keepPaint) {   // `keepPaint`: os detalhes pintados vão por cima da imagem

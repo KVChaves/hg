@@ -3,7 +3,7 @@ import { shakeOpponent } from './shake.js';
 import { BLUE_NITRO, CAR_MAX_HP, CAR_TOUGHNESS, MAX_SPEED, NITRO_ACCEL, NITRO_DRAIN, NITRO_MAX_SPEED, SLIPSTREAM_KMH } from '../config.js';
 import { LIVERIES } from '../world/car/carLivery.js';
 import { createCarModel } from '../world/car/carModel.js';
-import { alignToTwist, boostAt, bridgeHalfAt, splitAt, gustAt, hazardAt, jumpBoostAhead, inFlightZone, inGap, onBridge, SHARP_RADIUS, surfaceAt, track, trackAt, turnAt, wrapDistance } from '../world/track.js';
+import { alignToTwist, arenaCoords, boostAt, bridgeHalfAt, splitAt, gustAt, hazardAt, jumpBoostAhead, inFlightZone, inGap, onBridge, SHARP_RADIUS, surfaceAt, track, trackAt, turnAt, wrapDistance } from '../world/track.js';
 import { BOOST_SPEED, BOOST_TIME } from './car.js';
 import { engineAccel, shiftGear } from './gearbox.js';
 import { capJumpArc, FALL_TIME, fallIsCertain, GRAVITY, sinkStep, stepFlight } from './flight.js';
@@ -67,7 +67,7 @@ export function resetOpponent(op) {
   Object.assign(op, {
     hp: op.maxHp, destroyed: 0, protectedFor: 0, grudge: 0, grudgeTarget: null, exploded: false,
     flip: null, overturned: false, spin: 0, nose: 0, knock: 0, laneRate: 0, dead: 0, flash: 0, v: 0, gear: 1, shiftCut: 0, laneHold: 0, dodgeTime: 0, snapshot: null, slipstream: 0,
-    vy: 0, airborne: false, flying: false, sunk: 0, jump: null, impact: 0,
+    vy: 0, airborne: false, flying: false, sunk: 0, jump: null, impact: 0, eliminated: false,
     tactics: createTactics(), quarry: null, errand: null, blocker: null, nitroUrge: false,
     weaponId: null,                                  // arma vista de um carro remoto: aprende de novo a cada corrida
   });
@@ -236,7 +236,16 @@ function placeOnSurface(op) {
   op.group.position.set(op.wx, op.wy, op.wz);
 }
 
+// Na arena o carro anda solto: valem x, z e o rumo dele; distância e faixa saem da posição.
+function placeInArena(op) {
+  Object.assign(op, arenaCoords(op.x, op.z), { y: 0, twist: 0, wx: op.x, wy: 0, wz: op.z });
+  op.group.position.set(op.x, 0, op.z);
+  op.group.rotation.set(0, op.heading, 0);
+  op.yaw = op.heading;
+}
+
 export function placeOpponent(op) {
+  if (track.arena) { placeInArena(op); return; }
   const t = trackAt(op.dist);
   op.x = t.x - t.tz * op.lane;
   op.z = t.z + t.tx * op.lane;
@@ -385,13 +394,15 @@ export function updateRemoteRacer(op, dt) {
     }
   }
   s.dead = Math.max(0, s.dead - dt);
-  const teleported = Math.abs(s.dist - op.dist) > REMOTE_SNAP_DISTANCE;
+  const teleported = track.arena ? Math.hypot(s.x - op.x, s.z - op.z) > REMOTE_SNAP_DISTANCE : Math.abs(s.dist - op.dist) > REMOTE_SNAP_DISTANCE;
   const k = teleported ? 1 : 1 - Math.exp(-REMOTE_BLEND * dt);
   const towards = field => { op[field] += (s[field] - op[field]) * k; };
   ['dist', 'lane', 'x', 'y', 'z'].forEach(towards);
+  if (track.arena) Object.assign(op, arenaCoords(op.x, op.z));   // a distância é um ângulo: misturar daria a volta ao contrário
   op.yaw += Math.atan2(Math.sin(s.yaw - op.yaw), Math.cos(s.yaw - op.yaw)) * k;
   Object.assign(op, { v: s.v, vx: s.vx, vz: s.vz, hp: s.health * op.maxHp, protectedFor: s.protectedFor, dead: s.dead, overturned: s.overturned, laneRate: 0 });
   Object.assign(op.rig, { active: s.rigActive, angle: s.rigAngle, y: s.rigY });
+  op.heading = op.yaw;                              // arena: quem assumir os bots continua do rumo atual
 
   placeOnSurface(op);
   op.group.rotation.set(s.pitch, op.yaw, op.twist);

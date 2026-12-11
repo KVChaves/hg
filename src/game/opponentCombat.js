@@ -47,6 +47,7 @@ const CURVE_TRAPS = new Set(['oil', 'spikes']), CURVE_SIGHT = 220, CURVE_WAIT_LI
 const HIT_FLASH_TIME = 0.3;
 const POWERUP_RETRY = 0.3, URGENT = 2.5, EMP_BOT_REACH = 0.7;
 const HARPOON_NEAR = 4, HARPOON_FAR = 17, HARPOON_AIM = 1;   // só dispara com o alvo reto à frente
+const ARENA_PACE = 0.35;                             // na arena a briga é o tempo todo: os bots não economizam como numa corrida
 const FIRING_ARC_COS = Math.cos(LOOK.maxYaw);         // o piloto só atira até onde a cabeça vira, como o jogador
 // Para trás o piloto põe a cabeça para fora da janela, como o jogador: mira mais devagar e acerta menos. A cada troca de
 // alvo ele decide (pela vontade `backShots` do estilo) se olha para trás; quem vem atrás mirando nele pesa mais.
@@ -89,12 +90,13 @@ export function createOpponentCombat({ scene, car, race, opponents, traps, mines
   function canReach(op, target) {
     if (target === op || target.dead > 0 || target.protectedFor > 0 || isHidden(target) || isBlinded(op) || op.overturned) return false;
     const range = rangeOf(op), dx = target.x - op.x, dz = target.z - op.z, distance = Math.hypot(dx, dz) || 1;
-    return distance < range && !veiled(op, target, distance) && Math.abs(wrapDistance(op.dist - target.dist)) < range
+    return distance < range && !veiled(op, target, distance) && (track.arena || Math.abs(wrapDistance(op.dist - target.dist)) < range)
       && (isInFront(op, dx, dz, distance) || (op.arsenal.lookBack && allowBackShots()));
   }
 
   // Quem está logo à frente de `op` na pista.
   function rivalAhead(op) {
+    if (track.arena) return null;                    // não há "à frente na pista"
     let rival = null, nearest = Infinity;
     for (const racer of field) {
       const gap = wrapDistance(racer.dist - op.dist);
@@ -278,7 +280,7 @@ export function createOpponentCombat({ scene, car, race, opponents, traps, mines
   const burstOf = type => type.botBurst ?? BURST_SIZE;
   function ammoPause({ type, maxReserve }, style) {
     const burst = burstOf(type), shotsPerAttack = type.automatic ? (burst[0] + burst[1]) / 2 : 1;
-    return style.ammoTime / (type.magazine + maxReserve) * shotsPerAttack;
+    return style.ammoTime / (type.magazine + maxReserve) * shotsPerAttack * (track.arena ? ARENA_PACE : 1);
   }
 
   function scheduleNextShot(op, target, style) {
@@ -516,7 +518,8 @@ export function createOpponentCombat({ scene, car, race, opponents, traps, mines
     if (!race.started || race.finished) return;
     raceTime += dt;
     attackersOn.clear();
-    leader = field.reduce((best, racer) => (!best || racer.dist > best.dist ? racer : best), null);
+    leader = track.arena ? field.find(racer => racer.name === race.order[0]?.name)   // arena: quem está na frente no placar
+      : field.reduce((best, racer) => (!best || racer.dist > best.dist ? racer : best), null);
     const combatOpen = raceTime >= GRACE_AFTER_START;
     for (const op of opponents) {
       if (op.dead > 0 || op.remote) continue;

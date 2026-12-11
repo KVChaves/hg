@@ -1,5 +1,5 @@
 import { CAR_MAX_HP } from '../config.js';
-import { wrapDistance } from '../world/track.js';
+import { track, wrapDistance } from '../world/track.js';
 import { crashDamage } from './car.js';
 import { massOf } from './carUpgrades.js';
 import { flipElevation } from './carFlip.js';
@@ -79,6 +79,9 @@ export function createCollisions({ car, field, onCrash, onDestroyed, onContact =
     if (racer.isPlayer) {
       car.x += dx;
       car.z += dz;
+    } else if (track.arena) {
+      racer.x += dx;
+      racer.z += dz;
     } else {
       racer.dist += dx * fx + dz * fz;
       racer.lane += dx * rx + dz * rz;
@@ -207,11 +210,11 @@ export function createCollisions({ car, field, onCrash, onDestroyed, onContact =
   const heightOf = racer => (racer.dead > 0 ? flipElevation(stateOf(racer).flip, racer.dead) : rigElevation(stateOf(racer).rig));
 
   function collideAll(dt) {
-    const bodies = field.map(readBody);
+    const bodies = field.filter(racer => !stateOf(racer).eliminated).map(readBody);   // eliminado da arena não está mais lá
     for (let i = 0; i < bodies.length; i++) {
       for (let k = i + 1; k < bodies.length; k++) {
         const a = bodies[i], b = bodies[k];
-        if (Math.abs(wrapDistance(a.racer.dist - b.racer.dist)) > NEARBY_DISTANCE || Math.hypot(a.x - b.x, a.z - b.z) > NEARBY_DISTANCE) continue;
+        if ((!track.arena && Math.abs(wrapDistance(a.racer.dist - b.racer.dist)) > NEARBY_DISTANCE) || Math.hypot(a.x - b.x, a.z - b.z) > NEARBY_DISTANCE) continue;
         if (Math.abs(a.y + heightOf(a.racer) - b.y - heightOf(b.racer)) > CAR_HEIGHT) continue;   // um voando por cima do outro não bate
         const overlap = findOverlap(a, b);
         if (overlap) resolve(a, b, overlap, dt);
@@ -238,7 +241,7 @@ export function createCollisions({ car, field, onCrash, onDestroyed, onContact =
       if (dt <= 0) return;
       collideAll(dt);
       for (const racer of field) {
-        if (isOut(racer) || racer.remote) continue;
+        if (isOut(racer) || racer.remote || stateOf(racer).eliminated) continue;
         updateRig(racer, dt);
         if (!racer.isPlayer) poseOpponent(racer);
       }

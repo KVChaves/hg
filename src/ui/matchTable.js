@@ -13,12 +13,45 @@ const COLUMNS = { place: 18, name: 32, title: 112, gold: 206, silver: 234, bronz
 const LOW_LIFE = 0.3;                                // abaixo desta fração a vida fica vermelha
 
 // `lifeOf(carro)`: { hp, max } de um carro de `race.field`, na mesma escala do dano.
-export function createMatchTable({ getMatch, race, localName, isBlocked, getMatchKills = () => 0, getTitle = () => null, lifeOf }) {
+// Coliseu: a classificação do combate, do que mais abateu para o que menos.
+const ARENA_WIDTH = 340, ARENA_COLUMNS = { place: 18, name: 32, kills: 150, deaths: 196, lives: 244, life: 298 };
+
+export function createMatchTable({ arena, getMatch, race, localName, isBlocked, getMatchKills = () => 0, getTitle = () => null, lifeOf }) {
   const table = { visible: () => false };
+
+  function drawArena(ctx) {
+    const rows = arena.board();
+    const height = FIRST_ROW_Y + rows.length * ROW + 24;
+    const box = { x: Math.round((VIEW.width - ARENA_WIDTH) / 2), y: Math.round((VIEW.height - height) / 2), width: ARENA_WIDTH, height };
+    ctx.fillStyle = 'rgba(24, 10, 5, 0.55)';
+    ctx.fillRect(0, 0, VIEW.width, VIEW.height);
+    panelBox(ctx, box);
+    drawHeading(ctx, 'COLISEU', box.x + ARENA_WIDTH / 2, box.y + 10);
+    const headY = box.y + HEAD_Y, at = column => box.x + ARENA_COLUMNS[column];
+    const centeredText = (text, column, y, color) => ctxText(ctx, text, at(column) - Math.floor(textWidth(text) / 2) + 1, y, color);
+    ctxText(ctx, 'PILOTO', at('name'), headY, COLOR.muted);
+    drawSkull(ctx, at('kills') - 3, headY, COLOR.text);
+    for (const [title, column] of [['MORTES', 'deaths'], ['VIDAS', 'lives'], ['VIDA', 'life']]) centeredText(title, column, headY, COLOR.muted);
+    drawRule(ctx, box.x + 8, headY + 11, ARENA_WIDTH - 16);
+    rows.forEach((row, i) => {
+      const top = box.y + FIRST_ROW_Y + i * ROW, y = top + 4, mine = row.name === localName();
+      drawStandingRow(ctx, { x: box.x + 6, y: top, width: ARENA_WIDTH - 12, height: ROW - 1 }, i, mine);
+      drawPlaceBadge(ctx, at('place'), top + 7, i);
+      ctxText(ctx, row.name, at('name'), y, nameColor(i, mine));
+      drawCount(ctx, row.kills, at('kills'), y, COLOR.selected);
+      drawCount(ctx, row.deaths, at('deaths'), y, COLOR.text);
+      centeredText(row.lives < 0 ? '-' : String(row.lives), 'lives', y, row.lives === 0 ? PLAYER_COLOR : COLOR.text);
+      const { hp, max } = lifeOf(row.racer);
+      centeredText(row.lives === 0 ? 'FORA' : `${Math.ceil(Math.max(0, hp))}/${Math.round(max)}`, 'life', y, hp < max * LOW_LIFE ? PLAYER_COLOR : COLOR.text);
+    });
+    const hint = 'SOLTE TAB PARA FECHAR';
+    ctxText(ctx, hint, box.x + Math.round((ARENA_WIDTH - textWidth(hint)) / 2), box.y + height - 15, COLOR.muted);
+  }
 
   table.draw = ctx => {
     const match = getMatch();
     if (!match || isBlocked()) return;
+    if (arena.active) { drawArena(ctx); return; }
     const standings = match.standings();
     const liveRank = new Map((race.order ?? []).map((entry, i) => [entry.name, i + 1]));
     const showLive = race.started && !race.finished;
