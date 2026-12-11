@@ -1,5 +1,6 @@
 import { CAR_PARTS, DEFAULT_PARTS, PART_KEYS } from '../../game/carUpgrades.js';
 import { FACTORY_LOOKS } from './carFactory.js';
+import { CHAMPION_KEYS, CHAMPION_SEASONS } from './championItems.js';
 
 // Peças externas do carro do jogador. `options` são as variações; `colorDefault` indica que a peça
 // aceita qualquer cor. Peças só com cor não têm `options`; a altura não tem cor.
@@ -59,6 +60,14 @@ export const CAR_SLOTS = {
   },
   bumperTrim: { label: 'Detalhe do para-choque', short: 'DETALHE', colorDefault: 0xd8b840 },
 };
+
+// Itens de campeão (championItems.js): o valor é o número da season. A garagem só oferece os conquistados.
+const championOptions = item => ({
+  none: { name: 'Nenhum', value: 0 },
+  ...Object.fromEntries(Array.from({ length: CHAMPION_SEASONS }, (_, i) => [`s${i + 1}`, { name: `${item} da season ${i + 1}`, value: i + 1 }])),
+});
+CAR_SLOTS.champCrown = { label: 'Coroa de campeao', short: 'COROA', default: 'none', options: championOptions('Coroa') };
+CAR_SLOTS.champStripe = { label: 'Faixa de campeao', short: 'FAIXA', default: 'none', options: championOptions('Faixa') };
 
 // Peças de desempenho (para-choque, pneus, vidro, suspensão, escapamento e núcleo): nome, preço e efeito vêm de
 // game/carUpgrades.js. O `value` é o que o modelo usa para desenhar: largura e raio do pneu, altura da suspensão e o
@@ -136,6 +145,8 @@ function randomCarSelection() {
   for (const [key, slot] of Object.entries(CAR_SLOTS)) {
     if (PART_KEYS.includes(key)) {
       selection.options[key] = DEFAULT_PARTS[key];   // peças de desempenho custam: o carro novo começa com as de fábrica
+    } else if (CHAMPION_KEYS.includes(key)) {
+      selection.options[key] = slot.default;
     } else if (slot.options) {
       selection.options[key] = FIRST_CAR_PLAIN.includes(key) ? slot.default : pickOne(Object.keys(slot.options));
     }
@@ -233,5 +244,7 @@ export function resolveCarSpec({ options, colors }) {
     rimColor: colors.rim,
     headlight: colors.headlight,
     glass: { color: colors.glass, level: value('glass') },
+    champCrown: value('champCrown'),
+    champStripe: value('champStripe'),
   };
 }

@@ -5,7 +5,7 @@
 // Os efeitos ficam em `stats`. Multiplicadores (1 não muda nada):
 //   crash        dano que o carro leva em batida            taken / dealt   todo dano recebido / causado
 //   bulletShort / bulletMid / bulletLong   dano de bala vindo de cada faixa de distância (weaponParts.RANGE_BANDS)
-//   nitroAccel / nitroDrain   aceleração e gasto do nitro     nitroArmor / nitroPower   dano recebido / causado com o nitro aberto
+//   nitroAccel / nitroDrain   aceleração e gasto do nitro     nitroArmor / nitroPower   dano recebido com o nitro aberto / causado depois de usá-lo
 //   driftKeep    quanta velocidade o drift tira             tip   facilidade de tombar numa pancada
 //   draftRange   alcance do vácuo atrás de outro carro      mass  peso nas batidas entre carros
 //   steer        duração de tudo que mexe na direção do carro (rede, arpão, furo, óleo, cabo, dinamite)
@@ -89,11 +89,11 @@ export const CAR_PARTS = {
       afterburn: { name: 'Pos-combustao', price: 110, summary: 'O NITRO DEIXA DUAS MARCAS DE FOGO NA LINHA DAS RODAS: QUEM PASSAR POR CIMA QUEIMA (VOCE NAO)', stats: { nitroFire: 1 }, tags: ['FOGO'] },
       backfire: { name: 'Backfire', price: 90, summary: 'SOLTAR O NITRO DA UM ESTOURO: 15 DE DANO E UM EMPURRAO EM QUEM ESTA ATE 15 M ATRAS', stats: { backfire: 15 }, tags: ['CONTATO'] },
       injection: { name: 'Injecao por batida', price: 80, summary: 'CADA BATIDA QUE VOCE DA DEVOLVE 15% DO TANQUE DE NITRO (NO MAXIMO 1 VEZ POR SEGUNDO)', stats: { ramNitro: 0.15 }, tags: ['CONTATO'] },
-      reaction: { name: 'Descarga de reacao', price: 90, summary: 'CADA PONTO DE VIDA PERDIDO DEVOLVE 0.5% DO NITRO. O TANQUE E 10% MENOR', stats: { nitroRefund: 0.005, nitroTank: 0.9 }, tags: ['DEF'] },
+      reaction: { name: 'Descarga de reacao', price: 90, summary: 'CADA PONTO DE VIDA PERDIDO DEVOLVE 0.25% DO NITRO. O TANQUE E 10% MENOR', stats: { nitroRefund: 0.0025, nitroTank: 0.9 }, tags: ['DEF'] },
       emergency: { name: 'Saida de emergencia', price: 70, summary: 'ABAIXO DE 20% DE VIDA GANHA MEIO TANQUE DE NITRO (UMA VEZ POR VIDA)', stats: { emergencyNitro: 0.5 }, tags: ['DEF'] },
       converter: { name: 'Conversor', price: 150, summary: 'COM O NITRO ABERTO CURA 10 DE VIDA POR SEGUNDO. COM A VIDA CHEIA O NITRO FUNCIONA NORMAL', stats: { nitroHeal: 10 }, tags: ['SANGUE'] },
       armored: { name: 'Nitro blindado', price: 110, summary: 'COM O NITRO ABERTO, -25% DE DANO RECEBIDO. O NITRO GASTA 15% MAIS', stats: { nitroArmor: 0.75, nitroDrain: 1.15 }, tags: ['DEF'] },
-      combat: { name: 'Nitro de combate', price: 110, summary: 'COM O NITRO ABERTO, +15% DE DANO CAUSADO (TIRO E BATIDA). O NITRO ACELERA 15% MENOS', stats: { nitroPower: 1.15, nitroAccel: 0.85 } },
+      combat: { name: 'Nitro de combate', price: 110, summary: 'APOS 1 S DE NITRO, +15% DE DANO CAUSADO (TIRO E BATIDA) ATE 3 S DEPOIS DE FECHAR. O NITRO ACELERA 15% MENOS', stats: { nitroPower: 1.15, nitroAccel: 0.85 } },
     },
   },
   // Núcleo: uma regra que muda o carro inteiro. Fica numa caixa presa na traseira.

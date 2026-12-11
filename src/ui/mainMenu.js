@@ -3,6 +3,8 @@ import { pointsFor } from '../game/championship.js';
 import { ctxText, textWidth } from '../art/font.js';
 import { PATCH_NOTES } from './patchNotes.js';
 import { biomeLabel } from '../world/biomes/index.js';
+import { TITLES } from './titles.js';
+import { createRecordsView } from './recordsView.js';
 import { ACTIONS, codeLabel, defaultBindings, saveSettings, SETTINGS_RANGE } from '../game/settings.js';
 import { QUALITY, QUALITY_LEVELS } from '../game/quality.js';
 import { WEAPON_TYPES } from '../game/weaponTypes.js';
@@ -31,12 +33,13 @@ const slotBox = (index, slot) => ({
 const SLIDER = { x: 170, width: 300, height: 12, firstY: 88, gap: 38 };
 const RANKING_PANEL = { x: 30, y: 28, width: 580, height: 268 };
 const RANKING_TABS = [
-  { view: 'ranking', label: 'RANKING', x: 226, y: 34, width: 80, height: 22 },
-  { view: 'history', label: 'HISTORICO', x: 310, y: 34, width: 90, height: 22 },
-  { view: 'stats', label: 'ESTATISTICAS', x: 404, y: 34, width: 104, height: 22 },
-  { view: 'champions', label: 'CAMPEOES', x: 512, y: 34, width: 90, height: 22 },
+  { view: 'ranking', label: 'RANKING', x: 228, y: 34, width: 62, height: 22 },
+  { view: 'history', label: 'HISTORICO', x: 293, y: 34, width: 72, height: 22 },
+  { view: 'stats', label: 'ESTATISTICAS', x: 368, y: 34, width: 90, height: 22 },
+  { view: 'champions', label: 'CAMPEOES', x: 461, y: 34, width: 68, height: 22 },
+  { view: 'records', label: 'RECORDES', x: 532, y: 34, width: 70, height: 22 },
 ];
-const RANKING_TITLES = { ranking: 'RANKING', history: 'HISTORICO', stats: 'ESTATISTICAS', champions: 'CAMPEOES' };
+const RANKING_TITLES = { ranking: 'RANKING', history: 'HISTORICO', stats: 'ESTATISTICAS', champions: 'CAMPEOES', records: 'RECORDES' };
 // Campeões: um cartão por season, a mais nova primeiro; com mais do que cabe, as setas passam as páginas.
 const CHAMPION_CARD = { x: 42, y: 66, width: 180, height: 194, gap: 8 };
 const CHAMPION_CARDS = 3;
@@ -60,14 +63,14 @@ const HELP_TEXT = [
   { text: 'SO GANHA POSICAO NO RANKING QUEM TEM 5 CORRIDAS OU MAIS. ANTES DISSO O JOGADOR APARECE EM CINZA COM O CONTADOR (EX: 3/5), SEM CLASSIFICACAO.' },
   { text: 'A ORDEM PADRAO E PELO DESEMP. EM EMPATE, GANHA QUEM TEM MAIS VITORIAS E DEPOIS MAIS CORRIDAS.' },
   { text: 'CLIQUE NO TITULO DE UMA COLUNA PARA ORDENAR POR ELA (EM POS MEDIA, A MENOR VEM PRIMEIRO). EMPATES SEGUEM O DESEMP.' },
-  { text: 'SO CONTAM PARTIDAS ONLINE SEM BOTS E COM PELO MENOS 3 JOGADORES. PODIOS, POS MEDIA, ABATES E PARTIDAS SO INFORMAM, NAO ENTRAM NA NOTA.' },
+  { text: 'SO CONTAM PARTIDAS ONLINE SEM BOTS E COM PELO MENOS 3 JOGADORES. POS MEDIA, ABATES E PARTIDAS SO INFORMAM, NAO ENTRAM NA NOTA.' },
   { text: 'QUEM SAI OU CAI NO MEIO DE UMA CORRIDA RANKEADA FICA EM ULTIMO NELA. SE VARIOS SAIREM, O PRIMEIRO A SAIR FICA ATRAS.' },
   { text: 'NO FILTRO POR SEMANA VALEM AS MESMAS REGRAS, SO COM AS CORRIDAS DE SEGUNDA A DOMINGO. OS ABATES NAO SAO GUARDADOS POR SEMANA.' },
 ];
 // `sort` é o campo da linha que ordena a tabela quando o título é clicado; `ascending`: nele, menor é melhor.
 const RANKING_COLUMNS = [
   { label: 'JOGADOR', x: 40 }, { label: 'DESEMP.', x: 140, sort: 'rating' }, { label: 'CORRIDAS', x: 196, sort: 'races' }, { label: 'VITORIAS', x: 258, sort: 'wins' },
-  { label: 'PODIOS', x: 322, sort: 'podiumRate' }, { label: 'POS MEDIA', x: 372, sort: 'average', ascending: true }, { label: 'ABATES', x: 440, sort: 'kills' }, { label: 'PARTIDAS', x: 492, sort: 'matches' },
+  { label: 'POS MEDIA', x: 328, sort: 'average', ascending: true }, { label: 'ABATES', x: 408, sort: 'kills' }, { label: 'PARTIDAS', x: 478, sort: 'matches' },
 ];
 const SORT_COLOR = '#f0c840';                       // coluna que está ordenando a tabela
 const WEEKLY_MISSING = ['kills'];                   // o histórico não guarda, então o filtro por semana não tem
@@ -84,7 +87,7 @@ const KILL_CAUSE_LABELS = [['shot', 'TIRO'], ['ram', 'PANCADA'], ['fire', 'FOGO'
 const POSITION_COLUMNS = { place: 120, count: 200, share: 270, bar: 330, barWidth: 190 };   // página POSICOES das estatísticas
 const BEST_COLOR = '#6fe070';   // estatística em que o jogador é o melhor de todos
 const WORST_COLOR = '#ff5a4a';  // e em que é o pior
-const STATS_TOP = 98, STATS_LINE = 13, STATS_LEFT = 46, STATS_LEFT_VALUE = 196, STATS_RIGHT = 318, STATS_RIGHT_VALUE = 410;
+const STATS_TOP = 98, STATS_LINE = 13, STATS_LEFT = 46, STATS_LEFT_VALUE = 196, STATS_LEFT_AVERAGE = 262, STATS_RIGHT = 318, STATS_RIGHT_VALUE = 410;
 const HISTORY_COLUMNS = [{ label: 'DATA', x: 14 }, { label: 'BIOMA', x: 82 }, { label: 'VENCEDOR', x: 150 }, { label: 'TEMPO', x: 246 }, { label: 'HUMANOS', x: 290 }];
 const MATCH_BUTTON = { x: 46, y: 268, width: 150, height: 24 };
 // Histórico: seletor de jogador (setas e nome; sem filtro mostra TODOS) na faixa entre as abas e a tabela.
@@ -133,6 +136,9 @@ export function createMainMenu({ stage, settings, net, getName = () => '', carPo
   let page = 'main', helpOpen = false, notesScroll = 0, pointer = { x: -1, y: -1 }, dragging = null, rebinding = null, swallowClick = false, queued = null, view = 'ranking', selectedRace = null, viewingMatch = null, historyFilter = null, historyScroll = 0, rankingWeek = null, rankingSeason = null, rankingSort = 'rating', statsPlayer = null, statsPage = 'general', championPage = 0, podiumSeason = null;
 
   const screen = { isOpen: true, isRebinding: () => rebinding !== null };
+  // Clicar num recorde ou título abre as estatísticas do dono.
+  const records = createRecordsView({ net, panel: RANKING_PANEL, getName, onPlayer: name => { view = 'stats'; rankingSeason = null; showStats(name); } });
+  const TITLE_ROW = STATS_TOP + 11 * STATS_LINE;
 
   function setPage(next) {
     if (next === 'ranking') {
@@ -244,6 +250,7 @@ export function createMainMenu({ stage, settings, net, getName = () => '', carPo
       selectedRace = viewingMatch = podiumSeason = null;
       helpOpen = false;
       if (view === 'stats') showStats(net.stats?.name ?? statsPlayer ?? getName());
+      if (view === 'records') net.requestRecords();
     } else if (page === 'ranking' && view === 'ranking' && inside(HELP_BUTTON, x, y)) {
       helpOpen = !helpOpen;
     } else if (inside(page === 'ranking' ? RANKING_BACK : BACK, x, y)) {
@@ -254,6 +261,7 @@ export function createMainMenu({ stage, settings, net, getName = () => '', carPo
     } else if (page === 'ranking' && view === 'history') clickHistory(x, y);
     else if (page === 'ranking' && view === 'champions') clickChampions(x, y);
     else if (page === 'ranking' && view === 'stats') clickStats(x, y);
+    else if (page === 'ranking' && view === 'records') records.click(x, y);
     else if (page === 'ranking' && view === 'ranking' && !helpOpen) {
       if (clickRankingFilter(x, y)) return;
       const header = sortableColumns().find(column => inside(headerBox(column), x, y));
@@ -327,10 +335,43 @@ export function createMainMenu({ stage, settings, net, getName = () => '', carPo
     net.requestStats(name ?? '', rankingSeason);
   }
 
+  // Os títulos do jogador na season, como etiquetas no pé da página GERAL (duas linhas quando não cabem numa).
+  function titleChips(ids = []) {
+    let x = STATS_LEFT, y = TITLE_ROW + 11;
+    return ids.filter(id => TITLES[id]).map(id => {
+      const width = textWidth(TITLES[id].label) + 10;
+      if (x + width > STATS_RIGHT - 8) { x = STATS_LEFT; y += 15; }
+      const chip = { id, x, y, width, height: 13 };
+      x += width + 4;
+      return chip;
+    });
+  }
+
+  // Só nas próprias estatísticas da season atual, e com mais de um título, há o que escolher.
+  const canChooseTitle = () => (!rankingSeason || rankingSeason === net.season?.number) && net.stats?.titles?.length > 1
+    && net.stats.name.toLowerCase() === getName().toLowerCase();
+
+  function drawTitles(ctx, ids = []) {
+    if (rankingSeason === 'all') return;
+    ctxText(ctx, 'TITULOS', STATS_LEFT, TITLE_ROW, COLOR.selected);
+    if (!ids.length) { ctxText(ctx, 'NENHUM NESTA SEASON', STATS_LEFT, TITLE_ROW + 14, COLOR.muted); return; }
+    const choosing = canChooseTitle(), shown = ids.includes(net.title) ? net.title : ids[0];
+    if (choosing) ctxText(ctx, 'CLIQUE PARA USAR', STATS_LEFT + 54, TITLE_ROW, COLOR.muted);
+    for (const chip of titleChips(ids)) {
+      if (choosing) markClickable(chip);
+      const lit = choosing && (chip.id === shown || inside(chip, pointer.x, pointer.y));
+      chamferRect(ctx, chip, 2, lit ? COLOR.selected : COLOR.edge);
+      chamferRect(ctx, { x: chip.x + 1, y: chip.y + 1, width: chip.width - 2, height: chip.height - 2 }, 1, COLOR.tileDark);
+      ctxText(ctx, TITLES[chip.id].label, chip.x + 5, chip.y + 3, TITLES[chip.id].color);
+    }
+  }
+
   // Setas trocam o jogador, dando a volta na lista; clicar no nome volta para você.
   function clickStats(x, y) {
     const page = STATS_PAGES.find(box => inside(box, x, y));
     if (page) { statsPage = page.page; return; }
+    const chip = statsPage === 'general' && canChooseTitle() && titleChips(net.stats.titles).find(box => inside(box, x, y));
+    if (chip) { net.chooseTitle(chip.id); return; }
     const players = net.statsPlayers ?? [], current = net.stats?.name ?? statsPlayer ?? '';
     if (inside(STATS_NAME, x, y) && getName()) { showStats(getName()); return; }
     const step = inside(STATS_PREV, x, y) ? -1 : inside(STATS_NEXT, x, y) ? 1 : 0;
@@ -623,24 +664,20 @@ export function createMainMenu({ stage, settings, net, getName = () => '', carPo
 
     const percent = (part, whole) => (whole ? `${Math.round(100 * part / whole)}%` : '-');
     const rankColor = rankColors(stats.best?.general, stats.worst?.general);
-    const general = [
-      ['DESEMPENHO', stats.rating == null ? '-' : stats.rating.toFixed(1), 'rating'],
-      ['CORRIDAS', stats.races, 'races'],
-      ['VITORIAS', `${stats.wins}  (${percent(stats.wins, stats.races)})`, 'wins'],
-      ['PODIOS', stats.podiumRate == null ? '-' : `${stats.podiumRate}%`, 'podiumRate'],
-      ['POSICAO MEDIA', stats.average == null ? '-' : stats.average.toFixed(2), 'average'],
-      ['ABATES', stats.kills, 'kills'],
-      ['ABATES POR CORRIDA', stats.races ? (stats.kills / stats.races).toFixed(1) : '-', 'killsPerRace'],
-      ['MAIOR SEQ. DE VITORIAS', stats.winStreak, 'winStreak'],
-      ['MAIOR SEQ. DE PODIOS', stats.podiumStreak, 'podiumStreak'],
-      ['ATRAS DO 1o (MEDIA)', stats.gap == null ? '-' : `${stats.gap.toFixed(1)} S`, 'gap'],
-    ];
-    ctxText(ctx, 'GERAL', STATS_LEFT, STATS_TOP, COLOR.selected);
-    general.forEach(([label, value, key], i) => {
-      const y = STATS_TOP + (i + 1) * STATS_LINE;
-      ctxText(ctx, label, STATS_LEFT, y, COLOR.muted);
-      ctxText(ctx, String(value), STATS_LEFT_VALUE, y, rankColor(key) ?? COLOR.text);
-    });
+    const { races } = stats;
+    drawTotalAndAverage(ctx, [
+      { header: 'GERAL' },
+      ['DESEMPENHO', '', stats.rating?.toFixed(1) ?? '-', 'rating'],
+      ['CORRIDAS', races, ''],
+      ['VITORIAS', stats.wins, percent(stats.wins, races), 'wins'],
+      ['PODIOS', stats.podiums ?? '-', stats.podiumRate == null ? '-' : `${stats.podiumRate}%`, 'podiumRate'],
+      ['POSICAO MEDIA', '', stats.average?.toFixed(2) ?? '-', 'average'],
+      ['ABATES', stats.kills, perRace(stats.kills, races), 'kills'],
+      ['MAIOR SEQ. DE VITORIAS', stats.winStreak, '', 'winStreak'],
+      ['MAIOR SEQ. DE PODIOS', stats.podiumStreak, '', 'podiumStreak'],
+      ['ATRAS DO 1o', '', stats.gap == null ? '-' : `${stats.gap.toFixed(1)} S`, 'gap'],
+    ], rankColor);
+    drawTitles(ctx, stats.titles);
 
     const mapLine = (row, detail) => (row ? fit(`${biomeLabel(row.biome)}  ${detail(row)}`, RANKING_PANEL.x + RANKING_PANEL.width - 12 - STATS_RIGHT_VALUE) : '-');
     const maps = [
@@ -712,6 +749,23 @@ export function createMainMenu({ stage, settings, net, getName = () => '', carPo
     });
   }
 
+  const perRace = (total, races) => (races ? (total / races).toFixed(1) : '-');
+
+  // Coluna da esquerda com o TOTAL e a MEDIA por corrida: linhas de rótulo, total, média e chave. A cor de melhor e pior vai
+  // na média (nas linhas que só têm um número, como as sequências, vai nele).
+  function drawTotalAndAverage(ctx, lines, rankColor) {
+    ctxText(ctx, 'TOTAL', STATS_LEFT_VALUE, STATS_TOP, COLOR.muted);
+    ctxText(ctx, 'MEDIA', STATS_LEFT_AVERAGE, STATS_TOP, COLOR.muted);
+    lines.forEach((line, i) => {
+      const y = STATS_TOP + i * STATS_LINE;
+      if (line.header) { ctxText(ctx, line.header, STATS_LEFT, y, COLOR.selected); return; }
+      const [label, total, average, key] = line, color = rankColor(key) ?? COLOR.text;
+      ctxText(ctx, label, STATS_LEFT, y, COLOR.muted);
+      ctxText(ctx, String(total), STATS_LEFT_VALUE, y, average === '' ? color : COLOR.text);
+      ctxText(ctx, String(average), STATS_LEFT_AVERAGE, y, color);
+    });
+  }
+
   // Página COMBATE: tiro, armadilhas e liderança à esquerda; vítimas, carrascos e forma do abate à direita.
   function drawCombatStats(ctx, combat, best, worst) {
     const rankColor = rankColors(best, worst);
@@ -723,22 +777,22 @@ export function createMainMenu({ stage, settings, net, getName = () => '', carPo
     const percent = (part, whole) => (whole ? `${Math.round(100 * part / whole)}%` : '-');
     const { races, leadRaces, favoriteWeapon } = combat;
     const favorite = favoriteWeapon ? fit(`${WEAPON_TYPES[favoriteWeapon.id]?.label ?? favoriteWeapon.id.toUpperCase()} ${favoriteWeapon.races}X`, STATS_RIGHT - STATS_LEFT_VALUE - 6) : '-';
-    drawStatLines(ctx, [
+    drawTotalAndAverage(ctx, [
       { header: 'TIRO E ABATES' },
-      ['ABATES', combat.kills, 'kills'],
-      ['ABATES PARA TRAS', combat.kills ? `${combat.backKills ?? 0}  (${percent(combat.backKills ?? 0, combat.kills)})` : '-', 'backKills'],
-      ['MORTES', combat.deaths, 'deaths'],
-      ['ABATES POR MORTE', combat.deaths ? (combat.kills / combat.deaths).toFixed(2) : combat.kills ? 'INVICTO' : '-', 'killDeath'],
-      ['MIRA', combat.shots ? `${percent(combat.hits, combat.shots)}  (${combat.hits}/${combat.shots})` : '-', 'accuracy'],
-      ['ARMA FAVORITA', favorite],
-      ['ARMADILHAS SOLTAS', combat.trapsPlaced, 'trapsPlaced'],
-      ['PEGARAM ALGUEM', combat.trapsPlaced ? `${combat.trapsScored}  (${percent(combat.trapsScored, combat.trapsPlaced)})` : '-', 'trapsScored'],
-      ['CAIU EM ARMADILHA', combat.caught, 'caught'],
+      ['ABATES', combat.kills, perRace(combat.kills, races), 'kills'],
+      ['ABATES PARA TRAS', combat.kills ? `${combat.backKills ?? 0} (${percent(combat.backKills ?? 0, combat.kills)})` : '-', perRace(combat.backKills ?? 0, races), 'backKills'],
+      ['MORTES', combat.deaths, perRace(combat.deaths, races), 'deaths'],
+      ['ABATES POR MORTE', combat.deaths ? (combat.kills / combat.deaths).toFixed(2) : combat.kills ? 'INVICTO' : '-', '', 'killDeath'],
+      ['MIRA', combat.shots ? `${combat.hits}/${combat.shots}` : '-', percent(combat.hits, combat.shots), 'accuracy'],
+      ['ARMA FAVORITA', favorite, ''],
+      ['ARMADILHAS SOLTAS', combat.trapsPlaced, perRace(combat.trapsPlaced, races), 'trapsPlaced'],
+      ['PEGARAM ALGUEM', combat.trapsPlaced ? `${combat.trapsScored} (${percent(combat.trapsScored, combat.trapsPlaced)})` : '-', perRace(combat.trapsScored, races), 'trapsScored'],
+      ['CAIU EM ARMADILHA', combat.caught, perRace(combat.caught, races), 'caught'],
       { header: 'LIDERANCA' },
-      ['TEMPO NA FRENTE', combat.leadShare == null ? '-' : `${combat.leadShare}%`, 'leadShare'],
-      ['MEDIA POR CORRIDA', combat.leadAverage == null ? '-' : `${combat.leadAverage.toFixed(1)} S`, 'leadAverage'],
-      ['PERDEU A PONTA', leadRaces ? `${combat.leadLost}  (${(combat.leadLost / leadRaces).toFixed(1)}/CORRIDA)` : '-', 'leadLost'],
-    ], STATS_LEFT, STATS_LEFT_VALUE, rankColor);
+      ['TEMPO NA FRENTE', leadRaces && combat.leadTime != null ? `${combat.leadTime} S` : '-', combat.leadAverage == null ? '-' : `${combat.leadAverage.toFixed(1)} S`, 'leadAverage'],
+      ['PARTE DA CORRIDA', '', combat.leadShare == null ? '-' : `${combat.leadShare}%`, 'leadShare'],
+      ['PERDEU A PONTA', leadRaces ? combat.leadLost : '-', perRace(combat.leadLost, leadRaces), 'leadLost'],
+    ], rankColor);
 
     const people = list => [0, 1, 2].map(i => (list[i]
       ? [fit(list[i].name, STATS_RIGHT_VALUE - STATS_RIGHT + 40), `${list[i].count}X`]
@@ -824,9 +878,10 @@ export function createMainMenu({ stage, settings, net, getName = () => '', carPo
     if (view === 'champions') drawChampions(ctx);
     else if (view === 'history') drawHistory(ctx);
     else if (view === 'stats') drawStats(ctx);
+    else if (view === 'records') records.draw(ctx, pointer);
     else {
       panelBox(ctx, RANKING_PANEL);
-      drawPlayerTable(ctx, RANKING_COLUMNS, sortedRanking(), row => [row.rating.toFixed(1), row.races, row.wins, `${row.podiumRate}%`, row.average.toFixed(1), row.kills ?? '-', row.matches], rankingWeek || rankingSeason === 'all' ? 'NENHUMA CORRIDA RANKEADA AINDA' : `NENHUMA CORRIDA RANKEADA NA ${seasonLabel(rankingSeason)}`);
+      drawPlayerTable(ctx, RANKING_COLUMNS, sortedRanking(), row => [row.rating.toFixed(1), row.races, row.wins, row.average.toFixed(1), row.kills ?? '-', row.matches], rankingWeek || rankingSeason === 'all' ? 'NENHUMA CORRIDA RANKEADA AINDA' : `NENHUMA CORRIDA RANKEADA NA ${seasonLabel(rankingSeason)}`);
       drawRankingFilter(ctx);
     }
     drawHeading(ctx, view === 'history' ? (viewingMatch ? 'PARTIDA' : selectedRace ? 'CORRIDA' : 'HISTORICO') : view === 'champions' && podiumSeason ? 'PODIO' : RANKING_TITLES[view], RANKING_PANEL.x + 22, RANKING_PANEL.y + 12, { align: 'left' });

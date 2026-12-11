@@ -207,7 +207,10 @@ function onRacerDestroyed(victim, killer, cause, via) {
   }
 }
 
-const driftTracker = createDriftTracker(car, duration => feats.drift(duration));
+const driftTracker = createDriftTracker(car, duration => {
+  feats.drift(duration);
+  if (race.started && !race.finished && !race.crossed) combatStats.drifted(duration);
+});
 
 const race = createRace(car, opponents, {
   onCrash: playAt, onDestroyed: onRacerDestroyed,
@@ -442,6 +445,7 @@ const changePlayerName = name => {
   playerName = name;
   savePlayerName(name);
   net.setName(name);                                 // o chat global mostra este nome, esteja ou não numa sala
+  garage.refreshLook();
 };
 const multiplayer = createMultiplayerScreen({
   stage,
@@ -487,11 +491,16 @@ const results = createResultsScreen({
   getRaceKills: () => raceKills,
   getMatchKills: matchKillsOf,
 });
+// O título da season que o piloto está usando (só online; bots não têm).
+function titleOf(name) {
+  return net.room?.players.find(player => player.name === name)?.award;
+}
 const podium = createPodiumScreen({
   stage,
   getCarSpec: carSpecByName,
   portraits: PODIUM_PORTRAITS.map(({ width, height }) => createCarPortraits(renderer, width, height)),
   getMatchKills: matchKillsOf,
+  getTitle: titleOf,
   localName: () => race.field[0].name,
   getRoster: () => online.readyRoster(),
   onKick: id => net.kick(id),
@@ -522,7 +531,7 @@ const garage = createGarageScreen({
   cabin,
   customs,
   equipment,
-  getName: () => (online.active ? race.field[0].name : playerName),   // online vale o nome confirmado pelo servidor
+  getName: () => (online?.active ? race.field[0].name : playerName),   // online vale o nome confirmado pelo servidor
   setName: name => {
     changePlayerName(name);
     if (online.active || net.room) net.setName(name);
@@ -564,7 +573,7 @@ const pause = createPauseMenu({
   onQuit: () => window.close(),                      // o navegador só permite em abas abertas por script
 });
 const matchTable = createMatchTable({
-  getMatch: () => match, race, localName: () => race.field[0].name, getMatchKills: matchKillsOf,
+  getMatch: () => match, race, localName: () => race.field[0].name, getMatchKills: matchKillsOf, getTitle: titleOf,
   // O jogador guarda a vida em fração (car.health); os bots, em pontos. Quem é de outro navegador manda a vida máxima.
   lifeOf: racer => {
     if (racer.isPlayer) { const max = CAR_MAX_HP * car.armor; return { hp: car.health * max, max }; }
@@ -606,13 +615,17 @@ const touch = TOUCH ? createTouchControls({
   hasSelector: () => Boolean(weapon.type.powers?.selector),
   canRefire: () => !weapon.type.automatic && weapon.cooldown <= 0 && !weapon.isReloading && weapon.ammo > 0 && !traps.aiming,
   unreadChat: () => chat.unread(),
+  // Anéis em volta dos botões e o botão que pisca pedindo atenção (pegando fogo, pente vazio).
+  meters: () => ({ nitro: car.nitro, reload: weapon.capacity ? weapon.ammo / weapon.capacity : 1, extinguisher: car.extinguisher }),
+  alerts: () => ({ extinguisher: car.effects.burning > 0 && car.extinguisher > 0, reload: weapon.ammo === 0 && !weapon.isReloading && weapon.reserve > 0 }),
+  currentItem: () => (traps.current ? { id: traps.current.type.id, charges: traps.current.charges, ready: traps.isReady() } : null),
   onPause: () => pause.open(),
   onChat: () => chat.open(),
   onCycle: step => traps.cycle(step),
 }) : null;
 setupMobileShell({ onHidden: () => { if (inRaceView() && !spectator.active) pause.open(); } });
 const gridPortraits = createCarPortraits(renderer, GRID_PORTRAIT.width, GRID_PORTRAIT.height);
-const drawHud = createHud(hudCanvas, { touch, portraits: gridPortraits, carSpecOf: racer => (racer.isPlayer ? garage.carSpec() : racer.carSpec ?? racer.livery ?? null), netPing: () => net.ping, settings, chat, matchTable, isTableHeld: () => Boolean(keys.scoreboard) && !(garage.isTyping() || multiplayer.isTyping() || chat.isOpen()), killFeed, pause, scope, featFeed, mainMenu, multiplayer, podium, matchSetup, results, voteScreen, draftScreen, matchLabel: () => `CORRIDA ${match ? match.currentRace : 1} DE ${match ? match.raceCount : 1}`, biomeName: () => biome.name, biomeChallenge: () => biome.challenge ?? [], race, weapon, hands, garage, workshop, windowView, spectator, spectatorExit: () => (online.active ? 'ESPACO IR PARA A GARAGEM' : 'ESPACO VER RESULTADOS'), isLocked, combat, car, roadsideHelp, traps, powerStatus, opponents, activeCamera: () => (spectator.active ? spectator.camera : camera), isBehindCabin: (x, y, z) => !spectator.active && cabin.isBehindCabin(x, y, z), isInSmoke,
+const drawHud = createHud(hudCanvas, { touch, portraits: gridPortraits, carSpecOf: racer => (racer.isPlayer ? garage.carSpec() : racer.carSpec ?? racer.livery ?? null), netPing: () => net.ping, settings, chat, matchTable, isTableHeld: () => Boolean(keys.scoreboard) && !(garage.isTyping() || multiplayer.isTyping() || chat.isOpen()), killFeed, pause, scope, featFeed, mainMenu, multiplayer, podium, matchSetup, results, voteScreen, draftScreen, matchLabel: () => `CORRIDA ${match ? match.currentRace : 1} DE ${match ? match.raceCount : 1}`, biomeName: () => biome.name, mapBest: () => (net.mapBest?.biome === biome.id ? net.mapBest : null), biomeChallenge: () => biome.challenge ?? [], race, weapon, hands, garage, workshop, windowView, spectator, spectatorExit: () => (online.active ? 'ESPACO IR PARA A GARAGEM' : 'ESPACO VER RESULTADOS'), isLocked, combat, car, roadsideHelp, traps, powerStatus, opponents, activeCamera: () => (spectator.active ? spectator.camera : camera), isBehindCabin: (x, y, z) => !spectator.active && cabin.isBehindCabin(x, y, z), isInSmoke,
   // Visor de caçador: as marcas aparecem com a visão prejudicada (tinta, fumaça, escuridão, tempestade, chuva ou neblina, noite).
   showHunterMarks: () => partPowers.huntsInDark() && (car.effects.paint > 0 || car.effects.smoke > 0 || darkness.level > 0.3 || sandstorm.level > 0.3 || weather.level > 0.3 || Boolean(biome?.night)) });
 const inMenus = () => pause.isOpen || mainMenu.isOpen || multiplayer.isOpen || podium.isOpen || matchSetup.isOpen || results.isOpen || voteScreen.isOpen || draftScreen.isOpen || garage.isOpen || workshop.isOpen;
@@ -762,6 +775,14 @@ online = createOnlineMatch({ onRopeTripped: announceRopeTrip,
   onLateJoin: () => multiplayer.close(),
   closeWorkshop: () => { workshop.isOpen = false; },
   getSpec: () => garage.carSpec(),
+  // Para o registro do servidor: carro, cabine e a arma com as peças e a pintura dela; `ownWeaponId` indica arma sorteada.
+  getLoadout: () => {
+    const { weaponId, ownWeaponId, trunk, upgrades, parts, weaponParts } = equipment;
+    return {
+      weaponId, ownWeaponId, weaponParts: weaponParts[weaponId], weaponLook: customs[weaponId],
+      trunk, upgrades, parts, car: garage.carSpec(), cabin: cabin.loadout,
+    };
+  },
   setMatch: created => {
     match = created;
     matchKills = 0;
@@ -781,6 +802,7 @@ function introduce() {
     net.requestPlaystyles();                         // como jogam os do ranking: os bots imitam (game/rankedPlay.js)
   });
 }
+net.onChampions = () => garage.refreshLook();
 introduce();                                         // o chat é global: conecta já na abertura do jogo
 net.onChat = message => { if (message.name !== playerName && message.name !== race.field[0]?.name) audio.playMessage(); };   // mensagem dos outros
 net.onStarted = room => {
@@ -927,6 +949,7 @@ function beginRace(chosenBiome, seed, grid) {
   raceKillsOf = match && { match, index: match.racesDone };
   lastRace = { biome: chosenBiome, seed, grid };
   biome = chosenBiome;
+  net.requestMapBest(biome.id);
   setSurface(biome.surface);
   weather.plan = rollWeather(biome.id, seed);       // chuva, neve ou neblina no meio da corrida, só em parte das corridas
   weather.level = 0;
@@ -1024,7 +1047,6 @@ function updateWindowView() {
 }
 
 function step(frameTime) {
-  combatStats.update();
   mainMenu.update();
   multiplayer.update();
   matchSetup.update();
@@ -1054,6 +1076,7 @@ function step(frameTime) {
   });
   race.update(dt, traps.active);
   driftTracker.update(dt);
+  combatStats.update(dt, race.started && !race.finished && !race.crossed, race.crossed);
   lapSupplies.update();
   featFeed.update(dt);
   killFeed.update(dt);

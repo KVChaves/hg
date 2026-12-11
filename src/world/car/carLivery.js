@@ -1,3 +1,4 @@
+import { plotChampionStripe } from './championItems.js';
 import { Raster } from '../../art/raster.js';
 import { bayer, colorRamp, dither, hash, mix, vnoise } from '../../art/shade.js';
 import { rasterText, textWidth } from '../../art/font.js';
@@ -408,6 +409,7 @@ function paintSide(r, spec, seed) {
   }
 
   plotTrim(r, spec);
+  if (spec.champStripe) plotChampionStripe(r, spec.champStripe);
   const decalAtSide = decalSpot(spec).region === 'side';
   if (decalAtSide) plotDecal(r, spec);
 

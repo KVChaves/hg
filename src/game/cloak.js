@@ -1,8 +1,8 @@
 import { CLOAK_FADE, CLOAK_REVEAL, CLOAK_TIME } from './trapTypes.js';
 
 // Camuflagem: `effects.cloak` conta o tempo total (some em CLOAK_FADE s, fica invisível CLOAK_TIME s e reaparece em
-// CLOAK_REVEAL s). Só a lataria some (world/car/carModel.js `setCloak`): fogo, tinta, rede, escudo, mina grudada e o
-// som continuam. Enquanto está escondido, ninguém o escolhe como alvo: os bots não atiram nele e os itens que
+// CLOAK_REVEAL s). Somem a lataria (world/car/carModel.js `setCloak`) e a bolha do escudo (world/powerVisuals.js): fogo, tinta,
+// rede, mina grudada e o som continuam. Enquanto está escondido, ninguém o escolhe como alvo: os bots não atiram nele e os itens que
 // perseguem (mina, rede, arpão) não travam nele. Bala e batida ainda acertam quem passa no caminho.
 export const CLOAK_TOTAL = CLOAK_FADE + CLOAK_TIME + CLOAK_REVEAL;
 const HIDDEN_FROM = 0.6;                             // a partir de quanto sumido o carro deixa de ser alvo

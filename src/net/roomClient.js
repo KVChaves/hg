@@ -1,6 +1,8 @@
 // Ligação com o servidor de salas. Guarda a lista de salas e a sala atual; o jogo se pendura nos callbacks.
 // `?server=host:porta` na URL permite jogar em um servidor diferente do que entregou a página.
 
+import { setChampions } from '../world/car/championItems.js';
+
 const SERVER_ADDRESS = new URLSearchParams(location.search).get('server') ?? location.host;
 const SERVER_ERRORS = {
   full: 'SALA CHEIA', in_progress: 'PARTIDA EM ANDAMENTO', banned: 'VOCE FOI EXPULSO DESTA SALA',
@@ -10,6 +12,10 @@ export const LEFT_REASONS = { kicked: 'VOCE FOI EXPULSO DA SALA', closed: 'O ADM
 
 export const ROOM_NAME_LENGTH = 20;
 
+const TITLE_KEY = 'halfgrip.title';                // o título que o jogador escolheu mostrar
+const readTitle = () => {
+  try { return localStorage.getItem(TITLE_KEY); } catch { return null; }
+};
 const CONFIG_KEY = 'halfgrip.roomConfig';            // a última configuração de sala do admin, para a próxima sala já nascer igual
 const RESUME_SECONDS = 20, RESUME_RETRY_MS = 1000, CHAT_KEEP = 30, PING_MS = 1000;
 const readSavedConfig = () => {
@@ -20,11 +26,6 @@ const saveConfig = config => {
   try { localStorage.setItem(CONFIG_KEY, JSON.stringify(kept)); } catch { /* sem armazenamento: só não lembra */ }
 };
 
-// Enfeites do líder da season (coroa e aura): a escolha fica guardada e é reenviada a cada conexão; o servidor só dá efeito ao líder.
-const FLAIR_KEY = 'halfgrip.flair';
-const readSavedFlair = () => {
-  try { return JSON.parse(localStorage.getItem(FLAIR_KEY)) ?? {}; } catch { return {}; }
-};
 
 // Duplicar a aba copia o `sessionStorage` (abrir uma aba nova, não), então a cópia tem a mesma identificação da original.
 // O servidor usa isso para a cópia não entrar como um segundo piloto na sala em que a original está.
@@ -45,12 +46,12 @@ export function createRoomClient() {
   const waiting = [];                                // pedidos à espera da conexão (rodam no `welcome`)
 
   const client = {
-    status: 'offline', id: null, rooms: [], room: null, notice: '', ranking: null, rankingWeeks: [], season: null, champions: null, history: null, historyPlayers: [], matchRaces: null, stats: null, statsPlayers: null, token: null, chat: [],
+    status: 'offline', id: null, rooms: [], room: null, notice: '', ranking: null, rankingWeeks: [], season: null, champions: null, history: null, historyPlayers: [], matchRaces: null, stats: null, statsPlayers: null, records: null, title: readTitle(), token: null, chat: [],
     playstyles: null,                                // como jogam os jogadores do ranking, para os bots imitarem (game/rankedPlay.js)
     online: null,                                    // jogadores conectados ao servidor (contando este); nulo sem conexão
     ping: null,                                      // ida e volta até o servidor em ms; nulo sem conexão
     onStarted: () => {}, onEnded: () => {}, onGame: () => {}, onRoomChange: () => {}, onLeft: () => {},
-    connect, setName, create, join, leave, kick, configure, start, endRace, endMatch, requestRanking, requestHistory, requestMatch, requestStats, requestPlaystyles, sendCombat, sendCar, sendChat, relay, setFlair,
+    connect, setName, create, join, leave, kick, configure, start, endRace, endMatch, requestRanking, requestHistory, requestMatch, requestStats, requestRecords, chooseTitle, requestPlaystyles, sendCombat, requestMapBest, sendCar, sendLoadout, sendChat, relay,
     get isAdmin() { return client.room?.hostId === client.id; },
   };
 
@@ -63,7 +64,7 @@ export function createRoomClient() {
       client.token = message.token;
       client.status = 'online';
       client.notice = '';
-      sendSavedFlair();
+      if (client.title) send({ t: 'title', id: client.title });
       waiting.splice(0).forEach(callback => callback());
     },
     rooms(message) { client.rooms = message.rooms; },
@@ -74,6 +75,11 @@ export function createRoomClient() {
       client.rankingWeeks = message.weeks ?? [];
       client.season = message.season ?? null;
       client.champions = message.champions ?? [];
+      HANDLERS.champions(message);
+    },
+    champions(message) {                             // quem venceu cada season: libera os itens de campeão
+      setChampions(message.champions ?? []);
+      client.onChampions?.();
     },
     history(message) {
       if (message.match) client.matchRaces = message.races;
@@ -88,14 +94,15 @@ export function createRoomClient() {
       resumeDeadline = 0;
       client.id = message.id;
       client.status = 'online';
-      sendSavedFlair();
       client.room = message.room;
       client.chat = (message.chat ?? []).slice(-CHAT_KEEP);
       client.onRoomChange(message.room);
     },
     resume_failed() { giveUp(); },
     stats(message) { client.statsPlayers = message.players; client.stats = message.stats; },
+    records(message) { client.records = message; },
     playstyles(message) { client.playstyles = message.styles; },
+    mapbest(message) { client.mapBest = message; },
     room(message) {
       const created = client.room === null && message.room.hostId === client.id;
       client.room = message.room;
@@ -191,14 +198,18 @@ export function createRoomClient() {
   function requestRanking(week = '', season = null) { client.ranking = null; connect(() => send({ t: 'ranking', week, season })); }
   function sendCombat(stats) { send({ t: 'combat', stats }); }
   // O carro atual do jogador: o servidor usa se ele for campeão de uma season que ficou sem a imagem do carro.
-  function sendSavedFlair() { const saved = readSavedFlair(); if (Object.keys(saved).length) send({ t: 'flair', ...saved }); }
-  function setFlair(flair) {
-    const saved = { ...readSavedFlair(), ...flair };
-    try { localStorage.setItem(FLAIR_KEY, JSON.stringify(saved)); } catch { /* sem armazenamento: só não lembra */ }
-    send({ t: 'flair', ...flair });
-  }
+  // O melhor do mapa, mostrado na largada; sem servidor a corrida só começa sem o aviso.
+  function requestMapBest(biome) { client.mapBest = null; send({ t: 'mapbest', biome }); }
   function sendCar(car) { send({ t: 'car', car }); }
+  // Tudo o que o piloto escolheu para a corrida: o servidor só guarda (não repassa a ninguém).
+  function sendLoadout(loadout) { send({ t: 'loadout', loadout }); }
   function requestStats(player = '', season = null) { client.stats = null; connect(() => send({ t: 'stats', player, season })); }
+  function requestRecords() { client.records = null; connect(() => send({ t: 'records' })); }
+  function chooseTitle(id) {
+    client.title = id;
+    try { localStorage.setItem(TITLE_KEY, id); } catch { /* sem armazenamento: vale só nesta visita */ }
+    send({ t: 'title', id });
+  }
   function requestPlaystyles() { connect(() => send({ t: 'playstyles' })); }
   function requestHistory(player = '') { client.history = null; connect(() => send({ t: 'history', player })); }
   function requestMatch(match) { client.matchRaces = null; connect(() => send({ t: 'history', match })); }

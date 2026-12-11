@@ -4,6 +4,7 @@ import { createNameField } from './nameField.js';
 import { ROOM_NAME_LENGTH } from '../net/roomClient.js';
 import { COLOR, drawButton, drawHeading, drawRowStripe, drawRule, inside, panelBox, pointerOnStage } from './panelKit.js';
 import { createTextPrompt } from './textPrompt.js';
+import { TITLES } from './titles.js';
 
 // Multiplayer: lista de salas e, dentro de uma sala, os corredores e a configuração do admin.
 
@@ -18,7 +19,6 @@ const ROOM_PROMPT = { x: 150, y: 70, width: 340, height: 200 };
 const ROSTER = { x: 78, top: 66, height: 22 };
 const KICK = { x: 262, width: 70, height: 22 };
 const CONFIG_X = 356, CONFIG_ROWS = [72, 102], ARROW = 26, VALUE_WIDTH = 50, ARROW_X = 460;
-const FLAIR_CROWN = { x: 78, y: 268, width: 120, height: 22 }, FLAIR_AURA = { x: 206, y: 268, width: 120, height: 22 };   // só para o líder da season
 const RANKED = { x: 368, y: 118, width: 190, height: 22 };
 const BACK_SHOTS = { x: 368, y: 156, width: 190, height: 26 };
 const WEAPON_DRAFT = { x: 368, y: 188, width: 190, height: 26 };
@@ -65,11 +65,6 @@ export function createMultiplayerScreen({ stage, net, getName, setName, onBack, 
     const { room } = net;
     if (inside(LEAVE, x, y)) { net.leave(); return; }
     if (inside(GARAGE, x, y)) { queued = () => { screen.isOpen = false; onGarage(); }; return; }   // a sala continua aberta
-    const me = room.players.find(player => player.id === net.id);
-    if (me?.leader) {                                // opções do líder da season: valem para ele, não dependem de ser admin
-      if (inside(FLAIR_CROWN, x, y)) { net.setFlair({ crown: me.flair?.crown === false }); return; }
-      if (inside(FLAIR_AURA, x, y)) { net.setFlair({ aura: me.flair?.aura === false }); return; }
-    }
     if (!net.isAdmin) return;
     if (inside(START, x, y)) { net.start(); return; }
     if (inside(RANKED, x, y)) { net.configure({ ranked: room.config.ranked === false }); return; }
@@ -143,7 +138,9 @@ export function createMultiplayerScreen({ stage, net, getName, setName, onBack, 
       const isBot = !player && i < room.players.length + room.config.bots;
       ctxText(ctx, `${i + 1}.`, ROSTER.x, y, COLOR.muted);
       if (player) {
-        ctxText(ctx, player.name, ROSTER.x + 24, y, player.id === net.id ? COLOR.selected : COLOR.text);
+        const title = TITLES[player.award];          // com título, o nome sobe para ele caber embaixo
+        ctxText(ctx, player.name, ROSTER.x + 24, title ? y - 4 : y, player.id === net.id ? COLOR.selected : COLOR.text);
+        if (title) ctxText(ctx, title.label, ROSTER.x + 24, y + 6, title.color);
         if (player.id === room.hostId) ctxText(ctx, 'ADMIN', ROSTER.x + 110, y, COLOR.selected);
         if (player.leader) drawCrownIcon(ctx, ROSTER.x + 164, y - 1);
         if (net.isAdmin && player.id !== net.id) drawButton(ctx, kickButton(i), 'EXPULSAR', inside(kickButton(i), pointer.x, pointer.y), { style: 'danger', quiet: true });
@@ -159,16 +156,6 @@ export function createMultiplayerScreen({ stage, net, getName, setName, onBack, 
     ctx.fillStyle = '#f0c030';
     for (const [dx, dy, w, h] of [[0, 2, 1, 5], [3, 0, 1, 7], [6, 2, 1, 5], [9, 0, 1, 7], [12, 2, 1, 5], [0, 6, 13, 3]]) ctx.fillRect(x + dx, y + dy, w, h);
     ctx.fillStyle = '#e84a40'; ctx.fillRect(x + 5, y + 6, 3, 1);
-  }
-
-  // Opções do líder da season, abaixo da lista: coroa e aura que os outros veem no carro dele.
-  function drawLeaderFlair(ctx, room) {
-    const me = room.players.find(player => player.id === net.id);
-    if (!me?.leader) return;
-    drawCrownIcon(ctx, ROSTER.x, 250);
-    ctxText(ctx, 'LIDER DA SEASON', ROSTER.x + 20, 252, COLOR.selected);
-    drawButton(ctx, FLAIR_CROWN, `COROA: ${me.flair?.crown === false ? 'NAO' : 'SIM'}`, inside(FLAIR_CROWN, pointer.x, pointer.y));
-    drawButton(ctx, FLAIR_AURA, `AURA: ${me.flair?.aura === false ? 'NAO' : 'SIM'}`, inside(FLAIR_AURA, pointer.x, pointer.y));
   }
 
   function drawConfig(ctx, room) {
@@ -209,7 +196,6 @@ export function createMultiplayerScreen({ stage, net, getName, setName, onBack, 
     if (!room) { drawBrowse(ctx); return; }
     drawHeading(ctx, room.name, VIEW.width / 2, PANEL.y + 12);
     drawRoster(ctx, room);
-    drawLeaderFlair(ctx, room);
     drawConfig(ctx, room);
     if (net.status === 'reconnecting') centered(ctx, 'RECONECTANDO...', PANEL.y + 36, COLOR.selected);
   };

@@ -2,17 +2,18 @@ import { VIEW } from '../config.js';
 import { ctxText, textWidth } from '../art/font.js';
 import { COLOR, drawHeading, drawRule, panelBox } from './panelKit.js';
 import { drawCount, drawMedal, drawPlaceBadge, drawSkull, drawStandingRow, nameColor, PLAYER_COLOR } from './standingsKit.js';
+import { TITLES } from './titles.js';
 
-// Tabela da partida (segure TAB): classificação da competição, abates de cada piloto na partida e, durante a corrida,
+// Tabela da partida (segure TAB): classificação da competição, título da season de cada piloto, abates de cada piloto na partida e, durante a corrida,
 // a posição e a vida (atual/máxima) de cada um agora. Aparece em qualquer tela depois que a partida começou, menos nos menus que ainda montam a partida.
 
 const WIDTH = 500, ROW = 16, HEAD_Y = 36, FIRST_ROW_Y = 52;
-// Centro de cada coluna (o nome começa em `name`).
-const COLUMNS = { place: 18, name: 32, gold: 206, silver: 234, bronze: 262, kills: 302, points: 352, live: 400, life: 457 };
+// Centro de cada coluna (o nome começa em `name` e o título em `title`).
+const COLUMNS = { place: 18, name: 32, title: 112, gold: 206, silver: 234, bronze: 262, kills: 302, points: 352, live: 400, life: 457 };
 const LOW_LIFE = 0.3;                                // abaixo desta fração a vida fica vermelha
 
 // `lifeOf(carro)`: { hp, max } de um carro de `race.field`, na mesma escala do dano.
-export function createMatchTable({ getMatch, race, localName, isBlocked, getMatchKills = () => 0, lifeOf }) {
+export function createMatchTable({ getMatch, race, localName, isBlocked, getMatchKills = () => 0, getTitle = () => null, lifeOf }) {
   const table = { visible: () => false };
 
   table.draw = ctx => {
@@ -44,6 +45,8 @@ export function createMatchTable({ getMatch, race, localName, isBlocked, getMatc
       drawStandingRow(ctx, { x: box.x + 6, y: top, width: WIDTH - 12, height: ROW - 1 }, i, mine);
       drawPlaceBadge(ctx, at('place'), top + 7, i);
       ctxText(ctx, entry.name, at('name'), y, nameColor(i, mine));
+      const title = TITLES[getTitle(entry.name)];
+      if (title) ctxText(ctx, title.label, at('title'), y, title.color);
       drawCount(ctx, entry.wins, at('gold'), y);
       drawCount(ctx, entry.silvers, at('silver'), y);
       drawCount(ctx, entry.bronzes, at('bronze'), y);

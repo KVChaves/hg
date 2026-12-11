@@ -21,6 +21,7 @@ const FIRE_TRAIL_STEP = 10, DRIFT_FIRE_STEP = 3.4, FIRE_BEHIND = 5, DRIFT_FIRE_B
 const WHEEL_TRACK = 0.86;                            // o rastro do nitro e o do pneu de drift saem na linha das duas rodas
 const EMERGENCY_AT = 0.2, LAST_BREATH_TIME = 3, LAST_BREATH_FLOOR = 0.01;
 const CARAPACE_WAIT = 10, REGEN_WAIT = 15;
+const COMBAT_NITRO_CHARGE = 1, COMBAT_NITRO_TIME = 3;   // segundos de nitro aberto para armar o bônus e quanto ele dura depois de fechar
 const ACTIVE_GUARD_TIME = 3, ACTIVE_GUARD_WAIT = 10, IMPACT_GLASS_WAIT = 8;
 const PREDATOR_TIME = 6, PREDATOR_STACKS = 3;
 const MARTYR_REACH = 14, MARTYR_EDGE_SHARE = 0.4;
@@ -43,7 +44,7 @@ export function createPartPowers({ car, race, traps, getWeapon, onDestroyed, onS
   let flushIn = FLUSH_TIME, wasNitro = false, nitroTime = 0, trailFrom = 0, driftFireFrom = 0, wasAlive = true, destroyedSeen = 0;
 
   // Estado de cada vida (zera quando o carro volta depois de destruído).
-  const freshLife = () => ({ activeLeft: 0, activeAt: 0, glassAt: 0, emergencyUsed: false, lastBreathUsed: false, lastBreathLeft: 0, carapaceAt: 0, hurtAt: clock, staticCharge: 0, driftTime: 0, driftArmedUntil: 0, predator: 0, predatorLeft: 0 });
+  const freshLife = () => ({ activeLeft: 0, activeAt: 0, glassAt: 0, emergencyUsed: false, lastBreathUsed: false, lastBreathLeft: 0, carapaceAt: 0, hurtAt: clock, staticCharge: 0, driftTime: 0, driftArmedUntil: 0, predator: 0, predatorLeft: 0, combatLeft: 0 });
 
   const powers = {
     reset() {
@@ -139,7 +140,7 @@ export function createPartPowers({ car, race, traps, getWeapon, onDestroyed, onS
   // Multiplicador de todo dano que o jogador causa em `target` (tiros, batidas e poderes).
   powers.dealtFactor = target => {
     const p = parts();
-    let factor = p.dealt * (car.nitroActive ? p.nitroPower : 1) * racePosition(target);
+    let factor = p.dealt * (life?.combatLeft > 0 ? p.nitroPower : 1) * racePosition(target);
     if (p.predator) factor *= 1 + p.predator * life.predator;
     if (p.deathPower) factor *= 1 + Math.min(BUTCHER_MAX, p.deathPower * car.destroyed);
     if (p.leaderPower && target.name === race.order[0]?.name) factor *= 1 + p.leaderPower;
@@ -274,6 +275,7 @@ export function createPartPowers({ car, race, traps, getWeapon, onDestroyed, onS
     const p = parts();
     if (car.nitroActive) {
       nitroTime += dt;
+      if (p.nitroPower > 1 && nitroTime >= COMBAT_NITRO_CHARGE) life.combatLeft = COMBAT_NITRO_TIME;
       if (p.burnNitro && car.nitro <= 0) hurtSelf(p.burnNitro * dt);
       if (p.nitroHeal && car.health < 1) powers.heal(p.nitroHeal * dt);
       if (p.nitroFire && race.playerDist - trailFrom >= FIRE_TRAIL_STEP) {
@@ -281,6 +283,7 @@ export function createPartPowers({ car, race, traps, getWeapon, onDestroyed, onS
         for (const side of [-1, 1]) traps.burnGround(race.playerDist - FIRE_BEHIND, car.lateral + side * WHEEL_TRACK, null, me(), TRAIL_FIRE);
       }
     } else {
+      life.combatLeft = Math.max(0, life.combatLeft - dt);   // a mão sai do registro para atirar: o bônus tem de sobrar
       trailFrom = race.playerDist;
       if (wasNitro && p.backfire && nitroTime >= BACKFIRE_MIN_NITRO) backfire(p.backfire);
       nitroTime = 0;
@@ -378,6 +381,7 @@ export function createPartPowers({ car, race, traps, getWeapon, onDestroyed, onS
     const add = (icon, color, value) => badges.push({ icon, color, value });
     if (life.lastBreathLeft > 0) add('heart', '#ff8a8a', life.lastBreathLeft.toFixed(1));
     if (p.burnNitro && car.nitroActive && car.nitro <= 0) add('flame', '#ff5030');
+    if (life.combatLeft > 0) add('flame', '#ffb030', life.combatLeft.toFixed(1));
     if (p.staticCharge && life.staticCharge >= 1) add('bolt', '#a8d8ff', Math.round(life.staticCharge));
     if (p.driftRam && life.driftArmedUntil > clock) add('drift', '#ffd060');
     if (car.driftBoost > 0) add('boost', '#30f0ff');

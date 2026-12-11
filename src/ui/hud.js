@@ -58,9 +58,20 @@ function drawSupplies(ctx, gains) {
 export const GRID_PORTRAIT = { width: 76, height: 38 };
 
 // Pop-up antes da contagem: os carros da corrida na ordem de largada, duas colunas como as duas filas do grid.
-function drawIntroPopup(ctx, timeLeft, grid, portraitOf) {
+// Linhas do melhor do mapa: [texto, cor]. Vazio se ninguém venceu nele ainda.
+function mapBestLines(best) {
+  if (!best?.wins) return [];
+  const names = entry => entry.names.join(' E ').toUpperCase();
+  return [
+    [`MAIS VITORIAS NESTE MAPA: ${names(best.wins)} (${best.wins.value})`, '#ffe9a0'],
+    [`MAIOR % DE VITORIA: ${names(best.rate)} (${best.rate.value}%)`, '#80e0ff'],
+  ];
+}
+
+function drawIntroPopup(ctx, timeLeft, grid, portraitOf, best) {
   const w = 440, rowH = GRID_PORTRAIT.height + 4, rows = Math.ceil(grid.length / 2);
-  const h = 44 + rows * rowH + 22;
+  const lines = mapBestLines(best);
+  const h = 44 + rows * rowH + 22 + lines.length * 12;
   const x = Math.round(CENTER_X - w / 2), y = Math.round(VIEW.height / 2 - h / 2);
   ctx.fillStyle = 'rgba(0,0,0,0.88)'; ctx.fillRect(x, y, w, h);
   ctx.fillStyle = '#f0d060'; ctx.fillRect(x, y, w, 2); ctx.fillRect(x, y + h - 2, w, 2); ctx.fillRect(x, y, 2, h); ctx.fillRect(x + w - 2, y, 2, h);
@@ -76,6 +87,7 @@ function drawIntroPopup(ctx, timeLeft, grid, portraitOf) {
     if (portrait) ctx.drawImage(portrait, cx + 26, cy);
     ctxText(ctx, racer.name, cx + 26 + GRID_PORTRAIT.width + 6, cy + 14, mine ? '#ffe9a0' : '#e8d8c0');
   });
+  lines.forEach(([text, color], i) => centered(ctx, text, y + 34 + rows * rowH + i * 12, color));
   centered(ctx, `A CORRIDA COMECA EM ${Math.ceil(timeLeft)}`, y + h - 14, '#a89878');
 }
 
@@ -96,7 +108,7 @@ function paintDamageBand(width, height, edgeAt) {
   return band;
 }
 
-export function createHud(canvas, { chat, matchTable, isTableHeld, killFeed, pause, scope, featFeed, mainMenu, multiplayer, podium, matchSetup, results, voteScreen, draftScreen, matchLabel, biomeName, biomeChallenge = () => [], race, weapon, hands, garage, workshop, windowView, spectator, spectatorExit, isLocked, combat, car, activeCamera, opponents, isBehindCabin, isInSmoke, roadsideHelp, traps, powerStatus = () => [], showHunterMarks = () => false, settings, netPing = () => null, touch = null, carSpecOf = () => null, portraits = () => null }) {
+export function createHud(canvas, { chat, matchTable, isTableHeld, killFeed, pause, scope, featFeed, mainMenu, multiplayer, podium, matchSetup, results, voteScreen, draftScreen, matchLabel, biomeName, mapBest = () => null, biomeChallenge = () => [], race, weapon, hands, garage, workshop, windowView, spectator, spectatorExit, isLocked, combat, car, activeCamera, opponents, isBehindCabin, isInSmoke, roadsideHelp, traps, powerStatus = () => [], showHunterMarks = () => false, settings, netPing = () => null, touch = null, carSpecOf = () => null, portraits = () => null }) {
   canvas.width = VIEW.width;
   canvas.height = VIEW.height;
   const gridPortrait = racer => { const spec = carSpecOf(racer); return spec && portraits(spec); };
@@ -256,9 +268,10 @@ export function createHud(canvas, { chat, matchTable, isTableHeld, killFeed, pau
       const count = Math.min(3, Math.ceil(race.countdown));
       drawStartLights(ctx, VIEW.width / 2, 12, count >= 3 ? ['red'] : count === 2 ? ['red', 'yellow'] : ['yellow']);
       centered(ctx, String(count), 118, '#ffe9a0', 4);
+      mapBestLines(mapBest()).forEach(([text, color], i) => centered(ctx, text, 166 + i * 12, color));
     }
     if (race.started && race.goTimer > 0) drawStartLights(ctx, VIEW.width / 2, 12, ['green']);
-    if (!race.started && race.intro > 0) drawIntroPopup(ctx, race.intro, race.grid, gridPortrait);
+    if (!race.started && race.intro > 0) drawIntroPopup(ctx, race.intro, race.grid, gridPortrait, mapBest());
     else if (race.goTimer > 0) centered(ctx, 'GO!', 118, '#6fe070', 4);
     if (race.started) killFeed.draw(ctx);
     if (car.wrecked > 0) {

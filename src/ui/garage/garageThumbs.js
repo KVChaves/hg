@@ -1,3 +1,4 @@
+import { championStyle, STRIPE_MOTIFS } from '../../world/car/championItems.js';
 import { Raster } from '../../art/raster.js';
 import { bayer, mix } from '../../art/shade.js';
 import { rasterText, textWidth } from '../../art/font.js';
@@ -608,7 +609,38 @@ function louverThumb(id) {
   return r.commit();
 }
 
+// Coroa e faixa de campeão: as cores e o desenho são os mesmos do carro (championItems.js).
+function champCrownThumb(season) {
+  const r = new Raster(W, H);
+  r.rect(0, 0, W, H, 0x2a2420);
+  if (!season) return r.commit();
+  const { metal, light, gem, crown } = championStyle(season);
+  const tall = Math.round(crown.tall * 34);
+  for (let i = 0; i < crown.spikes; i++) {
+    const x = 9 + Math.round((i + 0.5) * 22 / crown.spikes);
+    r.poly([[x - 3, 17], [x, 17 - tall], [x + 3, 17]], i % 2 ? light : metal);
+    if (crown.tip) r.rect(x - 1, 16 - tall, 3, 3, crown.tip === 'gem' ? gem : light);
+  }
+  r.rect(9, 17, 22, 6, metal);
+  r.rect(18, 18, 4, 4, gem);
+  return r.commit();
+}
+
+function champStripeThumb(season) {
+  const r = new Raster(W, H);
+  r.rect(0, 0, W, H, 0x6a6660);
+  if (season) {
+    const { metal, light, gem, stripe } = championStyle(season);
+    r.rect(0, 7, W, 14, light);
+    r.rect(0, 9, W, 10, metal);
+    for (let u = 0; u < W; u++) for (let v = 0; v < 9; v++) if (STRIPE_MOTIFS[stripe](u, v)) r.put(u, 9 + v, gem);
+  }
+  return r.commit();
+}
+
 const EXTERIOR = {
+  champCrown: option => champCrownThumb(option.value),
+  champStripe: option => champStripeThumb(option.value),
   front: option => frontThumb(option.value),
   side: option => sideThumb(option.value),
   louver: option => louverThumb(option.value),

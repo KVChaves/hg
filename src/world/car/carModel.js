@@ -3,6 +3,7 @@ import { pixelTexture } from '../textures.js';
 import { createBodyAddons, createTireDetails } from './carAddons.js';
 import { createBumper, disposeBumper } from './carBumper.js';
 import { createCore } from './carCore.js';
+import { createChampionCrown } from './championItems.js';
 import { createPartSet } from './carShade.js';
 import { createNeon, createRoofAccessory } from './carExtras.js';
 import { createSignatureDetails } from './carSignature.js';
@@ -162,7 +163,7 @@ const DEFAULT_SPEC = {
   model: 'coupe', headlightShape: 'rect', primary: 0xc4c0b8, secondary: 0x98161e, glyph: 0xe8e4dc, pattern: 'digital', decal: 'crosses',
   spoiler: 'wing', hood: 'none', hoodColor: 0xd8d4cc, height: 0, tire: { width: 1, radius: 1 }, rim: 'spokes', rimColor: 0xb01820,
   headlight: 0xf8f4d8, glass: { color: 0x3a3c44, level: 0 }, tireColor: 0x0a0a0c, bumper: 'stock', bumperColor: 0x34343a, bumperTrimColor: 0xd8b840, tireKind: 'street', exhaustKind: 'stock', exhaustColor: 0x2a2a2e, heightKind: 'stock', glassKind: 'clear', coreKind: 'none', coreColor: 0x3a3e46,
-  finish: 'gloss', front: 'none', side: 'none', louver: 'none', roof: 'none', roofColor: 0x26282e, neon: 'none', neonColor: 0x30e0ff,
+  finish: 'gloss', champCrown: 0, champStripe: 0, front: 'none', side: 'none', louver: 'none', roof: 'none', roofColor: 0x26282e, neon: 'none', neonColor: 0x30e0ff,
 };
 
 export function createCarModel(initialSpec, seed = 0) {
@@ -194,6 +195,7 @@ export function createCarModel(initialSpec, seed = 0) {
 
   let roof = null, roofKey = '', neon = null, neonKey = '';
   let flashing = false, radiusScale = 1, hoodOrnament = null, hoodKey = '', bumper = null, bumperKey = '', addons = null, addonsKey = '', tireDetails = [], tireKey = '';
+  let champion = null, championKey = '';
   let core = null, coreKey = '', signature = null, signatureKey = '', mounts = null, mountsKey = '', letters = [], lettersKey = false;
 
   function apply(partialSpec) {
@@ -296,6 +298,14 @@ export function createCarModel(initialSpec, seed = 0) {
         wheel.add(set.group);
         return set;
       });
+    }
+
+    const nextChampion = `${spec.champCrown}|${spec.model}|${spec.roof}`;
+    if (nextChampion !== championKey) {
+      championKey = nextChampion;
+      if (champion) { lifted.remove(champion.group); champion.dispose(); }
+      champion = spec.champCrown ? createChampionCrown(spec.champCrown, spec.model, body.geometry, spec.roof !== 'none') : null;
+      if (champion) lifted.add(champion.group);
     }
 
     spoiler.visible = spec.spoiler !== 'none';

@@ -4,6 +4,27 @@
 
 export const PATCH_NOTES = [
   {
+    title: 'O MELHOR DE CADA MAPA',
+    items: [
+      'Na largada aparece quem tem mais vitórias naquele mapa e quem tem a maior % de vitória nele (a partir de 3 corridas no mapa). Empatados aparecem juntos.',
+    ],
+  },
+  {
+    title: 'TÍTULOS E LIVRO DOS RECORDES',
+    items: [
+      'Seis títulos por season, cada um com um único dono: The Chosen One, Serial Killer, Hitman, Jigsaw, Indestructible e Sniper. Aparecem na sala, no TAB durante a corrida, no pódio e nas estatísticas.',
+      'Quem tem mais de um escolhe qual mostrar: nas suas estatísticas, clique no título.',
+      'Nova aba RECORDES no ranking: os donos dos títulos e os recordes do jogo, como o drift mais longo, o maior voo e a vitória por um fio.',
+    ],
+  },
+  {
+    title: 'ITENS DE CAMPEÃO',
+    items: [
+      'Quem vence uma season ganha a coroa comemorativa e a faixa lateral dela. Cada season tem as suas. Ficam na aba CAMPEÃO da garagem, que só aparece para campeões.',
+      'A coroa do líder da season agora é automática. Enquanto você lidera, ela cobre a comemorativa. A aura saiu do jogo.',
+    ],
+  },
+  {
     title: 'PARQUE DE DIVERSOES REFORMADO',
     items: [
       'Agora são quatro rodas-gigantes atravessando a pista, cada uma girando num ritmo.',

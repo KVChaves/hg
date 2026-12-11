@@ -10,6 +10,7 @@ import { partSummary, savedWeaponParts, variantsFor, WEAPON_PART_KEYS, WEAPON_PA
 import { partIcon } from '../guns/partIcons.js';
 import { Raster } from '../../art/raster.js';
 import { CAR_SLOTS, chooseBody, loadCarSelection, paintSlot, randomizeLook, resolveCarSpec, saveCarSelection } from '../../world/car/carOptions.js';
+import { CHAMPION_KEYS, ownedSeasons, titledSpec } from '../../world/car/championItems.js';
 import { createNameField } from '../nameField.js';
 import { capturePointer } from '../../core/input.js';
 import { createOptionStrip } from '../optionStrip.js';
@@ -30,6 +31,7 @@ import { createUpgradesPanel } from './upgradesPanel.js';
 const CATEGORIES = [
   { id: 'carro', label: 'CARRO' }, { id: 'visual', label: 'VISUAL' }, { id: 'pecas', label: 'PECAS' },
   { id: 'cabine', label: 'CABINE' }, { id: 'arma', label: 'ARMA' }, { id: 'itens', label: 'ITENS' },
+  { id: 'campeao', label: 'CAMPEAO' },               // só para quem venceu alguma season
 ];
 const MATCH_CATEGORIES = ['pecas', 'arma', 'itens'];
 
@@ -46,7 +48,7 @@ const SAVED_CARS_BUTTON = sideButton(0), STATS_BUTTON = sideButton(1), WORKSHOP_
 const STATS_TOP = 134, STAT_ROW = 25;
 const NAME_BOX = { x: 6, y: 20, width: 118, height: 28 };
 const NEXT_BUTTON = { x: 450, y: 322, width: 184, height: 32 };
-const categoryTab = i => ({ x: 6 + i * 72, y: 328, width: 72, height: 24 });
+const categoryTab = i => ({ x: 6 + i * 63, y: 328, width: 63, height: 24 });
 const UPGRADE_PANEL = { x: 150, y: 246, width: 170 };   // a altura sai do número de melhorias (upgradesPanel.js)
 const TRUNK_BUTTON = { x: 328, y: 246, width: 162, height: 70 };
 const BANNER_Y = 4, BANNER_HEIGHT = 18;              // aviso do próximo mapa, no alto
@@ -78,13 +80,15 @@ export function createGarageScreen({ stage, cabin, customs, equipment, getName, 
   const syncPartsToCar = () => { for (const key of PART_KEYS) carSelection.options[key] = equipment.parts[key]; };
   equipment.parts = savedParts(equipment.parts);
   syncPartsToCar();
-  const carScene = createGarageScene(resolveCarSpec(carSelection));
+  // O carro como vai para a pista: itens de campeão só aparecem se o nome atual venceu aquela season.
+  const currentSpec = () => titledSpec(resolveCarSpec(carSelection), ownedSeasons(getName()));
+  const carScene = createGarageScene(currentSpec());
   cabin.setCarModel(carSelection.options.body);
 
   // Aparência é grátis; as peças de desempenho têm preço e efeito.
   const performanceKeys = ['bumper', 'bumperTrim', 'tire', 'glass', 'height', 'exhaust', 'core'];
-  const lookKeys = Object.keys(CAR_SLOTS).filter(key => !performanceKeys.includes(key));
-  const categoryOfCarKey = key => (key === 'body' ? 'carro' : performanceKeys.includes(key) ? 'pecas' : 'visual');
+  const lookKeys = Object.keys(CAR_SLOTS).filter(key => !performanceKeys.includes(key) && !CHAMPION_KEYS.includes(key));
+  const categoryOfCarKey = key => (key === 'body' ? 'carro' : CHAMPION_KEYS.includes(key) ? 'campeao' : performanceKeys.includes(key) ? 'pecas' : 'visual');
 
   const makeSlot = (group, category, key, short, thumbOf, options, hasColor) => ({
     group, category, key, short, options, hasColor,
@@ -93,7 +97,7 @@ export function createGarageScreen({ stage, cabin, customs, equipment, getName, 
 
   const slots = [
     ...Object.keys(PARTS).map(key => makeSlot('interior', 'cabine', key, INTERIOR_SHORT[key], interiorThumb, PARTS[key].options, !NO_COLOR_INTERIOR.has(key))),
-    ...[...lookKeys, ...performanceKeys].map(key => makeSlot('exterior', categoryOfCarKey(key), key, CAR_SLOTS[key].short, exteriorThumb, CAR_SLOTS[key].options ?? null, CAR_SLOTS[key].colorDefault !== undefined)),
+    ...[...lookKeys, ...performanceKeys, ...CHAMPION_KEYS].map(key => makeSlot('exterior', categoryOfCarKey(key), key, CAR_SLOTS[key].short, exteriorThumb, CAR_SLOTS[key].options ?? null, CAR_SLOTS[key].colorDefault !== undefined)),
   ];
 
   const weaponSlot = { group: 'equipment', category: 'arma', key: 'weapon', short: 'ARMA', label: 'Arma', options: weaponOptions(), hasColor: false, thumbs: null, thumbOf: id => weaponThumb(id, customs[id], equipment.weaponParts?.[id]) };
@@ -117,11 +121,21 @@ export function createGarageScreen({ stage, cabin, customs, equipment, getName, 
   }
   refreshGunParts();
 
+  // Dos itens de campeão a faixa de opções só mostra as seasons vencidas pelo nome atual.
+  function refreshChampionSlots() {
+    const owned = ownedSeasons(getName());
+    for (const slot of slots.filter(entry => entry.category === 'campeao')) {
+      slot.options = Object.fromEntries(Object.entries(CAR_SLOTS[slot.key].options).filter(([, option]) => !option.value || owned.includes(option.value)));
+      slot.thumbs = Object.fromEntries(Object.entries(slot.options).map(([id, option]) => [id, slot.thumbs[id] ?? exteriorThumb(slot.key, option)]));
+    }
+  }
+  refreshChampionSlots();
+
   // Depois das peças de aparência vem o botão que sorteia o visual inteiro (peças grátis e cores).
   const RANDOM_ENTRY = { random: true, short: 'SORTEAR', image: diceThumb() };
 
   const slotOf = key => slots.find(slot => slot.key === key && slot.group !== 'gunpart');
-  const picked = { carro: slotOf('body'), visual: slotOf('pattern'), pecas: slotOf('bumper'), cabine: slotOf('wheel'), arma: weaponSlot };   // peça aberta em cada categoria
+  const picked = { carro: slotOf('body'), visual: slotOf('pattern'), pecas: slotOf('bumper'), cabine: slotOf('wheel'), arma: weaponSlot, campeao: slotOf('champCrown') };   // peça aberta em cada categoria
   let chosenCategory = 'carro';
   let browsing = false, browseDone = null;           // aberta só para personalizar (menu ou sala), sem corrida; `browseDone` diz para onde voltar
   let noFunds = 0, betweenRaces = 0;                 // segundos que restam do intervalo; 0 fora dele
@@ -177,7 +191,8 @@ export function createGarageScreen({ stage, cabin, customs, equipment, getName, 
 
   const screen = { isOpen: false, get view() { return category() === 'cabine' ? 'cabin' : 'car'; } };
 
-  const categories = () => (inMatch() ? CATEGORIES.filter(entry => MATCH_CATEGORIES.includes(entry.id)) : CATEGORIES);
+  const categories = () => (inMatch() ? CATEGORIES.filter(entry => MATCH_CATEGORIES.includes(entry.id))
+    : CATEGORIES.filter(entry => entry.id !== 'campeao' || ownedSeasons(getName()).length > 0));
   const category = () => (categories().some(entry => entry.id === chosenCategory) ? chosenCategory : 'arma');
   // A peça aberta (nula em ITENS). Fora da partida a arma não tem peças aqui.
   function activeSlot() {
@@ -195,7 +210,7 @@ export function createGarageScreen({ stage, cabin, customs, equipment, getName, 
     const current = category();
     let list = [];
     if (current === 'visual') list = [...slots.filter(slot => slot.category === 'visual'), RANDOM_ENTRY];
-    else if (current === 'pecas' || current === 'cabine') list = slots.filter(slot => slot.category === current);
+    else if (current === 'pecas' || current === 'cabine' || current === 'campeao') list = slots.filter(slot => slot.category === current);
     else if (current === 'arma' && inMatch()) list = [weaponSlot, ...gunPartSlots];
     const rows = Math.ceil(list.length / CHIPS.columns), gapY = Math.min(CHIPS.tallest, Math.floor(CHIPS.space / Math.max(1, rows)));
     return list.map((entry, i) => ({
@@ -206,7 +221,7 @@ export function createGarageScreen({ stage, cabin, customs, equipment, getName, 
 
   function currentId(slot) {
     if (slot.group === 'interior') return cabin.loadout[slot.key];
-    if (slot.group === 'exterior') return carSelection.options[slot.key];
+    if (slot.group === 'exterior') return slot.category === 'campeao' && !slot.options[carSelection.options[slot.key]] ? 'none' : carSelection.options[slot.key];
     if (slot.group === 'gunpart') return equipment.weaponParts[equipment.weaponId][slot.key];
     return equipment.weaponId;
   }
@@ -215,7 +230,7 @@ export function createGarageScreen({ stage, cabin, customs, equipment, getName, 
 
   function refreshCar() {
     cabin.setCarModel(carSelection.options.body);
-    carScene.apply(resolveCarSpec(carSelection));
+    carScene.apply(currentSpec());
     saveCarSelection(carSelection);
   }
 
@@ -478,6 +493,7 @@ export function createGarageScreen({ stage, cabin, customs, equipment, getName, 
 
   screen.draw = ctx => {
     refreshGunParts();
+    refreshChampionSlots();
     if (screen.view === 'cabin') panelBox(ctx, { x: SIDE_X - 6, y: -3, width: SIDE_WIDTH + 14, height: MENU_BUTTON.y + MENU_BUTTON.height + 8 });   // separa os atalhos do placar da cabine
     drawHeader(ctx);
     if (!inMatch()) nameField.draw(ctx, pointer);
@@ -509,7 +525,8 @@ export function createGarageScreen({ stage, cabin, customs, equipment, getName, 
     drawTooltip(ctx, info, pointer.x, y);
   };
 
-  screen.carSpec = () => resolveCarSpec(carSelection);
+  screen.carSpec = currentSpec;
+  screen.refreshLook = () => carScene.apply(currentSpec());   // mudou o nome ou a lista de campeões
   screen.update = dt => {
     noFunds = Math.max(0, noFunds - dt);
     noticeTime = Math.max(0, noticeTime - dt);

@@ -26,14 +26,20 @@ import unicodedata
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
+from awards import TITLE_IDS, RecordBook, career_records, race_records, season_titles, track_records
+
 ROOT = Path(__file__).resolve().parent.parent
 RANKING_FILE = Path(__file__).resolve().parent / "ranking_v2.json"        # ranking da season 1: desempenho por corrida
 SEASONS_FILE = Path(__file__).resolve().parent / "seasons.json"   # season atual, dias jogados, carros usados nela e os campeões
 SEASON_DAYS = 7                                     # dias jogados (com corrida rankeada) que uma season dura
 MAX_CAR_BYTES = 2000
+MAX_LOADOUT_BYTES = 8000
 LEGACY_RANKING_FILE = Path(__file__).resolve().parent / "ranking.json"    # ranking antigo (medalhas): congelado, só leitura
 HISTORY_FILE = Path(__file__).resolve().parent / "history.jsonl"   # uma linha por corrida disputada, só acrescenta
+LOADOUTS_FILE = Path(__file__).resolve().parent / "loadouts.jsonl"   # o que cada piloto escolheu em cada corrida; o jogo não lê
+VOTES_FILE = LOADOUTS_FILE.with_name("votes.jsonl")                 # votações de mapa e sorteios de armas; o jogo não lê
 LEADER_DAYS_FILE = Path(__file__).resolve().parent / "leader_days.json"   # contagem oculta: dia -> quem ficou em 1º do ranking
+RECORDS_FILE = Path(__file__).resolve().parent / "records.json"   # melhores marcas numa única corrida
 RANKING_LIMIT = 50
 COMBAT_COUNTS = ("kills", "backKills", "deaths", "shots", "hits", "trapsPlaced", "trapsScored", "caught")   # contadores da mensagem `combat`
 # Campos da página COMBATE no ranking; "kills" do combate vira "combatKills" e soma também no "kills" da aba GERAL.
@@ -42,6 +48,7 @@ COMBAT_FIELDS = {"combatRaces": 0, "combatKills": 0, "backKills": 0, "deaths": 0
 KILL_CAUSES = ("shot", "ram", "fire", "splash", "other")
 COMBAT_RECORDS = ("killStreak", "longestKill")     # recordes de uma corrida: guardam o maior valor, não somam
 MAX_KILL_DISTANCE = 500                            # metros; folga sobre o maior alcance de arma
+RACE_MARKS = {"drift": 600, "air": 60, "topSpeed": 600, "finishHealth": 1}   # marcas só do livro dos recordes e o teto de cada
 MAX_COMBAT_COUNT = 5000                            # teto de qualquer contador numa corrida
 MIN_MAP_RACES = 2                                  # corridas num mapa para ele valer como melhor/pior; se nenhum tiver, vale qualquer um
 RIVALS_SHOWN = 6
@@ -160,6 +167,35 @@ def local_day(at):
         return datetime.date.fromtimestamp(calendar.timegm(time.strptime(at, "%Y-%m-%dT%H:%M:%SZ"))).isoformat()
     except (TypeError, ValueError, OverflowError, OSError):
         return None
+
+
+MAP_BEST_MIN_RACES = 3          # corridas no mapa para o aproveitamento de alguém contar; se ninguém tiver, vale qualquer um
+
+
+def map_best(races, biome):
+    """Quem é o melhor num mapa, em todas as seasons: o dono de mais vitórias e o de maior % de vitória (empatados vão
+    todos). Só humanos. Sem nenhuma vitória no mapa, os dois ficam None."""
+    players = {}                             # nome (casefold) -> [nome, corridas, vitórias]
+    for race in races:
+        if race.get("biome") != biome:
+            continue
+        for racer in race.get("racers", []):
+            if racer.get("human") and racer.get("name"):
+                entry = players.setdefault(racer["name"].casefold(), [racer["name"], 0, 0])
+                entry[0], entry[1], entry[2] = racer["name"], entry[1] + 1, entry[2] + (racer.get("position") == 1)
+
+    def top(entries, score):
+        if not entries:
+            return None
+        best = max(map(score, entries))
+        return {"names": sorted((entry[0] for entry in entries if score(entry) == best), key=str.casefold), "value": best}
+
+    winners = [entry for entry in players.values() if entry[2]]
+    most = top(winners, lambda entry: entry[2])
+    rate = top([entry for entry in winners if entry[1] >= MAP_BEST_MIN_RACES] or winners, lambda entry: entry[2] / entry[1])
+    if rate:
+        rate["value"] = round(100 * rate["value"])
+    return {"wins": most, "rate": rate}
 
 
 def valid_car(spec):
@@ -361,13 +397,13 @@ class Client:
         self.yaw = None                         # último rumo informado nos snapshots, para validar tiros
         self.last_chat = 0.0
         self.name = DEFAULT_NAME
+        self.title = None                       # título que escolheu mostrar (vale só se for dele na season)
         self.writer = writer
         self.queue = asyncio.Queue(SEND_QUEUE_SIZE)
         self.positions = {}                     # remetente -> retrato dos carros dele que ainda espera na fila
         self.room = None
         self.window_start = 0.0
         self.window_count = 0
-        self.flair = {"crown": True, "aura": True}     # enfeites do líder da season: só valem para ele e ele pode desligar
 
     def send(self, message):
         item = json.dumps(message, separators=(",", ":"))
@@ -408,7 +444,13 @@ class Room:
         self.phase = "lobby"
         self.live = None                     # corrida rankeada em andamento: quem largou (id -> nome) e quem abandonou
         self.combat_pending = set()          # quem correu a última corrida rankeada e ainda pode mandar as estatísticas de combate
+        self.last_race = None                # quando, onde e em que season foi essa corrida, para o livro dos recordes
+        self.last_winner = ""                # quem a venceu (casefold)
         self.counted = set()                 # nomes que já tiveram esta partida contada no ranking
+        self.starts = 0                      # largadas desta partida, rankeadas ou não
+        self.loadouts = None                 # corrida largada: os dados dela e quem ainda não mandou o que escolheu
+        self.vote = None                     # votação de mapa em andamento, montada com o que passa pelo servidor
+        self.offer = []                      # armas na mesa do último sorteio
         self.ranked_enabled = True          # o admin pode desligar a rankeada mesmo com humanos suficientes
         self.ranked = True                  # partida com bots ou com poucos humanos não conta para ranking nem histórico; decidido na largada
         self.banned = set()
@@ -427,13 +469,21 @@ class Room:
         return {"ok": True, "reason": ""}
 
     season_leader = ""                      # nome (casefold) de quem lidera o ranking da season atual (Lobby.refresh_leader)
+    season_titles = {}                      # nome (casefold) -> seasons vencidas
+    season_awards = {}                      # nome (casefold) -> títulos que tem na season atual
 
     def player_info(self, member):
-        """`leader`: é o líder da season (a sala mostra as opções de enfeite). `flair`: o que ele escolheu usar; só o líder tem."""
+        """`leader`: é o líder da season (ganha a coroa). `titles`: seasons que venceu, para conferir os itens de campeão.
+        `award`: o título da season que aparece com o nome dele."""
         info = {"id": member.id, "name": member.name}
         if Room.season_leader and member.name.casefold() == Room.season_leader:
             info["leader"] = True
-            info["flair"] = dict(member.flair)
+        titles = Room.season_titles.get(member.name.casefold())
+        if titles:
+            info["titles"] = titles
+        awards = Room.season_awards.get(member.name.casefold())
+        if awards:
+            info["award"] = member.title if member.title in awards else awards[0]
         return info
 
     def state(self):
@@ -467,18 +517,39 @@ class Lobby:
         self.seasons = Seasons(SEASONS_FILE, self.all_history())
         self.ranking = Ranking(ranking_file(self.seasons.number))
         self.leader_days = LeaderDays(LEADER_DAYS_FILE)
+        self.record_book = RecordBook(RECORDS_FILE)
         self.refresh_leader()
         self.legacy_rows = legacy_table(load_players(LEGACY_RANKING_FILE))
         self.chat = collections.deque(maxlen=CHAT_LOG)   # chat global: todos os conectados leem tudo, em sala ou fora dela
 
     def refresh_leader(self):
-        """Quem está em 1º (com posição) no ranking da season atual ganha as opções de coroa e aura."""
-        Room.season_leader = next((row["name"].casefold() for row in self.ranking.table() if row["ranked"]), "")
+        """Quem está em 1º (com posição) no ranking da season atual ganha a coroa; atualiza também os títulos de cada um."""
+        table = self.ranking.table()
+        Room.season_leader = next((row["name"].casefold() for row in table if row["ranked"]), "")
+        Room.season_awards = {}
+        for title in season_titles(self.ranking.players, table):
+            Room.season_awards.setdefault(title["name"].casefold(), []).append(title["id"])
+        Room.season_titles = {}
+        for champion in self.seasons.champions:
+            Room.season_titles.setdefault(champion["name"].casefold(), []).append(champion["season"])
+
+    def refresh_and_publish(self):
+        """Depois de o ranking mudar: as salas em que a coroa ou um título de alguém mudou recebem a sala de novo."""
+        before = [(room, room.state()) for room in self.rooms.values()]
+        self.refresh_leader()
+        for room, state in before:
+            if room.state() != state:
+                self.publish_room(room)
 
     def close_season(self):
         self.seasons.close(self.ranking.table())
         self.ranking = Ranking(ranking_file(self.seasons.number))
         self.refresh_leader()
+        for client in self.clients:
+            client.send(self.champions_message())
+
+    def champions_message(self):
+        return {"t": "champions", "champions": [{"season": c["season"], "name": c["name"]} for c in self.seasons.champions]}
 
     def roll_season(self):
         """Passa para a próxima season se a atual já cumpriu os dias dela."""
@@ -638,6 +709,7 @@ class Lobby:
         if len(room.members) + room.bots < MIN_RACERS:    # sozinho na sala, precisa de ao menos um bot
             return client.send({"t": "error", "code": "need_racers"})
         room.phase = "playing"
+        room.starts, room.loadouts, room.vote, room.offer = 0, None, None, []
         room.match_id, room.race_no = secrets.token_hex(3), 0
         room.counted = set()
         room.live = None
@@ -660,6 +732,61 @@ class Lobby:
         away = set(self.pending.values())
         room.live = {"biome": biome, "left": {},          # left: id -> nome, na ordem em que abandonaram
                      "roster": {member.id: member.name for member in room.members if member not in away}} if room.ranked else None
+        room.starts += 1                          # "n" casa com o do history.jsonl; corrida não rankeada não tem
+        room.loadouts = {"pending": {member.id for member in room.members},
+                         "race": {"at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "room": room.name, "match": room.match_id, "start": room.starts,
+                                  "n": room.race_no + 1 if room.ranked else None, "season": self.seasons.number, "biome": clean_text(biome, 20)}}
+
+    def on_loadout(self, client, message):
+        """O que o piloto escolheu para a corrida que largou: só é gravado, uma vez por corrida, e não vai para os outros."""
+        room, loadout = client.room, message.get("loadout")
+        if room is None or room.loadouts is None or client.id not in room.loadouts["pending"]:
+            return
+        if not isinstance(loadout, dict) or len(json.dumps(loadout)) > MAX_LOADOUT_BYTES:
+            return
+        room.loadouts["pending"].discard(client.id)
+        self.append_line(LOADOUTS_FILE, {**room.loadouts["race"], "player": client.name, "loadout": loadout})
+
+    def record_choices(self, room, client, data):
+        """Acompanha a votação de mapa (vt, vv, vx, vr) e o sorteio de armas (wd, wr) pelas mensagens que o servidor repassa.
+        Cada votação encerrada e cada rodada de sorteio vira uma linha; `start` é a largada que ela decide."""
+        kind, host = data.get("k"), client is room.host
+        names = {member.id: member.name for member in room.members}
+        name_of = lambda key: names.get(key, key) if isinstance(key, str) else None
+        map_of = lambda value: clean_text(value, 20) if isinstance(value, str) else None
+        entry = None
+        if kind == "vt" and host and isinstance(data.get("c"), list):
+            room.vote = {"candidates": [map_of(value) for value in data["c"][:MAX_RACERS]], "votes": {},
+                         "double": name_of(data.get("d")), "veto": name_of(data.get("x")), "vetoed": None}
+        elif kind == "vv" and room.vote and "by" not in data:
+            choice = map_of(data.get("b"))
+            if choice in room.vote["candidates"] and choice != room.vote["vetoed"]:
+                room.vote["votes"][client.name] = choice          # vale o último clique
+        elif kind == "vx" and room.vote and room.vote["veto"] == client.name and not room.vote["vetoed"]:
+            choice = map_of(data.get("b"))
+            if choice in room.vote["candidates"]:
+                room.vote["vetoed"] = choice                      # o veto anula os votos já dados no mapa
+                room.vote["votes"] = {name: value for name, value in room.vote["votes"].items() if value != choice}
+        elif kind == "vr" and host and room.vote:
+            entry, room.vote = {"type": "map", **room.vote, "result": map_of(data.get("b"))}, None
+        elif kind == "wd" and host and isinstance(data.get("o"), list):
+            room.offer = [map_of(value) for value in data["o"][:2 * MAX_RACERS]]
+        elif kind == "wr" and host and isinstance(data.get("a"), dict) and isinstance(data.get("p"), list):
+            entry = {"type": "weapons", "offer": room.offer,
+                     "picks": {name_of(pair[0]): map_of(pair[1]) for pair in data["p"][:MAX_RACERS]
+                               if isinstance(pair, list) and len(pair) == 2 and isinstance(pair[0], str)},
+                     "assigned": {name_of(key): map_of(value) for key, value in list(data["a"].items())[:MAX_RACERS]}}
+        if entry:
+            self.append_line(VOTES_FILE, {"at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "room": room.name,
+                                          "match": room.match_id, "start": room.starts + 1, "season": self.seasons.number, **entry})
+
+    @staticmethod
+    def append_line(path, entry):
+        try:
+            with path.open("a", encoding="utf-8") as file:
+                file.write(json.dumps(entry, ensure_ascii=False, separators=(",", ":")) + "\n")
+        except OSError:
+            pass                                  # como o histórico: falhar ao gravar não derruba a sala
 
     @staticmethod
     def mark_deserter(room, client):
@@ -717,9 +844,11 @@ class Lobby:
         room.combat_pending = {racer["name"].casefold() for racer in racers if racer["human"] and not racer.get("left")}
         self.ranking.save()
         self.leader_days.record(self.ranking.table())
-        self.refresh_leader()
+        self.refresh_and_publish()
         self.seasons.record_day(time.strftime("%Y-%m-%d"))
         room.race_no += 1
+        room.last_race = {"at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "biome": clean_text(biome, 20), "season": self.seasons.number}
+        room.last_winner = racers[0]["name"].casefold()
         self.append_history({"at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "room": room.name, "match": room.match_id, "n": room.race_no, "season": self.seasons.number,
                              "biome": clean_text(biome, 20), "racers": racers})
 
@@ -768,8 +897,8 @@ class Lobby:
         return [names[key] for key in sorted(names)]
 
     # Estatísticas em que ter o maior (1) ou o menor (-1) valor é ser o melhor; as outras não entram na comparação.
-    BEST_DIRECTION = {"rating": 1, "races": 1, "wins": 1, "podiumRate": 1, "average": -1, "kills": 1, "killsPerRace": 1,
-                      "winStreak": 1, "podiumStreak": 1, "gap": -1}
+    # Quantidades que se acumulam (abates, mortes, armadilhas...) são comparadas pela média por corrida, não pelo total.
+    BEST_DIRECTION = {"rating": 1, "wins": 1, "podiumRate": 1, "average": -1, "kills": 1, "winStreak": 1, "podiumStreak": 1, "gap": -1}
     BEST_COMBAT_DIRECTION = {"kills": 1, "killStreak": 1, "backKills": 1, "deaths": -1, "killDeath": 1, "accuracy": 1, "trapsPlaced": 1,
                              "trapsScored": 1, "caught": -1, "leadShare": 1, "leadAverage": 1, "leadLost": -1, "longestKill": 1}
 
@@ -778,10 +907,14 @@ class Lobby:
         """Números de um jogador que entram na comparação de melhor (None = sem dado)."""
         combat = stats["combat"]
         general = {key: stats.get(key) for key in Lobby.BEST_DIRECTION}
-        general["killsPerRace"] = stats["kills"] / stats["races"] if stats["races"] else None
+        for key in ("wins", "kills"):
+            general[key] = stats[key] / stats["races"] if stats["races"] else None
         if not combat["races"]:                      # sem dados de combate: nada a comparar (0 mortes não é ser o melhor)
             return {"general": general, "combat": dict.fromkeys(Lobby.BEST_COMBAT_DIRECTION)}
         mine = {key: combat.get(key) for key in Lobby.BEST_COMBAT_DIRECTION}
+        for key in ("kills", "backKills", "deaths", "trapsPlaced", "trapsScored", "caught"):
+            mine[key] = combat[key] / combat["races"]
+        mine["leadLost"] = combat["leadLost"] / combat["leadRaces"] if combat["leadRaces"] else None
         mine["killDeath"] = combat["kills"] / combat["deaths"] if combat["deaths"] else None
         mine["accuracy"] = combat["hits"] / combat["shots"] if combat["shots"] else None
         return {"general": general, "combat": mine}
@@ -850,7 +983,7 @@ class Lobby:
         result = {
             "name": name, "races": races, "last": last,
             "rating": round(100 * entry["score"] / races, 1) if races else None,
-            "wins": entry["wins"] if entry else 0, "podiumRate": round(100 * entry["podiums"] / races) if races else None,
+            "wins": entry["wins"] if entry else 0, "podiums": entry["podiums"] if entry else 0, "podiumRate": round(100 * entry["podiums"] / races) if races else None,
             "average": round(entry["positionSum"] / races, 2) if races else None,
             "kills": entry["kills"] if entry else 0,
             "winStreak": best_wins, "podiumStreak": best_podiums, "positions": positions,
@@ -878,7 +1011,7 @@ class Lobby:
             "victims": top(entry.get("victims", {})), "killers": top(entry.get("killers", {})),
             "causes": {cause: entry.get("causes", {}).get(cause, 0) for cause in KILL_CAUSES},
             "favoriteWeapon": {"id": favorite[0], "races": favorite[1]} if favorite else None,
-            "leadRaces": lead_races, "leadLost": get("leadLost"),
+            "leadRaces": lead_races, "leadLost": get("leadLost"), "leadTime": round(get("leadTime")),
             "leadAverage": round(get("leadTime") / lead_races, 1) if lead_races else None,
             "leadShare": round(100 * get("leadTime") / get("leadRaceTime")) if get("leadRaceTime") else None,
         }
@@ -913,7 +1046,9 @@ class Lobby:
         weapon = stats.get("weapon")          # versões antigas não mandam
         if weapon is not None and not (isinstance(weapon, str) and re.fullmatch(r"[a-z0-9]{1,16}", weapon)):
             return None
-        return {**counts, **tables, "killStreak": streak, "longestKill": round(distance), "weapon": weapon}
+        marks = {field: stats.get(field) for field in RACE_MARKS}   # marca ausente ou absurda só não conta
+        marks = {field: round(value, 3) if is_number(value) and 0 <= value <= RACE_MARKS[field] else 0 for field, value in marks.items()}
+        return {**counts, **tables, **marks, "killStreak": streak, "longestKill": round(distance), "weapon": weapon}
 
     def on_combat(self, client, message):
         """Cada humano manda as próprias estatísticas de combate no fim de uma corrida rankeada; vale uma vez por corrida."""
@@ -926,6 +1061,10 @@ class Lobby:
         room.combat_pending.discard(client.name.casefold())
         self.ranking.record_combat(client.name, stats)
         self.ranking.save()
+        if client.name.casefold() != room.last_winner:
+            stats["finishHealth"] = 0                # "por um fio" é só de quem venceu
+        self.record_book.update(client.name, stats, room.last_race)
+        self.refresh_and_publish()
 
     def on_stats(self, client, message):
         self.roll_season()
@@ -934,7 +1073,27 @@ class Lobby:
         players = sorted((name for name, entry in ranking.players.items() if entry["races"] > 0), key=str.casefold)
         name = clean_text(message.get("player"), NAME_LENGTH)
         known = next((player for player in players if player.casefold() == (name or "").casefold()), None) or (players[0] if players else None)
-        client.send({"t": "stats", "players": players, "stats": self.player_stats(known, self.history_for(scope), ranking) if known else None})
+        stats = self.player_stats(known, self.history_for(scope), ranking) if known else None
+        if stats:                                    # título é de uma season: no GERAL não há
+            stats["titles"] = [] if scope == "all" else [title["id"] for title in season_titles(ranking.players, ranking.table())
+                                                        if title["name"].casefold() == known.casefold()]
+        client.send({"t": "stats", "players": players, "stats": stats})
+
+    def on_records(self, client, _message):
+        """Os títulos da season atual e o livro dos recordes (todas as seasons)."""
+        self.roll_season()
+        history = self.all_history()
+        seasons = {number: self.ranking_for(number).players for number in range(1, self.seasons.number + 1)}
+        client.send({"t": "records", "season": self.seasons.number,
+                     "titles": season_titles(self.ranking.players, self.ranking.table()),
+                     "race": race_records(self.record_book, seasons), "track": track_records(history),
+                     "career": career_records(history, self.seasons.champions)})
+
+    def on_title(self, client, message):
+        title = message.get("id")
+        client.title = title if title in TITLE_IDS else None
+        if client.room:
+            self.publish_room(client.room)
 
     def on_playstyles(self, client, _message):
         """Jeito de jogar de quem está no ranking (todas as seasons somadas), para os bots imitarem."""
@@ -968,13 +1127,10 @@ class Lobby:
         if car:
             self.seasons.claim_car(client.name, car)
 
-    def on_flair(self, client, message):
-        """O líder da season liga ou desliga a coroa e a aura; de quem não lidera a escolha só é guardada, sem efeito."""
-        for key in ("crown", "aura"):
-            if isinstance(message.get(key), bool):
-                client.flair[key] = message[key]
-        if client.room is not None:
-            self.publish_room(client.room)
+    def on_map_best(self, client, message):
+        biome = clean_text(message.get("biome"), 20)
+        if biome:
+            client.send({"t": "mapbest", "biome": biome, **map_best(self.all_history(), biome)})
 
     def on_legacy(self, client, _message):
         client.send({"t": "legacy", "players": self.legacy_rows})
@@ -1031,6 +1187,8 @@ class Lobby:
             return
         if client is room.host and isinstance(message["d"], dict) and message["d"].get("k") == "go":
             self.start_race(room, message["d"].get("b"))
+        if isinstance(message["d"], dict) and message.get("to") is None:   # com destino é repasse a quem entrou no meio
+            self.record_choices(room, client, message["d"])
         data = message["d"]                          # a aparência que cada um manda na largada: o carro usado na season
         if isinstance(data, dict) and data.get("k") == "spec" and room.live and client.id in room.live["roster"]:
             car = valid_car(data.get("s"))
@@ -1048,7 +1206,7 @@ class Lobby:
         if room is None or old not in room.members:
             return client.send({"t": "resume_failed"})
         old.grace.cancel()
-        client.id, client.token, client.name, client.yaw = old.id, old.token, old.name, old.yaw
+        client.id, client.token, client.name, client.yaw, client.title = old.id, old.token, old.name, old.yaw, old.title
         room.members[room.members.index(old)] = client
         if room.host is old:
             room.host = client
@@ -1060,7 +1218,7 @@ class Lobby:
         client.send({"t": "pong", "s": message.get("s")})   # o cliente mede o tempo de ida e volta
 
     HANDLERS = {"ping": on_ping, "hello": on_hello, "create": on_create, "join": on_join, "name": on_name, "leave": on_leave,
-                "kick": on_kick, "config": on_config, "start": on_start, "race": on_race, "end": on_end_match, "ranking": on_ranking, "history": on_history, "legacy": on_legacy, "stats": on_stats, "playstyles": on_playstyles, "combat": on_combat, "car": on_car, "flair": on_flair, "chat": on_chat, "resume": on_resume, "g": on_game}
+                "kick": on_kick, "config": on_config, "start": on_start, "race": on_race, "end": on_end_match, "ranking": on_ranking, "history": on_history, "legacy": on_legacy, "stats": on_stats, "records": on_records, "title": on_title, "playstyles": on_playstyles, "combat": on_combat, "car": on_car, "mapbest": on_map_best, "loadout": on_loadout, "chat": on_chat, "resume": on_resume, "g": on_game}
 
     def handle(self, client, text):
         try:
@@ -1081,6 +1239,7 @@ class Lobby:
         self.clients.add(client)
         client.send({"t": "welcome", "id": client.id, "token": client.token})
         client.send({"t": "chatlog", "lines": list(self.chat)})
+        client.send(self.champions_message())
         client.send({"t": "rooms", "rooms": self.room_list()})
         self.publish_online()
 

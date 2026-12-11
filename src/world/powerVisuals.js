@@ -1,7 +1,8 @@
 import * as THREE from 'three';
+import { cloakLevel } from '../game/cloak.js';
 import { EMP_RADIUS } from '../game/trapTypes.js';
 
-// Visual dos poderes: a bolha do escudo em volta de cada carro protegido e a onda do pulso EMP.
+// Visual dos poderes: a bolha do escudo em volta de cada carro protegido (some junto com o carro camuflado) e a onda do pulso EMP.
 const PULSE_TIME = 0.22, MAX_PULSES = 4, SHIELD_FLICKER_BELOW = 2;
 
 export function createPowerVisuals(scene) {
@@ -79,7 +80,8 @@ export function createPowerVisuals(scene) {
       }
       const now = performance.now() / 1000;
       for (const racer of field) {
-        const active = racer.effects.shield > 0 && racer.dead <= 0;
+        const shown = 1 - cloakLevel(racer);          // a bolha não pode marcar onde está o carro camuflado
+        const active = racer.effects.shield > 0 && racer.dead <= 0 && shown > 0;
         if (!active && !bubbles.has(racer)) continue;
         const bubble = bubbleOf(racer);
         bubble.visible = active;
@@ -87,7 +89,7 @@ export function createPowerVisuals(scene) {
         bubble.position.set(racer.wx, racer.wy + 0.8, racer.wz);
         bubble.rotation.y = racer.yaw;
         const flicker = racer.effects.shield < SHIELD_FLICKER_BELOW && Math.sin(now * 24) > 0;
-        bubble.material.opacity = flicker ? 0.06 : 0.2 + 0.05 * Math.sin(now * 5);
+        bubble.material.opacity = (flicker ? 0.06 : 0.2 + 0.05 * Math.sin(now * 5)) * shown;
       }
       for (const racer of field) {
         const shocked = racer.effects.emp > 0 && racer.dead <= 0;

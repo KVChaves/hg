@@ -1,6 +1,7 @@
 import { ctxText, textWidth } from '../art/font.js';
 import { COLOR, drawButton, inside, MEDALS, pointerOnStage, slantRect } from './panelKit.js';
 import { createReadyPanel } from './garage/readyPanel.js';
+import { TITLES } from './titles.js';
 
 // Fim da partida: os três primeiros no pódio, cada um com o seu carro em cima do degrau, e os demais em cartões
 // embaixo. Fica aberta até todos darem pronto.
@@ -33,7 +34,7 @@ function wheelLine(canvas) {
 }
 
 // `portraits` são três desenhadores de retrato, um para cada tamanho de PODIUM_PORTRAITS.
-export function createPodiumScreen({ stage, localName, getRoster, onReady, onKick, getCarSpec = () => null, portraits = [], getMatchKills = () => 0 }) {
+export function createPodiumScreen({ stage, localName, getRoster, onReady, onKick, getCarSpec = () => null, portraits = [], getMatchKills = () => 0, getTitle = () => null }) {
   const screen = { isOpen: false };
   const readyPanel = createReadyPanel({ getRoster, onKick });
   let match = null, confirmed = false, pointer = { x: -1, y: -1 }, openedAt = 0, cars = [];
@@ -113,9 +114,10 @@ export function createPodiumScreen({ stage, localName, getRoster, onReady, onKic
     if (rise >= 1) {
       const big = textWidth(entry.name, 2) <= STEP_WIDTH - 14, textTop = top + 11;
       centeredAt(ctx, entry.name, x, textTop + (big ? 0 : 4), isLocal ? COLOR.selected : COLOR.text, big ? 2 : 1);
-      const kills = getMatchKills(entry.name);
-      centeredAt(ctx, `${entry.points} PTS  ${kills} ${kills === 1 ? 'ABATE' : 'ABATES'}`, x, textTop + 20, COLOR.muted);
-      drawMedals(ctx, entry, x, textTop + 33);
+      const kills = getMatchKills(entry.name), title = TITLES[getTitle(entry.name)], shift = title ? 6 : 0;
+      if (title) centeredAt(ctx, title.label, x, textTop + 17, title.color);
+      centeredAt(ctx, `${entry.points} PTS  ${kills} ${kills === 1 ? 'ABATE' : 'ABATES'}`, x, textTop + 20 + shift, COLOR.muted);
+      drawMedals(ctx, entry, x, textTop + 33 + shift);
     }
 
     const car = cars[place], arrived = calm ? 1 : easeOut(Math.max(0, Math.min(1, (time - step.delay - RISE_TIME) / 0.35)));
