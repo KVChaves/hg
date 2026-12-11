@@ -642,7 +642,7 @@ export function createOnlineMatch({ arena, onRopeTripped = () => {}, onPlayerKil
     end: data => {
       if (!race.finished) race.applyFinish(data.r);
       if (race.field.includes(me())) {
-        net.sendCombat(combatStats.snapshot());      // cada humano manda as próprias
+        if (!isArenaRoom(net.room)) net.sendCombat(combatStats.snapshot());      // cada humano manda as próprias; o Coliseu não conta
         reportRaceKills();
       }
       phase = 'results';
