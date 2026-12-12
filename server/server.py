@@ -337,6 +337,11 @@ def podium_of(table):
             for row in [row for row in table if row["ranked"]][:3]]
 
 
+def closed_titles(ranking):
+    """Os títulos e os donos de uma season encerrada, tirados do ranking dela."""
+    return season_titles(ranking.players, ranking.table())
+
+
 class Seasons:
     """Uma season dura SEASON_DAYS dias jogados. Ela só é encerrada quando o último dia já passou, e o campeão é quem
     terminou em 1º do ranking dela, guardado com o último carro que usou numa corrida rankeada."""
@@ -350,9 +355,11 @@ class Seasons:
             self.days = sorted({local_day(race.get("at")) for race in history if season_of(race) == self.number} - {None})
         self.cars = saved.get("cars", {})             # nome (casefold) -> último carro usado na season atual
         self.champions = saved.get("champions", [])
-        for champion in self.champions:               # season encerrada antes de o pódio ser guardado: sai do ranking dela
-            if "podium" not in champion:
-                champion["podium"] = podium_of(Ranking(ranking_file(champion["season"])).table())
+        for champion in self.champions:               # season encerrada antes de o pódio ou os títulos serem guardados: saem do ranking dela
+            if "podium" not in champion or "titles" not in champion:
+                ranking = Ranking(ranking_file(champion["season"]))
+                champion.setdefault("podium", podium_of(ranking.table()))
+                champion.setdefault("titles", closed_titles(ranking))
                 self.save()
 
     def record_day(self, day):
@@ -367,12 +374,13 @@ class Seasons:
     def is_over(self, today):
         return len(self.days) >= SEASON_DAYS and today > self.days[-1]
 
-    def close(self, table):
-        """Encerra a season atual com a classificação `table` e abre a próxima."""
+    def close(self, ranking):
+        """Encerra a season atual com o ranking dela e abre a próxima."""
+        table = ranking.table()
         podium = podium_of(table)
         if podium:                                    # sem ninguém classificado, a season passa sem campeão
             self.champions.append({
-                "season": self.number, **podium[0], "car": self.cars.get(podium[0]["name"].casefold()), "podium": podium,
+                "season": self.number, **podium[0], "car": self.cars.get(podium[0]["name"].casefold()), "podium": podium, "titles": closed_titles(ranking),
                 "start": self.days[0] if self.days else None, "end": self.days[-1] if self.days else None, "days": len(self.days),
             })
         self.number, self.days, self.cars = self.number + 1, [], {}
@@ -549,7 +557,7 @@ class Lobby:
                 self.publish_room(room)
 
     def close_season(self):
-        self.seasons.close(self.ranking.table())
+        self.seasons.close(self.ranking)
         self.ranking = Ranking(ranking_file(self.seasons.number))
         self.refresh_leader()
         for client in self.clients:
