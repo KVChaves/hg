@@ -6,9 +6,9 @@ import { setChampions } from '../world/car/championItems.js';
 const SERVER_ADDRESS = new URLSearchParams(location.search).get('server') ?? location.host;
 const SERVER_ERRORS = {
   full: 'SALA CHEIA', in_progress: 'PARTIDA EM ANDAMENTO', banned: 'VOCE FOI EXPULSO DESTA SALA',
-  no_room: 'SALA NAO ENCONTRADA', other_tab: 'VOCE JA ESTA NESTA SALA EM OUTRA ABA', need_racers: 'ADICIONE UM BOT PARA INICIAR', cannot_create: 'NAO FOI POSSIVEL CRIAR A SALA',
+  no_room: 'SALA NAO ENCONTRADA', not_playing: 'A PARTIDA JA ACABOU', other_tab: 'VOCE JA ESTA NESTA SALA EM OUTRA ABA', need_racers: 'ADICIONE UM BOT PARA INICIAR', cannot_create: 'NAO FOI POSSIVEL CRIAR A SALA',
 };
-export const LEFT_REASONS = { kicked: 'VOCE FOI EXPULSO DA SALA', closed: 'O ADMIN ENCERROU A SALA', lost: 'CONEXAO COM O SERVIDOR PERDIDA' };
+export const LEFT_REASONS = { kicked: 'VOCE FOI EXPULSO DA SALA', closed: 'O ADMIN ENCERROU A SALA', match_over: 'A PARTIDA QUE VOCE ASSISTIA ACABOU', lost: 'CONEXAO COM O SERVIDOR PERDIDA' };
 
 export const ROOM_NAME_LENGTH = 20;
 
@@ -46,12 +46,12 @@ export function createRoomClient() {
   const waiting = [];                                // pedidos à espera da conexão (rodam no `welcome`)
 
   const client = {
-    status: 'offline', id: null, rooms: [], room: null, notice: '', ranking: null, rankingWeeks: [], season: null, champions: null, history: null, historyPlayers: [], matchRaces: null, stats: null, statsPlayers: null, records: null, title: readTitle(), token: null, chat: [],
+    status: 'offline', id: null, rooms: [], room: null, watching: false, notice: '', ranking: null, rankingWeeks: [], season: null, champions: null, history: null, historyPlayers: [], matchRaces: null, stats: null, statsPlayers: null, records: null, title: readTitle(), token: null, chat: [],
     playstyles: null,                                // como jogam os jogadores do ranking, para os bots imitarem (game/rankedPlay.js)
     online: null,                                    // jogadores conectados ao servidor (contando este); nulo sem conexão
     ping: null,                                      // ida e volta até o servidor em ms; nulo sem conexão
-    onStarted: () => {}, onEnded: () => {}, onGame: () => {}, onRoomChange: () => {}, onLeft: () => {},
-    connect, setName, create, join, leave, kick, configure, start, endRace, endMatch, requestRanking, requestHistory, requestMatch, requestStats, requestRecords, chooseTitle, requestPlaystyles, sendCombat, requestMapBest, sendCar, sendLoadout, sendChat, relay,
+    onStarted: () => {}, onEnded: () => {}, onGame: () => {}, onOffer: () => {}, onWatch: () => {}, onRoomChange: () => {}, onLeft: () => {},
+    connect, setName, create, join, watch, leave, kick, configure, start, endRace, endMatch, requestRanking, requestHistory, requestMatch, requestStats, requestRecords, chooseTitle, requestPlaystyles, sendCombat, requestMapBest, sendCar, sendLoadout, sendChat, relay, requestOffer,
     get isAdmin() { return client.room?.hostId === client.id; },
   };
 
@@ -110,6 +110,12 @@ export function createRoomClient() {
       client.notice = '';
       client.onRoomChange(message.room);
     },
+    watching(message) {                              // assistindo: a sala entra em `room`, mas não somos um dos pilotos
+      client.room = message.room;
+      client.watching = true;
+      client.notice = '';
+      client.onWatch(message.room, message);
+    },
     started(message) {
       client.room = message.room;
       client.onStarted(message.room);
@@ -124,6 +130,7 @@ export function createRoomClient() {
       client.onLeft(message.reason);
     },
     error(message) { client.notice = SERVER_ERRORS[message.code] ?? 'ERRO NO SERVIDOR'; },
+    offer(message) { client.onOffer(message.candidates); },
     g(message) { client.onGame(message.from, message.d); },
   };
 
@@ -187,6 +194,7 @@ export function createRoomClient() {
   // `mode`: 'race' (corrida) ou 'arena' (Coliseu); não muda depois.
   function create(name = '', mode = 'race') { client.notice = ''; send({ t: 'create', name, mode }); }
   function join(room) { client.notice = ''; send({ t: 'join', room }); }
+  function watch(room) { client.notice = ''; send({ t: 'watch', room }); }
   function leave() { send({ t: 'leave' }); client.room = null; }
   function kick(id) { send({ t: 'kick', id }); }
   function configure(config) { saveConfig(config); send({ t: 'config', ...config }); }
@@ -215,6 +223,8 @@ export function createRoomClient() {
   function requestHistory(player = '') { client.history = null; connect(() => send({ t: 'history', player })); }
   function requestMatch(match) { client.matchRaces = null; connect(() => send({ t: 'history', match })); }
   function sendChat(text) { send({ t: 'chat', text }); }
+  // Admin: mapas da próxima votação; a resposta chega em `onOffer`.
+  function requestOffer(biomes, played, leader) { send({ t: 'offer', biomes, played, leader }); }
   // Mensagem do jogo para a sala toda ou, com `to`, para um jogador só.
   function relay(data, to) { send({ t: 'g', d: data, ...(to ? { to } : {}) }); }
 

@@ -50,6 +50,7 @@ export function createRace(car, opponents, { onCrash, onDestroyed, onContact }) 
     online: false, crossed: false,                   // online: o admin é quem encerra a corrida de todos
     ownFinishTime: 0,                                // online: meu tempo, que vai para os outros; 0 antes de cruzar a linha
     field,
+    watching: false, follow: null,                   // assistindo: o meu carro é um fantasma que acompanha `follow`
     get lap() { return Math.min(Math.floor(this.playerDist / track.length), LAPS); },
   };
 
@@ -356,9 +357,28 @@ export function createRace(car, opponents, { onCrash, onDestroyed, onContact }) 
     const blend = Math.min(1, dt * SLIPSTREAM_RESPONSE);
     playerProxy.draftRange = car.parts.draftRange;   // a suspensão esteira do jogador alcança mais longe
     for (const racer of field) {
-      if (!racer.remote) racer.slipstream += (slipstreamStrength(racer, field) - racer.slipstream) * blend;
+      if (!racer.remote && !racer.ghost) racer.slipstream += (slipstreamStrength(racer, field) - racer.slipstream) * blend;
     }
     car.slipstream = playerProxy.slipstream;
+  }
+
+  // Assistindo: o meu carro não bate, não é alvo nem entra na classificação; só anda junto do piloto observado, para o
+  // mapa, o som e o clima daqui serem os de onde ele está.
+  function haunt() {
+    car.eliminated = playerProxy.eliminated = true;
+    car.wrecked = playerProxy.dead = 1;
+    const target = race.follow;
+    if (!target) return;
+    Object.assign(car, {
+      x: target.x, y: target.y, z: target.z, wx: target.wx, wy: target.wy, wz: target.wz, yaw: target.yaw, speed: target.v, lateral: target.lane,
+      vx: -Math.sin(target.yaw) * target.v, vz: -Math.cos(target.yaw) * target.v, vy: 0, airborne: false, sunk: 0, jump: null, twist: target.twist, trackIndex: -1,
+    });
+    race.playerDist = target.dist;
+    if (!track.arena) {
+      car.trackIndex = nearestIndex(car.x, car.z, -1);
+      car.enclosed = track.enclosed[car.trackIndex] === 1;
+    }
+    Object.assign(playerProxy, { dist: target.dist, lane: target.lane, v: target.v });
   }
 
   // Enquanto rola, o carro destruído vai para o centro da pista e aponta para a frente; ao tocar o chão já chegou.
@@ -445,7 +465,7 @@ export function createRace(car, opponents, { onCrash, onDestroyed, onContact }) 
       race.rank = race.order.findIndex(entry => entry.isPlayer) + 1;
       return;
     }
-    const order = [{ name: playerProxy.name, progress: race.playerDist, isPlayer: true }];
+    const order = race.watching ? [] : [{ name: playerProxy.name, progress: race.playerDist, isPlayer: true }];
     for (const op of opponents) order.push({ name: op.name, progress: op.dist });
     order.sort((a, b) => b.progress - a.progress);
     race.order = order;
@@ -456,7 +476,7 @@ export function createRace(car, opponents, { onCrash, onDestroyed, onContact }) 
     // contaria contra ele. O meu é em tempo real desde a minha largada: `race.time` limita cada quadro (main.js), e um
     // navegador travando ou com a aba escondida contaria menos tempo do que passou.
     for (const racer of field) {
-      if (racer.dist < line || finishTimes.has(racer.name) || (race.online && racer.reportsFinish)) continue;
+      if (racer.ghost || racer.dist < line || finishTimes.has(racer.name) || (race.online && racer.reportsFinish)) continue;
       const ownClock = race.online && racer.isPlayer;
       finishTimes.set(racer.name, ownClock ? (performance.now() - startedAt) / 1000 : race.time);
       if (ownClock) race.ownFinishTime = finishTimes.get(racer.name);
@@ -465,6 +485,17 @@ export function createRace(car, opponents, { onCrash, onDestroyed, onContact }) 
     else if (race.playerDist >= line) closeRace(order, line);
   }
 
+  race.setWatching = on => { race.watching = playerProxy.ghost = on; };
+  // Quem chega para assistir no meio pula o que já passou da apresentação, da contagem e da corrida.
+  race.skipAhead = seconds => {
+    const racing = seconds - INTRO_TIME - race.countdown;
+    if (racing < 0) {
+      race.countdown -= Math.max(0, seconds - INTRO_TIME);
+      race.intro = Math.max(0, INTRO_TIME - seconds);
+      return;
+    }
+    Object.assign(race, { intro: 0, countdown: 0, started: true, goTimer: 0, time: racing });
+  };
   race.setRacerCount = count => {
     opponents.splice(0, opponents.length, ...allOpponents.slice(0, count - 1));
     field.splice(1, field.length - 1, ...opponents);
@@ -526,9 +557,12 @@ export function createRace(car, opponents, { onCrash, onDestroyed, onContact }) 
       if (!race.finished) race.time += dt;
     }
     raceClock.time = race.time;
-    updatePlayerCondition(dt);
-    updatePlayerOnTrack(dt);
-    if (!track.arena) { updateWrongWay(dt); updateSlipstreams(dt); }
+    if (race.watching) haunt();
+    else {
+      updatePlayerCondition(dt);
+      updatePlayerOnTrack(dt);
+    }
+    if (!track.arena && !race.watching) { updateWrongWay(dt); updateSlipstreams(dt); }
     else { race.wrongWay = false; car.slipstream = 0; }
     if (race.started) {
       fillNitro(car, dt);

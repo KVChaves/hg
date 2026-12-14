@@ -1,5 +1,4 @@
 import { ALPS } from './alps.js';
-import { AMUSEMENT_PARK } from './amusementPark.js';
 import { BEACH } from './beach.js';
 import { CANDY_LAND } from './candyLand.js';
 import { COAL_MINE } from './coalMine.js';
@@ -7,7 +6,6 @@ import { DESERT } from './desert.js';
 import { DINO_VALLEY } from './dinoValley.js';
 import { FIRE_FACTORY } from './fireFactory.js';
 import { HAUNTED_VILLAGE } from './hauntedVillage.js';
-import { INFERNO } from './inferno.js';
 import { KINGS_ROAD } from './kingsRoad.js';
 import { NEON_TOKYO } from './neonTokyo.js';
 import { PIRATE_PORT } from './piratePort.js';
@@ -19,10 +17,10 @@ import { WINTER_MOUNTAIN } from './winterMountain.js';
 import { WORLDS_END } from './worldsEnd.js';
 
 // Para criar um bioma novo, basta um arquivo como estes e uma entrada aqui.
-export const BIOMES = [DINO_VALLEY, HAUNTED_VILLAGE, FIRE_FACTORY, NEON_TOKYO, STADIUM, WINTER_MOUNTAIN, DESERT, BEACH, SPACE, WIND_CANYON, CANDY_LAND, STORM_SWAMP, KINGS_ROAD, PIRATE_PORT, COAL_MINE, ALPS, AMUSEMENT_PARK, WORLDS_END, INFERNO];
+export const BIOMES = [DINO_VALLEY, HAUNTED_VILLAGE, FIRE_FACTORY, NEON_TOKYO, STADIUM, WINTER_MOUNTAIN, DESERT, BEACH, SPACE, WIND_CANYON, CANDY_LAND, STORM_SWAMP, KINGS_ROAD, PIRATE_PORT, COAL_MINE, ALPS, WORLDS_END];
 
 // Mapas que saíram do jogo: o histórico e as estatísticas ainda citam esses ids.
-const RETIRED_NAMES = { jungle: 'SELVA', forest: 'FLORESTA', saltFlats: 'SALAR DO RECORDE' };
+const RETIRED_NAMES = { jungle: 'SELVA', forest: 'FLORESTA', saltFlats: 'SALAR DO RECORDE', amusementPark: 'PARQUE DE DIVERSOES', inferno: 'INFERNO' };
 export const biomeLabel = id => BIOMES.find(biome => biome.id === id)?.name ?? RETIRED_NAMES[id] ?? String(id || '-').toUpperCase();
 
 // Mapas já oferecidos em votação na rodada atual. Fica salvo para valer entre partidas (campeonato é curto demais
@@ -40,26 +38,26 @@ function saveOffered(ids) {
   try { localStorage.setItem(OFFERED_KEY, JSON.stringify(ids)); } catch { /* sem armazenamento: vale só nesta sessão */ }
 }
 
-const shuffle = list => [...list].sort(() => Math.random() - 0.5);
-
-// Opções da votação do próximo mapa: até `count` biomas sorteados. Nenhum volta à votação antes de todos terem sido
-// oferecidos, ganhando ou não. Quando sobram menos que `count`, eles entram e o resto vem da rodada seguinte.
-// O da corrida anterior (`played`) só aparece se for o que falta para fechar a rodada.
-export function voteCandidates(played, count = 3) {
-  const offered = loadOffered(), last = played.at(-1);
-  const fresh = shuffle(BIOMES.filter(biome => !offered.includes(biome.id)))
-    .sort((a, b) => (a.id === last) - (b.id === last));
-  const picked = fresh.slice(0, count);
-  if (picked.length === count) {
-    saveOffered([...offered, ...picked.map(biome => biome.id)]);
-    return picked;
+// Fisher-Yates: todas as ordens têm a mesma chance.
+function shuffle(list) {
+  const mixed = [...list];
+  for (let i = mixed.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [mixed[i], mixed[j]] = [mixed[j], mixed[i]];
   }
-  // Rodada nova: para completar, prefere o que ainda não foi corrido neste campeonato.
-  const rest = shuffle(BIOMES.filter(biome => !picked.includes(biome) && biome.id !== last))
-    .sort((a, b) => played.includes(a.id) - played.includes(b.id));
-  const options = [...picked, ...rest.slice(0, count - picked.length)];
-  saveOffered(options.map(biome => biome.id));
-  return shuffle(options);
+  return mixed;
+}
+
+// Votação do singleplayer (no multiplayer quem escolhe é o servidor, server/map_offer.py): até `count` biomas sorteados.
+// Mapa já corrido na partida (`played`) não volta nela, e nenhum é oferecido de novo antes de todos terem sido.
+export function voteCandidates(played, count = 3) {
+  const offered = loadOffered(), available = BIOMES.filter(biome => !played.includes(biome.id));
+  const picked = shuffle(available.filter(biome => !offered.includes(biome.id))).slice(0, count);
+  const extra = shuffle(available.filter(biome => !picked.includes(biome))).slice(0, count - picked.length);
+  const ids = [...picked, ...extra].map(biome => biome.id);
+  const closed = extra.length && BIOMES.every(biome => offered.includes(biome.id) || picked.includes(biome));
+  saveOffered(closed ? extra.map(biome => biome.id) : [...new Set([...offered, ...ids])]);
+  return shuffle([...picked, ...extra]);
 }
 
 // Bioma da próxima corrida do campeonato: nenhum se repete até todos terem saído. Aí começa outra rodada

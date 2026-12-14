@@ -5,9 +5,12 @@ import { look, setTouchKey } from '../core/input.js';
 import { chamferRect, COLOR, inside, pointerOnStage } from './panelKit.js';
 
 // Controles de toque da corrida, desenhados no HUD, no jeito dos jogos de tiro de celular. O carro acelera sozinho.
-// Polegar esquerdo: analógico flutuante (aparece onde o dedo pousa) que dirige; para baixo freia e dá ré.
+// Polegar esquerdo: analógico flutuante (aparece onde o dedo pousa) que dirige; para baixo freia e dá ré, para cima
+// solta o nitro e arrastado para o lado além da borda faz drift.
 // Polegar direito: o botão de tiro grande atira enquanto o dedo está nele e, arrastado, gira a mira como o resto da
-// tela. Em volta dele, num arco ao alcance do polegar, ficam mira, drift, nitro e recarga, botões redondos com ícone.
+// tela. Em volta dele ficam a mira (toque liga e desliga; segurar olha para trás) e o item (toque usa; deslizar troca).
+// Atirar de pente vazio recarrega, e tocar na contagem de munição recarrega antes. O extintor abre sozinho.
+// Chat, placar e pausa ficam atrás de um botão de menu.
 // Arrastar numa área livre mira sem atirar. Fora da corrida, o arrasto do dedo vira arrasto de mouse (girar o carro,
 // controles deslizantes, cores) e rolagem.
 
@@ -19,21 +22,19 @@ const STICK = { x: 86, y: 282, radius: 46, knob: 20 };   // analógico parado; c
 const stickZone = (x, y) => x < 250 && y > 130;      // onde o dedo pega o analógico (vale nas faixas pretas ao lado)
 const STEER_DEAD = 0.12, STEER_FULL = 0.85;          // fração do raio: abaixo não vira, a partir daí o volante vai ao fim
 const BRAKE_AT = 0.6;                                // fração do raio para baixo que freia
+const NITRO_AT = 0.75;                               // fração do raio para cima que solta o nitro
+const DRIFT_AT = 1.4, DRIFT_KEEP = 1.15;             // raios para o lado: onde o drift começa e até onde continua
+const HOLD_MS = 320;                                 // mira segurada por este tempo olha para trás
+const SWIPE = 18;                                    // pixels do jogo de arrasto no item que trocam de item
 const BLINK = 4;                                     // piscadas por segundo do botão que pede atenção
 
 // Ícones 11x11, desenhados no dobro (ou no triplo, no tiro).
 const ART = {
   fire: ['.....#.....', '....###....', '...#####...', '...#####...', '...#####...', '...#####...', '...#####...', '...........', '..#######..', '..#######..', '..#######..'],
   aim: ['...#####...', '.##.....##.', '.#...#...#.', '#....#....#', '#.........#', '#.##...##.#', '#.........#', '#....#....#', '.#...#...#.', '.##.....##.', '...#####...'],
-  reload: ['...####..#.', '.##....###.', '.#.....###.', '#.....####.', '#..........', '#.........#', '..........#', '.####.....#', '.###.....#.', '.###....##.', '.#..####...'],
-  nitro: ['.....#.....', '....##.....', '....###....', '...####.#..', '..#####.##.', '.#########.', '.####.####.', '.###...###.', '.###...###.', '..##...##..', '...#####...'],
-  drift: ['...........', '.##....##..', '..##....##.', '...##....##', '....##....#', '....##....#', '...##....##', '..##....##.', '.##....##..', '##....##...', '...........'],
-  extinguisher: ['..###......', '...#..####.', '.#####...#.', '.#...#.....', '.#####.....', '.#####.....', '.##.##.....', '.#...#.....', '.##.##.....', '.#####.....', '..###......'],
   item: ['...........', '.#########.', '.#.......#.', '.#########.', '.#...#...#.', '.#..###..#.', '.#...#...#.', '.#.......#.', '.#########.', '...........', '...........'],
-  cycle: ['...........', '......#....', '......##...', '.#########.', '......##...', '......#....', '....#......', '...##......', '.#########.', '...##......', '....#......'],
-  rearView: ['...........', '.#########.', '#.........#', '#.##...##.#', '#.##...##.#', '#.........#', '.#########.', '.....#.....', '.....#.....', '....###....', '...........'],
-  fireMode: ['...........', '.#...#...#.', '###.###.###', '###.###.###', '###.###.###', '###.###.###', '###.###.###', '...........', '###.###.###', '###.###.###', '...........'],
   pause: ['...........', '..##...##..', '..##...##..', '..##...##..', '..##...##..', '..##...##..', '..##...##..', '..##...##..', '..##...##..', '..##...##..', '...........'],
+  menu: ['...........', '...........', '.#########.', '...........', '...........', '.#########.', '...........', '...........', '.#########.', '...........', '...........'],
   chat: ['...........', '.#########.', '#.........#', '#.##.##.#.#', '#.........#', '.#########.', '..##.......', '..#........', '...........', '...........', '...........'],
   scoreboard: ['...........', '##.#######.', '...........', '##.#######.', '...........', '##.#######.', '...........', '##.#######.', '...........', '...........', '...........'],
   previous: ['...........', '......##...', '.....##....', '....##.....', '...##......', '..##.......', '...##......', '....##.....', '.....##....', '......##...', '...........'],
@@ -45,23 +46,21 @@ const ICON = 11;
 const round = (id, x, y, radius, extra = {}) => ({ id, x, y, radius, ...extra });
 const chip = (id, x, y, width, height, extra = {}) => ({ id, x, y, width, height, ...extra });
 
+const MENU = chip('menu', 4, 4, 34, 26);
+// Abertos pelo botão de menu, numa fileira ao lado dele.
+const MENU_ITEMS = [
+  chip('pause', 42, 4, 34, 26),
+  chip('chat', 80, 4, 34, 26),
+  chip('scoreboard', 118, 4, 34, 26, { action: 'scoreboard' }),
+];
 const DRIVING = [
-  chip('pause', 4, 4, 28, 22),
-  chip('chat', 36, 4, 30, 22),
-  chip('scoreboard', 70, 4, 28, 22, { action: 'scoreboard' }),
   round('fire', 572, 288, 34, { action: 'fire', scale: 3, tone: 'fire' }),
-  round('reload', 599, 221, 20, { action: 'reload', meter: 'reload' }),
-  round('nitro', 545, 216, 22, { action: 'nitro', meter: 'nitro' }),
-  round('handbrake', 508, 254, 24, { action: 'handbrake', icon: 'drift' }),
-  round('aim', 500, 310, 22),
-  round('trap', 440, 300, 22, { action: 'trap', icon: 'item' }),
-  round('cycle', 440, 252, 15, { visible: 'hasItems', scale: 1 }),
-  round('fireMode', 554, 160, 15, { action: 'fireMode', visible: 'hasSelector', scale: 1 }),
-  round('extinguisher', 608, 160, 18, { action: 'extinguisher', meter: 'extinguisher' }),
-  round('rearView', 34, 170, 20, { action: 'rearView' }),
+  round('aim', 500, 310, 24),
+  round('trap', 494, 252, 24, { action: 'trap', icon: 'item', visible: 'hasItems' }),
+  chip('reload', 562, 222, 66, 24, { text: 'ammo' }),
+  chip('fireMode', 580, 192, 48, 24, { action: 'fireMode', visible: 'hasSelector', text: 'fireMode' }),
 ];
 const WATCHING = [
-  DRIVING[0], DRIVING[1], DRIVING[2],
   round('previous', 40, 310, 28, { code: 'ArrowLeft' }),
   round('next', 110, 310, 28, { code: 'ArrowRight' }),
   chip('leave', 560, 296, 74, 50, { code: 'Space', label: 'SAIR', textScale: 2 }),
@@ -73,11 +72,13 @@ function hits(b, x, y) {
   return inside({ x: b.x - SLOP, y: b.y - SLOP, width: b.width + SLOP * 2, height: b.height + SLOP * 2 }, x, y);
 }
 
-export function createTouchControls({ stage, isRacing, isWatching, sensitivity, friction, limits, hasItems, hasSelector, canRefire, unreadChat, meters = () => ({}), alerts = () => ({}), currentItem = () => null, onPause, onChat, onCycle }) {
+export function createTouchControls({ stage, isRacing, isWatching, sensitivity, friction, limits, hasItems, hasSelector, canRefire, unreadChat, meters = () => ({}), alerts = () => ({}), burning = () => false, ammo = () => null, fireMode = () => '', currentItem = () => null, onPause, onChat, onCycle }) {
   const fingers = new Map();                         // identificador do toque → o que aquele dedo está fazendo
-  let aimHeld = false, wasRacing = false, lastUpdate = performance.now();
+  let aimHeld = false, wasRacing = false, menuOpen = false, lastUpdate = performance.now();
+  const pulses = new Set();                          // comandos de um toque só: soltos no quadro seguinte
   const conditions = { hasItems, hasSelector };
-  const layout = () => (isWatching() ? WATCHING : DRIVING).filter(b => !b.visible || conditions[b.visible]());
+  const layout = () => [MENU, ...(menuOpen ? MENU_ITEMS : []), ...(isWatching() ? WATCHING : DRIVING)].filter(b => !b.visible || conditions[b.visible]());
+  const pulse = name => { setTouchKey(name, true); pulses.add(name); };
   const itemIcons = new Map();                       // tipo de item → desenho (art/trapIcons.js)
 
   // Toques nas faixas pretas ao lado do jogo contam como a borda dele.
@@ -94,42 +95,63 @@ export function createTouchControls({ stage, isRacing, isWatching, sensitivity, 
   const isHeld = id => [...fingers.values()].some(finger => finger.button?.id === id);
   const stickFinger = () => [...fingers.values()].find(finger => finger.stick);
 
-  function press(b) {
-    if (b.id === 'pause') onPause();
-    else if (b.id === 'chat') return;                // abre ao soltar: o teclado virtual só obedece nesse momento
-    else if (b.id === 'cycle') onCycle(1);
-    else if (b.id === 'aim') { aimHeld = !aimHeld; setTouchKey('aim', aimHeld); }
+  function press(finger) {
+    const b = finger.button;
+    if (b.id === 'menu') { menuOpen = !menuOpen; return; }
+    if (b.id === 'pause') { menuOpen = false; onPause(); }
+    else if (b.id === 'chat' || b.id === 'trap') return;   // agem ao soltar (o teclado virtual só obedece nesse momento)
+    else if (b.id === 'aim') finger.since = performance.now();
+    else if (b.id === 'reload') pulse('reload');
     else setTouchKey(b.action ?? b.code, true);
   }
-  function release(b) {
-    const key = b.action ?? b.code;
-    if (key && !isHeld(b.id)) setTouchKey(key, false);
+  function release(finger, cancelled) {
+    const b = finger.button, key = b.action ?? b.code;
+    if (b.id === 'chat') { if (!cancelled) { menuOpen = false; onChat(); } return; }
+    if (b.id === 'trap') { if (!cancelled && !finger.swiped) pulse('trap'); return; }
+    if (b.id === 'aim') {
+      if (cancelled || finger.looked) return;
+      aimHeld = !aimHeld;
+      setTouchKey('aim', aimHeld);
+      return;
+    }
+    if (b.id === 'scoreboard') menuOpen = false;
+    if (key && !pulses.has(key) && !isHeld(b.id)) setTouchKey(key, false);
+  }
+  // Deslizar o dedo sobre o item troca de item, uma vez por toque.
+  function swipeItem(finger, touch) {
+    const p = pointerOnStage(touch, stage), dx = p.x - finger.start.x, dy = p.y - finger.start.y;
+    if (finger.swiped || Math.hypot(dx, dy) < SWIPE) return;
+    finger.swiped = true;
+    onCycle(Math.abs(dx) > Math.abs(dy) ? Math.sign(dx) : Math.sign(dy));
   }
 
-  // Empurrão do analógico, em frações do raio, sem passar da borda.
+  // Empurrão do analógico, em frações do raio, sem passar da borda. O drift vale quando o dedo passa bem dela, de lado.
   function pushStick(finger, touch) {
     const p = pointerOnStage(touch, stage);
     const dx = (p.x - finger.origin.x) / STICK.radius, dy = (p.y - finger.origin.y) / STICK.radius;
     const length = Math.max(1, Math.hypot(dx, dy));
     finger.push = { x: dx / length, y: dy / length };
-    drive(finger.push);
+    finger.drift = Math.abs(dx) > (finger.drift ? DRIFT_KEEP : DRIFT_AT);
+    drive(finger.push, finger.drift);
   }
-  function drive({ x, y }) {
+  function drive({ x, y }, drift = false) {
     const amount = Math.max(0, Math.min(1, (Math.abs(x) - STEER_DEAD) / (STEER_FULL - STEER_DEAD)));
     setTouchKey('steerAxis', Math.sign(x) * amount);
     setTouchKey('brake', y > BRAKE_AT);
+    setTouchKey('nitro', y < -NITRO_AT);
+    setTouchKey('handbrake', drift);
   }
 
   function releaseAll() {
     for (const [id, finger] of fingers) {
       if (!finger.racing) continue;
       fingers.delete(id);
-      if (finger.button) release(finger.button);
+      if (finger.button) release(finger, true);
       if (finger.stick) drive({ x: 0, y: 0 });
     }
-    aimHeld = false;
-    setTouchKey('aim', false);
-    setTouchKey('accelerate', false);
+    aimHeld = menuOpen = false;
+    for (const key of ['aim', 'accelerate', 'extinguisher', 'trap', 'reload', 'rearView']) setTouchKey(key, false);
+    pulses.clear();
   }
 
   // Gira o olhar: `right` e `down` em radianos, já sem a sensibilidade.
@@ -153,11 +175,13 @@ export function createTouchControls({ stage, isRacing, isWatching, sensitivity, 
       if (racing) {
         const point = onStage(touch);
         finger.button = buttonAt(point);
+        finger.start = pointerOnStage(touch, stage);
+        if (menuOpen && !finger.button) menuOpen = false;
         if (!finger.button && !isWatching() && !stickFinger() && stickZone(point.x, point.y)) {
           Object.assign(finger, { stick: true, origin: pointerOnStage(touch, stage), push: { x: 0, y: 0 } });
         }
         fingers.set(touch.identifier, finger);
-        if (finger.button) press(finger.button);
+        if (finger.button) press(finger);
       } else {
         fingers.set(touch.identifier, finger);
         mouse('mousemove', touch);
@@ -175,6 +199,7 @@ export function createTouchControls({ stage, isRacing, isWatching, sensitivity, 
       const dx = touch.clientX - finger.x, dy = touch.clientY - finger.y;
       if (finger.racing) {
         if (finger.stick) pushStick(finger, touch);
+        else if (finger.button?.id === 'trap') swipeItem(finger, touch);
         else if (!finger.button || finger.button.id === 'fire') drag(finger, touch);   // o tiro também mira
       } else {
         mouse('mousemove', touch, { movementX: dx, movementY: dy });
@@ -197,9 +222,7 @@ export function createTouchControls({ stage, isRacing, isWatching, sensitivity, 
       if (!finger.racing) { mouse('mouseup', touch); continue; }
       if (e.cancelable) e.preventDefault();
       if (finger.stick) drive({ x: 0, y: 0 });
-      if (!finger.button) continue;
-      if (finger.button.id === 'chat' && e.type === 'touchend') onChat();
-      else release(finger.button);
+      if (finger.button) release(finger, e.type !== 'touchend');
     }
   };
   addEventListener('touchend', end, { passive: false });
@@ -239,7 +262,7 @@ export function createTouchControls({ stage, isRacing, isWatching, sensitivity, 
   }
 
   function drawRound(ctx, b, blink) {
-    const held = b.id === 'aim' ? aimHeld : isHeld(b.id), alert = alerts()[b.id] && blink;
+    const held = b.id === 'aim' ? aimHeld || isHeld(b.id) : isHeld(b.id), alert = alerts()[b.id] && blink;
     const fire = b.tone === 'fire', meter = b.meter ? meters()[b.meter] : undefined;
     const body = held ? COLOR.selected : fire ? COLOR.rust : COLOR.tile;
     const radius = held ? b.radius + 2 : b.radius;   // apertado, o botão cresce um pouco
@@ -279,16 +302,19 @@ export function createTouchControls({ stage, isRacing, isWatching, sensitivity, 
     ctx.globalAlpha = 1;
   }
 
-  function drawChip(ctx, b) {
-    const held = isHeld(b.id), count = b.id === 'chat' ? unreadChat() : 0;
+  function drawChip(ctx, b, blink) {
+    // Com o menu fechado, o aviso de mensagens fica no botão dele.
+    const held = isHeld(b.id) || (b.id === 'menu' && menuOpen), count = b.id === 'chat' || (b.id === 'menu' && !menuOpen) ? unreadChat() : 0;
+    const alert = alerts()[b.id] && blink;
     ctx.globalAlpha = held ? HELD_ALPHA : IDLE_ALPHA;
-    chamferRect(ctx, b, 5, COLOR.ink);
+    chamferRect(ctx, b, 5, alert ? COLOR.ember : COLOR.ink);
     chamferRect(ctx, { x: b.x + 1, y: b.y + 1, width: b.width - 2, height: b.height - 2 }, 4, held ? COLOR.selected : COLOR.tile);
     ctx.globalAlpha = held ? 1 : 0.9;
     const color = held ? COLOR.ink : COLOR.text;
-    if (b.label) {
+    const label = b.text === 'ammo' ? ammo() : b.text === 'fireMode' ? fireMode() : b.label;
+    if (label) {
       const s = b.textScale ?? 1;
-      ctxText(ctx, b.label, b.x + Math.round((b.width - textWidth(b.label, s)) / 2), b.y + Math.round((b.height - 7 * s) / 2), color, s);
+      ctxText(ctx, label, b.x + Math.round((b.width - textWidth(label, s)) / 2), b.y + Math.round((b.height - 7 * s) / 2), color, s);
     } else drawArt(ctx, b.id, b.x + b.width / 2, b.y + b.height / 2, 1, count ? COLOR.selected : color);
     ctx.globalAlpha = 1;
     if (count) {                                     // mensagens não lidas: bolinha com o número no canto
@@ -314,6 +340,14 @@ export function createTouchControls({ stage, isRacing, isWatching, sensitivity, 
     drawArt(ctx, 'previous', center.x - STICK.radius + 12, center.y, 1, COLOR.text);
     drawArt(ctx, 'next', center.x + STICK.radius - 12, center.y, 1, COLOR.text);
     ctxText(ctx, 'RE', Math.round(center.x - textWidth('RE') / 2), Math.round(center.y + STICK.radius - 15), braking ? COLOR.ember : COLOR.muted);
+    ctxText(ctx, 'NITRO', Math.round(center.x - textWidth('NITRO') / 2), Math.round(center.y - STICK.radius + 8), push.y < -NITRO_AT ? COLOR.ember : COLOR.muted);
+    // Carga do nitro em volta do analógico, e o drift marcado do lado de fora.
+    const charge = Math.max(0, Math.min(1, meters().nitro ?? 0));
+    ring(ctx, center.x, center.y, STICK.radius + 5, 3, charge, charge < 0.25 ? COLOR.danger : COLOR.selected);
+    for (const side of [-1, 1]) {
+      const active = finger?.drift && Math.sign(push.x) === side;
+      ctxText(ctx, 'DRIFT', Math.round(center.x + side * (STICK.radius + 24) - textWidth('DRIFT') / 2), Math.round(center.y - 3), active ? COLOR.ember : COLOR.muted);
+    }
     ctx.globalAlpha = finger ? HELD_ALPHA : 0.45;
     disc(ctx, x, y, STICK.knob + 1, COLOR.ink);
     disc(ctx, x, y, STICK.knob, finger ? COLOR.selected : COLOR.tileHover);
@@ -330,6 +364,16 @@ export function createTouchControls({ stage, isRacing, isWatching, sensitivity, 
       if (wasRacing && !racing) releaseAll();
       wasRacing = racing;
       if (!racing) return;
+      for (const name of pulses) setTouchKey(name, false);
+      pulses.clear();
+      // Mira segurada: olha para trás (e de novo para voltar).
+      for (const finger of fingers.values()) if (finger.button?.id === 'aim' && !finger.looked && now - finger.since > HOLD_MS) {
+        finger.looked = true;
+        pulse('rearView');
+      }
+      // O extintor abre sozinho: o jogo só solta o jato com carga e com o carro danificado ou em chamas. A mão é uma só,
+      // então sem fogo o nitro passa na frente.
+      setTouchKey('extinguisher', !isWatching() && (burning() || !(stickFinger()?.push.y < -NITRO_AT)));
       if (isWatching()) for (const [id, finger] of fingers) if (finger.stick) { drive({ x: 0, y: 0 }); fingers.delete(id); }
       // Arma de um tiro por clique: com o dedo no tiro, o gatilho é apertado de novo assim que ela fica pronta.
       if (isHeld('fire') && canRefire()) {
@@ -342,7 +386,7 @@ export function createTouchControls({ stage, isRacing, isWatching, sensitivity, 
       if (!isRacing()) return;
       if (!isWatching()) drawStick(ctx);
       const blink = Math.floor(lastUpdate / 1000 * BLINK) % 2 === 0;
-      for (const b of layout()) (isRound(b) ? drawRound(ctx, b, blink) : drawChip(ctx, b));
+      for (const b of layout()) (isRound(b) ? drawRound : drawChip)(ctx, b, blink);
     },
   };
 }

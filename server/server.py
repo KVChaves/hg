@@ -27,6 +27,7 @@ from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
 from awards import TITLE_IDS, RecordBook, career_records, race_records, season_titles, track_records
+from map_offer import choose_maps, map_ratings, season_counts
 
 ROOT = Path(__file__).resolve().parent.parent
 RANKING_FILE = Path(__file__).resolve().parent / "ranking_v2.json"        # ranking da season 1: desempenho por corrida
@@ -35,6 +36,7 @@ SEASON_DAYS = 7                                     # dias jogados (com corrida 
 MAX_CAR_BYTES = 2000
 MAX_LOADOUT_BYTES = 8000
 LEGACY_RANKING_FILE = Path(__file__).resolve().parent / "ranking.json"    # ranking antigo (medalhas): congelado, só leitura
+OFFERS_FILE = Path(__file__).resolve().parent / "offered_maps.json"   # mapas já oferecidos em votação na rodada da season
 HISTORY_FILE = Path(__file__).resolve().parent / "history.jsonl"   # uma linha por corrida disputada, só acrescenta
 LOADOUTS_FILE = Path(__file__).resolve().parent / "loadouts.jsonl"   # o que cada piloto escolheu em cada corrida; o jogo não lê
 VOTES_FILE = LOADOUTS_FILE.with_name("votes.jsonl")                 # votações de mapa e sorteios de armas; o jogo não lê
@@ -405,6 +407,7 @@ class Client:
         self.queue = asyncio.Queue(SEND_QUEUE_SIZE)
         self.positions = {}                     # remetente -> retrato dos carros dele que ainda espera na fila
         self.room = None
+        self.watching = None                    # sala que está assistindo (quem assiste não é membro dela)
         self.window_start = 0.0
         self.window_count = 0
 
@@ -440,6 +443,9 @@ class Room:
         self.name = clean_text(name, ROOM_NAME_LENGTH) or f"Sala de {host.name}"
         self.host = host
         self.members = []
+        self.spectators = []                # assistem à partida sem ocupar vaga e sem mandar nada para ela
+        self.replay = None                  # corrida correndo agora: a largada e a aparência de cada um, para quem chega no meio
+        self.score = None                   # último placar da partida que o admin mandou a todos
         self.bots = 0                       # a sala tem sempre MAX_RACERS vagas; bots só existem se o admin pedir
         self.races = 3
         self.match_id = ""
@@ -500,6 +506,24 @@ class Room:
             "ranked": self.ranked_status(),
             "players": [self.player_info(member) for member in self.members],
         }
+
+    def watch_replay(self):
+        """O que quem começa a assistir precisa para montar a corrida em andamento."""
+        replay = self.replay
+        return {"go": replay and replay["go"], "elapsed": replay and round(time.monotonic() - replay["at"], 2),
+                "specs": replay["specs"] if replay else {}, "match": self.score}
+
+    def remember_for_spectators(self, client, data):
+        """Guarda, das mensagens para a sala toda, o que um espectador novo precisa receber."""
+        kind, host = data.get("k"), client is self.host
+        if kind == "go" and host:
+            self.replay = {"go": data, "at": time.monotonic(), "specs": {}}
+        elif kind == "spec" and self.replay:
+            self.replay["specs"][client.id] = data
+        elif kind in ("end", "aend") and host:
+            self.replay = None
+        elif kind == "inter" and host and isinstance(data.get("m"), dict):
+            self.score = data["m"]
 
     def unique_name(self, wanted, client):
         taken = {member.name for member in self.members if member is not client}
@@ -598,7 +622,7 @@ class Lobby:
 
     def publish_room(self, room):
         state = room.state()
-        for member in room.members:
+        for member in room.members + room.spectators:
             member.send({"t": "room", "room": state})
 
     def remove_from_room(self, client, reason=None):
@@ -615,17 +639,47 @@ class Lobby:
         if reason:
             client.send({"t": "left", "reason": reason})
         if not room.members:
+            self.dismiss_spectators(room, "closed")
             self.rooms.pop(room.id, None)
         else:
             if client is room.host:
                 room.host = room.members[0]      # o admin saiu: o jogador mais antigo da sala assume
             self.publish_room(room)
 
+    def stop_watching(self, client, reason=None):
+        room = client.watching
+        if room is None:
+            return
+        room.spectators.remove(client)
+        client.watching = None
+        if reason:
+            client.send({"t": "left", "reason": reason})
+
+    def dismiss_spectators(self, room, reason):
+        for spectator in list(room.spectators):
+            self.stop_watching(spectator, reason)
+
+    def on_watch(self, client, message):
+        """Assistir a uma partida em andamento. Não ocupa vaga, então vale também para sala cheia."""
+        room = self.rooms.get(message.get("room"))
+        if client.room or client.watching:
+            return
+        if room is None:
+            return client.send({"t": "error", "code": "no_room"})
+        if client.id in room.banned:
+            return client.send({"t": "error", "code": "banned"})
+        if room.phase != "playing":
+            return client.send({"t": "error", "code": "not_playing"})
+        room.spectators.append(client)
+        client.watching = room
+        client.send({"t": "watching", "room": room.state(), **room.watch_replay()})
+
     def close_room(self, room):
         for member in list(room.members):
             member.room = None
             member.send({"t": "left", "reason": "closed"})
         room.members.clear()
+        self.dismiss_spectators(room, "closed")
         self.rooms.pop(room.id, None)
 
     def join(self, client, room):
@@ -638,7 +692,7 @@ class Lobby:
         client.tab = tab if isinstance(tab, str) else None
 
     def on_create(self, client, message):
-        if client.room or len(self.rooms) >= MAX_ROOMS:
+        if client.room or client.watching or len(self.rooms) >= MAX_ROOMS:
             return client.send({"t": "error", "code": "cannot_create"})
         room = Room(client, message.get("name"), message.get("mode"))
         self.rooms[room.id] = room
@@ -647,7 +701,7 @@ class Lobby:
 
     def on_join(self, client, message):
         room = self.rooms.get(message.get("room"))
-        if client.room:
+        if client.room or client.watching:
             return
         if room is None:
             return client.send({"t": "error", "code": "no_room"})
@@ -678,6 +732,7 @@ class Lobby:
             self.publish_room(room)
 
     def on_leave(self, client, _message):
+        self.stop_watching(client)
         self.remove_from_room(client)
 
     def admin_room(self, client):
@@ -724,6 +779,7 @@ class Lobby:
         room.match_id, room.race_no = secrets.token_hex(3), 0
         room.counted = set()
         room.live = None
+        room.replay, room.score = None, None
         room.ranked = room.ranked_status()["ok"]
         state = room.state()
         for member in room.members:
@@ -803,6 +859,31 @@ class Lobby:
     def mark_deserter(room, client):
         if room.live and client.id in room.live["roster"]:
             room.live["left"].setdefault(client.id, client.name)
+
+    def on_offer(self, client, message):
+        """O admin pede os mapas da votação: `biomes` são os do jogo, `played` os já corridos na partida e `leader` quem a
+        lidera (ver map_offer.py). Só sala rankeada gasta a rodada de ofertas."""
+        room, biomes, played = self.admin_room(client), message.get("biomes"), message.get("played")
+        if room is None or room.phase != "playing" or not isinstance(biomes, list) or not isinstance(played, list):
+            return
+        names = lambda values: list(dict.fromkeys(clean_text(value, 20) for value in values[:64] if isinstance(value, str)))
+        biomes = names(biomes)
+        self.roll_season()
+        season, leader = self.seasons.number, message.get("leader")
+        try:
+            saved = json.loads(OFFERS_FILE.read_text(encoding="utf-8"))
+            offered = names(saved["offered"]) if saved["season"] == season else []      # season nova, rodada nova
+        except (OSError, ValueError, KeyError, TypeError):
+            offered = []
+        races = self.history_for(season)
+        candidates, offered = choose_maps(biomes, offered, names(played), season_counts(races),
+                                          map_ratings(races, leader if isinstance(leader, str) else None))
+        if room.ranked:
+            try:
+                OFFERS_FILE.write_text(json.dumps({"season": season, "offered": offered}), encoding="utf-8")
+            except OSError:
+                pass                                  # como o histórico: falhar ao gravar não derruba a sala
+        client.send({"t": "offer", "candidates": candidates})
 
     def on_race(self, client, message):
         """O admin reporta cada corrida que termina: quem correu, em que posição e em que mapa."""
@@ -1166,6 +1247,8 @@ class Lobby:
         state = room.state()
         for member in room.members:
             member.send({"t": "ended", "room": state})
+        room.replay, room.score = None, None
+        self.dismiss_spectators(room, "match_over")
 
     @staticmethod
     def allow_game_message(client, room, data):
@@ -1207,7 +1290,9 @@ class Lobby:
                 self.seasons.record_car(client.name, car)
         outgoing = {"t": "g", "from": client.id, "d": message["d"]}
         target = message.get("to")
-        for member in room.members:
+        if target is None and isinstance(data, dict):
+            room.remember_for_spectators(client, data)
+        for member in room.members + (room.spectators if target is None else []):   # o que tem destino é só dos pilotos
             if member is not client and (target is None or member.id == target):
                 member.send(outgoing)
 
@@ -1228,8 +1313,8 @@ class Lobby:
     def on_ping(self, client, message):
         client.send({"t": "pong", "s": message.get("s")})   # o cliente mede o tempo de ida e volta
 
-    HANDLERS = {"ping": on_ping, "hello": on_hello, "create": on_create, "join": on_join, "name": on_name, "leave": on_leave,
-                "kick": on_kick, "config": on_config, "start": on_start, "race": on_race, "end": on_end_match, "ranking": on_ranking, "history": on_history, "legacy": on_legacy, "stats": on_stats, "records": on_records, "title": on_title, "playstyles": on_playstyles, "combat": on_combat, "car": on_car, "mapbest": on_map_best, "loadout": on_loadout, "chat": on_chat, "resume": on_resume, "g": on_game}
+    HANDLERS = {"ping": on_ping, "hello": on_hello, "create": on_create, "join": on_join, "watch": on_watch, "name": on_name, "leave": on_leave,
+                "kick": on_kick, "config": on_config, "start": on_start, "race": on_race, "offer": on_offer, "end": on_end_match, "ranking": on_ranking, "history": on_history, "legacy": on_legacy, "stats": on_stats, "records": on_records, "title": on_title, "playstyles": on_playstyles, "combat": on_combat, "car": on_car, "mapbest": on_map_best, "loadout": on_loadout, "chat": on_chat, "resume": on_resume, "g": on_game}
 
     def handle(self, client, text):
         try:
@@ -1256,6 +1341,7 @@ class Lobby:
 
     def disconnect(self, client):
         self.clients.discard(client)
+        self.stop_watching(client)
         self.publish_online()
         if client.room is not None and client.room.members:
             # Quem estava numa sala guarda a vaga por alguns segundos: se voltar com o token, retoma de onde parou.

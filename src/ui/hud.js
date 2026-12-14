@@ -10,6 +10,7 @@ import { clearClickable } from './panelKit.js';
 import { TOUCH } from '../core/touchMode.js';
 import { loadPng, pngNow } from '../cabin/pngPixels.js';
 import { drawHunterMarks, drawRacerNames } from './racerNames.js';
+import { createArenaBar } from './arenaBar.js';
 
 // Elementos de tela: mãos e arma (ver hands.js), mira e avisos.
 
@@ -144,7 +145,7 @@ export function createHud(canvas, { arena, chat, matchTable, isTableHeld, killFe
 
   // Mostra de que lado veio o tiro; o carro destruído fica com a tela toda cercada.
   function drawDamage() {
-    if (car.wrecked > 0 && !outOfArena()) {
+    if (car.wrecked > 0 && !outOfArena() && !race.watching) {
       Object.values(drawBand).forEach(draw => draw());
       return;
     }
@@ -259,13 +260,14 @@ export function createHud(canvas, { arena, chat, matchTable, isTableHeld, killFe
     centered(ctx, `VACUO +${Math.ceil(strength * SLIPSTREAM_KMH)} KM/H`, 63, '#80e0ff');
   }
 
-  // Coliseu: relógio, abates, vidas e quantos ainda estão de pé, no alto da tela.
+  // Coliseu: a barra do alto (ui/arenaBar.js). Espera o semáforo do GO sair da frente.
+  const drawArenaBar = createArenaBar();
+  const arenaBarShown = () => arena.active && race.started && !race.finished && race.goTimer <= 0;
   function drawArenaStatus() {
-    const mine = arena.mine();
-    if (!mine || !race.started || race.finished) return;
-    const { killGoal } = arena.rules, alive = arena.board().filter(row => row.lives !== 0).length;
-    const text = [clockText(arena.timeLeft), `ABATES ${mine.kills}${killGoal ? `/${killGoal}` : ''}`, `VIDAS ${mine.lives < 0 ? 'SEM FIM' : mine.lives}`, `DE PE ${alive}`].join('   ');
-    centered(ctx, text, 5, arena.timeLeft < 30 ? '#ff8a60' : '#ffe9a0');
+    if (!arenaBarShown()) return;
+    let board = arena.board();
+    if (race.watching) board = board.map(row => ({ ...row, isPlayer: row.racer === spectator.target }));   // assistindo, a barra é do observado
+    drawArenaBar(ctx, { timeLeft: arena.timeLeft, clock: clockText(arena.timeLeft), rules: arena.rules, board });
   }
 
   function drawMessages() {
@@ -293,10 +295,10 @@ export function createHud(canvas, { arena, chat, matchTable, isTableHeld, killFe
       if (!arena.active) mapBestLines(mapBest()).forEach(([text, color], i) => centered(ctx, text, 166 + i * 12, color));
     }
     if (race.started && race.goTimer > 0) drawStartLights(ctx, VIEW.width / 2, 12, ['green']);
-    if (!race.started && race.intro > 0) drawIntroPopup(ctx, race.intro, race.grid, gridPortrait, mapBest(), arena.active ? arena.rules : null);
+    if (!race.started && race.intro > 0) drawIntroPopup(ctx, race.intro, race.grid.filter(racer => !racer.ghost), gridPortrait, mapBest(), arena.active ? arena.rules : null);
     else if (race.goTimer > 0) centered(ctx, 'GO!', 118, '#6fe070', 4);
     if (race.started) killFeed.draw(ctx);
-    if (car.wrecked > 0 && !outOfArena()) {
+    if (car.wrecked > 0 && !outOfArena() && !race.watching) {
       centered(ctx, car.eliminated ? 'ELIMINADO' : 'CARRO DESTRUIDO', 118, '#f06050', 2);
       if (car.destroyedBy) centered(ctx, `POR ${String(car.destroyedBy).toUpperCase()}`, 140, '#ffe9a0');
     } else if (car.sunk > 0) {
@@ -310,18 +312,19 @@ export function createHud(canvas, { arena, chat, matchTable, isTableHeld, killFe
       centered(ctx, 'AGUARDANDO OS OUTROS PILOTOS', 142, '#e8d8c0');
     }
     if (spectator.active) {
-      centered(ctx, `ESPECTANDO ${spectator.targetName}`, 20, '#ffe9a0', 2);
-      const exit = arena.active ? 'ASSISTA ATE O FIM' : TOUCH ? 'SAIR' : spectatorExit();
-      centered(ctx, `< > TROCA DE PILOTO    ${exit}`, TOUCH ? 40 : 336, '#e8d8c0');
+      const top = arena.active ? 40 : 20;              // no Coliseu a barra ocupa o alto
+      centered(ctx, `ESPECTANDO ${spectator.targetName}`, top, '#ffe9a0', 2);
+      const exit = arena.active && !race.watching ? 'ASSISTA ATE O FIM' : TOUCH ? 'SAIR' : spectatorExit();
+      centered(ctx, `< > TROCA DE PILOTO    ${exit}`, TOUCH ? top + 20 : 336, '#e8d8c0');
     }
     if (arena.active) {
       drawArenaStatus();
       if (arena.result) {
-        centered(ctx, race.finalRank === 1 ? 'VOCE VENCEU!' : `VENCEDOR: ${arena.result.winner.toUpperCase()}`, 118, '#ffe9a0', 2);
+        centered(ctx, race.finalRank === 1 && !race.watching ? 'VOCE VENCEU!' : `VENCEDOR: ${arena.result.winner.toUpperCase()}`, 118, '#ffe9a0', 2);
         centered(ctx, ARENA_ENDINGS[arena.result.reason] ?? '', 142, '#e8d8c0');
       }
     } else if (race.finished) {
-      centered(ctx, `CHEGOU EM ${race.finalRank} DE ${race.field.length}`, 118, '#ffe9a0', 2);
+      centered(ctx, race.watching ? `VENCEDOR: ${race.finishOrder[0]?.toUpperCase() ?? '-'}` : `CHEGOU EM ${race.finalRank} DE ${race.field.length}`, 118, '#ffe9a0', 2);
     }
   }
 

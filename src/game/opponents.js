@@ -98,7 +98,7 @@ function createOpponent(scene, index) {
   scene.add(group);
 
   const skill = 0.92 + Math.random() * 0.14;
-  const profile = OPPONENT_PROFILES[index];
+  const profile = OPPONENT_PROFILES[index % OPPONENT_PROFILES.length];   // a vaga a mais é de quem assiste a uma sala cheia
   const maxHp = CAR_MAX_HP * CAR_TOUGHNESS * upgradeFactor('life', profile.upgrades.life);
   const opponent = {
     livery, slipstream: 0, wx: 0, wy: 0, wz: 0, twist: 0, twistHeading: 0, twistYaw: 0, twistPitch: 0, y: 0, yaw: 0, vx: 0, vz: 0, remote: false, netId: `local${index}`, snapshot: null, onRemoteDamage: null, onRemoteIgnite: null, burnBy: null, group, model, name: profile.name, profile, arsenal: createArsenal(profile),

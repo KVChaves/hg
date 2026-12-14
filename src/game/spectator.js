@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 
-// Modo espectador: depois de cruzar a linha de chegada o jogador acompanha os outros pilotos por trás.
+// Modo espectador: depois de cruzar a linha de chegada (ou assistindo à partida de outros) o jogador acompanha os pilotos por trás.
 
 const DISTANCE = 7.5, HEIGHT = 2.8, LOOK_AHEAD = 3, LOOK_HEIGHT = 1, FOLLOW_SPEED = 6;
 
@@ -13,6 +13,7 @@ export function createSpectator({ opponents, race, camera }) {
     camera,
     active: false,
     get targetName() { return find()?.name ?? ''; },
+    get target() { return find() ?? null; },
     hasTargets: () => candidates().length > 0,
     reset() { targetName = null; spectator.active = false; },
     cycle(direction) {

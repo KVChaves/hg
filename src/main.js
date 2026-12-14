@@ -114,7 +114,7 @@ useSceneryQuality(loadSettings().quality);           // o mapa de fundo já sai 
 world.buildMap(biome, 1);                            // mapa de fundo, antes da primeira corrida
 
 const car = createCar();
-const opponents = createOpponents(world, MAX_RACERS - 1);
+const opponents = createOpponents(world, MAX_RACERS);   // um a mais: assistindo a uma sala cheia, os 8 são de fora
 
 // Som que acontece num ponto da pista: mais baixo de longe e vindo do lado certo.
 function playAt(name, x, z, strength) {
@@ -220,6 +220,7 @@ const race = createRace(car, opponents, {
   onCrash: playAt, onDestroyed: onRacerDestroyed,
   onContact: (a, b) => mines.transfer(a, b),                // a mina grudada passa para o carro que bateu
 });
+race.setRacerCount(MAX_RACERS);                    // fora do modo assistir, no máximo o jogador e mais 7
 const feats = createFeats({ featFeed, race, car, driftTracker });
 const net = createRoomClient();
 let online = null;                                   // criado mais abaixo; os sistemas só avisam quando há partida online
@@ -376,8 +377,8 @@ const lapSupplies = createLapSupplies({
     audio.playWorldSound('itemCollected', 0, 0);
   },
 });
-const damageEffects = createCarDamageEffects(world, MAX_RACERS, () => (spectator.active ? spectator.camera : camera));
-const racerConditions = Array.from({ length: MAX_RACERS }, () => ({}));
+const damageEffects = createCarDamageEffects(world, MAX_RACERS + 1, () => (spectator.active ? spectator.camera : camera));
+const racerConditions = Array.from({ length: MAX_RACERS + 1 }, () => ({}));
 let activeConditions = racerConditions;
 const cabin = createCabin({ camera, car, loadout: loadLoadout() });
 const customs = loadWeaponCustoms();
@@ -477,6 +478,8 @@ const multiplayer = createMultiplayerScreen({
   onBack: () => { net.leave(); mainMenu.open(); },
   onGarage: () => garage.openFromMenu(() => multiplayer.open()),
   isWaiting: () => Boolean(net.room) && net.room.phase === 'playing' && !online.active,   // entrou com a partida em andamento
+  watchStatus: () => watchStatus,
+  onStopWatching: () => stopWatching(),
 });
 const matchSetup = createMatchSetupScreen({
   stage,
@@ -639,8 +642,11 @@ const touch = TOUCH ? createTouchControls({
   canRefire: () => !weapon.type.automatic && weapon.cooldown <= 0 && !weapon.isReloading && weapon.ammo > 0 && !traps.aiming,
   unreadChat: () => chat.unread(),
   // Anéis em volta dos botões e o botão que pisca pedindo atenção (pegando fogo, pente vazio).
-  meters: () => ({ nitro: car.nitro, reload: weapon.capacity ? weapon.ammo / weapon.capacity : 1, extinguisher: car.extinguisher }),
-  alerts: () => ({ extinguisher: car.effects.burning > 0 && car.extinguisher > 0, reload: weapon.ammo === 0 && !weapon.isReloading && weapon.reserve > 0 }),
+  meters: () => ({ nitro: car.nitro }),
+  burning: () => car.effects.burning > 0,
+  alerts: () => ({ reload: weapon.ammo === 0 && !weapon.isReloading && weapon.reserve > 0 }),
+  ammo: () => `${weapon.ammo} / ${weapon.reserve}`,
+  fireMode: () => (weapon.burstMode ? 'RAJADA' : 'AUTO'),
   currentItem: () => (traps.current ? { id: traps.current.type.id, charges: traps.current.charges, ready: traps.isReady() } : null),
   onPause: () => pause.open(),
   onChat: () => chat.open(),
@@ -648,7 +654,7 @@ const touch = TOUCH ? createTouchControls({
 }) : null;
 setupMobileShell({ onHidden: () => { if (inRaceView() && !spectator.active) pause.open(); } });
 const gridPortraits = createCarPortraits(renderer, GRID_PORTRAIT.width, GRID_PORTRAIT.height);
-const drawHud = createHud(hudCanvas, { arena, touch, portraits: gridPortraits, carSpecOf: racer => (racer.isPlayer ? garage.carSpec() : racer.carSpec ?? racer.livery ?? null), netPing: () => net.ping, settings, chat, matchTable, isTableHeld: () => Boolean(keys.scoreboard) && !(garage.isTyping() || multiplayer.isTyping() || chat.isOpen()), killFeed, pause, scope, featFeed, mainMenu, multiplayer, podium, matchSetup, results, voteScreen, draftScreen, matchLabel: () => (arena.active ? 'COMBATE' : `CORRIDA ${match ? match.currentRace : 1} DE ${match ? match.raceCount : 1}`), biomeName: () => biome.name, mapBest: () => (net.mapBest?.biome === biome.id ? net.mapBest : null), biomeChallenge: () => biome.challenge ?? [], race, weapon, hands, garage, workshop, windowView, spectator, spectatorExit: () => (online.active ? 'ESPACO IR PARA A GARAGEM' : 'ESPACO VER RESULTADOS'), isLocked, combat, car, roadsideHelp, traps, powerStatus, opponents, activeCamera: () => (spectator.active ? spectator.camera : camera), isBehindCabin: (x, y, z) => !spectator.active && cabin.isBehindCabin(x, y, z), isInSmoke,
+const drawHud = createHud(hudCanvas, { arena, touch, portraits: gridPortraits, carSpecOf: racer => (racer.isPlayer ? garage.carSpec() : racer.carSpec ?? racer.livery ?? null), netPing: () => net.ping, settings, chat, matchTable, isTableHeld: () => Boolean(keys.scoreboard) && !(garage.isTyping() || multiplayer.isTyping() || chat.isOpen()), killFeed, pause, scope, featFeed, mainMenu, multiplayer, podium, matchSetup, results, voteScreen, draftScreen, matchLabel: () => (arena.active ? 'COMBATE' : `CORRIDA ${match ? match.currentRace : 1} DE ${match ? match.raceCount : 1}`), biomeName: () => biome.name, mapBest: () => (net.mapBest?.biome === biome.id ? net.mapBest : null), biomeChallenge: () => biome.challenge ?? [], race, weapon, hands, garage, workshop, windowView, spectator, spectatorExit: () => (race.watching ? 'ESPACO SAIR' : online.active ? 'ESPACO IR PARA A GARAGEM' : 'ESPACO VER RESULTADOS'), isLocked, combat, car, roadsideHelp, traps, powerStatus, opponents, activeCamera: () => (spectator.active ? spectator.camera : camera), isBehindCabin: (x, y, z) => !spectator.active && cabin.isBehindCabin(x, y, z), isInSmoke,
   // Visor de caçador: as marcas aparecem com a visão prejudicada (tinta, fumaça, escuridão, tempestade, chuva ou neblina, noite).
   showHunterMarks: () => partPowers.huntsInDark() && (car.effects.paint > 0 || car.effects.smoke > 0 || darkness.level > 0.3 || sandstorm.level > 0.3 || weather.level > 0.3 || Boolean(biome?.night)) });
 const inMenus = () => pause.isOpen || mainMenu.isOpen || multiplayer.isOpen || podium.isOpen || matchSetup.isOpen || results.isOpen || voteScreen.isOpen || draftScreen.isOpen || garage.isOpen || workshop.isOpen;
@@ -796,6 +802,12 @@ online = createOnlineMatch({ arena, onRopeTripped: announceRopeTrip,
   onShotDamage: showShotDamage,
   net, scene: world, race, car, opponents, combat, traps, mines, nets, emp, burning, foam, harpoon, pulls, weapon, look, garage, results, podium, voteScreen, draftScreen, playAt, setRacerCount, creditKill, rewardKillFor, announceTrapCatch, obstacles, raceKills, addRaceKill,
   onLateJoin: () => multiplayer.close(),
+  onSpectateRace: () => multiplayer.close(),
+  onSpectateIdle: status => {                        // entre as corridas quem assiste espera na tela da sala
+    watchStatus = status;
+    audio.returnToMenu();
+    multiplayer.open();
+  },
   closeWorkshop: () => { workshop.isOpen = false; },
   getSpec: () => garage.carSpec(),
   // Para o registro do servidor: carro, cabine e a arma com as peças e a pintura dela; `ownWeaponId` indica arma sorteada.
@@ -835,6 +847,19 @@ net.onStarted = room => {
   garage.closeBrowse();
   online.start(room);
 };
+// Assistir à partida de outros. Para sair a página é zerada, voltando à lista de salas.
+let watchStatus = '';
+net.onWatch = (room, replay) => {
+  multiplayer.close();
+  workshop.isOpen = false;
+  garage.closeBrowse();
+  online.watch(room, replay);
+};
+function stopWatching() {
+  net.leave();
+  sessionStorage.setItem(LEFT_NOTICE_KEY, '');
+  location.reload();
+}
 net.onRoomChange = room => online.onRoomChange(room);
 net.onEnded = () => {
   online.returnToLobby();
@@ -1030,10 +1055,15 @@ function goToGarageEarly() {
   windowView.applySpec(garage.carSpec());
   garage.openBetweenRaces(Infinity, { waitsForHost: true, waiting: true, waitLabel: 'ESPERANDO O FIM DA CORRIDA' });
 }
-const wantsSpectate = () => !inMenus() && !skipSpectate && spectator.hasTargets() && (arena.active ? arena.watching() && !race.finished : online.active ? race.crossed && !race.finished : race.finished);
+const wantsSpectate = () => (!inMenus() || (race.watching && pause.isOpen)) && !skipSpectate && spectator.hasTargets() && (race.watching ? true : arena.active ? arena.watching() && !race.finished : online.active ? race.crossed && !race.finished : race.finished);
 
 function finishRaceFlow(frameTime) {
   if (!race.finished || results.isOpen || !match) return;
+  if (race.watching) {                               // o placar vem pronto do admin; aqui só o fim do ronco
+    if (!raceRecorded) audio.stopRace();
+    raceRecorded = true;
+    return;
+  }
   if (!raceRecorded) {
     raceRecorded = true;
     match.recordRace(race.finishOrder);
@@ -1090,25 +1120,27 @@ function step(frameTime) {
     if (left) spectator.cycle(-1);
     if (right) spectator.cycle(1);
     if (enter && !online.active) skipSpectate = true;
+    else if (enter && race.watching) stopWatching();
     else if (enter && online.active && !arena.active) goToGarageEarly();
   }
   spectator.update(frameTime, wantsSpectate());
+  race.follow = race.watching ? spectator.target : null;
   if (inMenus() && isLocked()) releasePointer();   // numa tela de menu o mouse nunca fica preso
   if (pressed('rearView')) toggleLookBack();
   updateWindowView();
   // A corrida fica parada nas telas de menu; online a pausa não pode parar os outros, só tira o controle do carro.
   const dt = inMenus() && !(online.active && (pause.isOpen || earlyGarage())) ? 0 : frameTime;
   const driving = outOfAction() || spectator.active || pause.isOpen || earlyGarage() ? NO_KEYS : keys;
-  updateCar(car, dt, driving, race.started, hands.isNitroReady());
-  sprayExtinguisher(car, dt, Boolean(driving.extinguisher) && race.started && hands.isExtinguisherReady(), {   // a mão precisa estar no gatilho
+  if (!race.watching) updateCar(car, dt, driving, race.started, hands.isNitroReady());
+  if (!race.watching) sprayExtinguisher(car, dt, Boolean(driving.extinguisher) && race.started && hands.isExtinguisherReady(), {   // a mão precisa estar no gatilho
     life: () => car.health,
     heal: share => { car.health = Math.min(1, car.health + share * (car.parts.pact ? 2 : 1)); },   // Pacto de Sangue: cura em dobro
     onPuff: sound => extinguisherPuff(race.field[0], sound),
   });
   race.update(dt, traps.active);
-  driftTracker.update(dt);
+  if (!race.watching) driftTracker.update(dt);
   combatStats.update(dt, race.started && !race.finished && !race.crossed, race.crossed);
-  if (!arena.active) lapSupplies.update();
+  if (!arena.active && !race.watching) lapSupplies.update();
   featFeed.update(dt);
   killFeed.update(dt);
   feats.update(dt);
@@ -1129,8 +1161,8 @@ function step(frameTime) {
   pulls.update(dt);
   foam.update(dt);
   combat.update(dt);
-  partPowers.update(dt);
-  if (!arena.active) roadsideHelp.update(dt);
+  if (!race.watching) partPowers.update(dt);
+  if (!arena.active && !race.watching) roadsideHelp.update(dt);
   roadsideNpcs.update(dt, car.x, car.z);
   damageEffects.update(dt, readRacerConditions());
   world.updateMap(dt, car.x, car.y, car.z, car.yaw);

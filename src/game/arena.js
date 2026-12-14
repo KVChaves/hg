@@ -25,7 +25,7 @@ export function createArena({ car, race, weapon, killFeed }) {
   arena.start = config => {
     const rules = Object.fromEntries(Object.entries(ARENA_DEFAULTS).map(([key, value]) => [key, config?.[key] ?? value]));
     Object.assign(arena, { active: true, rules, timeLeft: rules.minutes * 60, result: null });
-    scores = new Map(race.field.map(racer => [racer.netId, { kills: 0, deaths: 0, lives: rules.lives || -1, outAt: 0 }]));
+    scores = new Map(race.field.filter(racer => !racer.ghost).map(racer => [racer.netId, { kills: 0, deaths: 0, lives: rules.lives || -1, outAt: 0 }]));
     seen.clear(); killers.clear(); outFor.clear();
     started = false; syncIn = 0; outCount = 0; ending = null;
     car.extinguisher = 0;
@@ -92,7 +92,7 @@ export function createArena({ car, race, weapon, killFeed }) {
   arena.finish = data => {
     arena.receive({ t: data.t, s: data.s });
     const names = data.o.map(id => byId(id)?.name).filter(Boolean);
-    for (const racer of race.field) if (!names.includes(racer.name)) names.push(racer.name);
+    for (const racer of race.field) if (!racer.ghost && !names.includes(racer.name)) names.push(racer.name);
     arena.result = { reason: data.why, winner: names[0] };
     return names.map(name => ({ name, time: race.time, estimated: false }));
   };

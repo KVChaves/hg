@@ -14,7 +14,7 @@ const NAME_BOX = { x: 80, y: 62, width: 150, height: 28 };
 const CREATE = { x: 420, y: 64, width: 140, height: 26 };
 const BACK = { x: 245, y: 300, width: 150, height: 26 };
 const ROOM_ROW = { top: 122, height: 26, count: 6 };
-const JOIN_X = 484, JOIN_WIDTH = 76;
+const JOIN_X = 484, JOIN_WIDTH = 76, WATCH_X = 398, WATCH_WIDTH = 80;
 const ROOM_PROMPT = { x: 150, y: 70, width: 340, height: 200 };
 
 // Dentro da sala: pilotos à esquerda, regras à direita e as ações no rodapé.
@@ -53,7 +53,7 @@ const rulesOf = room => (isArenaRoom(room) ? ARENA_RULES : RACE_RULES);
 
 const centered = (ctx, text, y, color, scale = 1) => ctxText(ctx, text, Math.round(VIEW.width / 2 - textWidth(text, scale) / 2), y, color, scale);
 
-export function createMultiplayerScreen({ stage, net, getName, setName, onBack, onGarage, isWaiting }) {
+export function createMultiplayerScreen({ stage, net, getName, setName, onBack, onGarage, isWaiting, watchStatus, onStopWatching }) {
   const screen = { isOpen: false };
   let pointer = { x: -1, y: -1 }, queued = null;
 
@@ -67,6 +67,7 @@ export function createMultiplayerScreen({ stage, net, getName, setName, onBack, 
   });
 
   const joinButton = index => ({ x: JOIN_X, y: ROOM_ROW.top + index * ROOM_ROW.height + 2, width: JOIN_WIDTH, height: ROOM_ROW.height - 6 });
+  const watchButton = index => ({ ...joinButton(index), x: WATCH_X, width: WATCH_WIDTH });
   const kickButton = index => ({ ...KICK, y: ROSTER.top + index * ROSTER.height + 1 });
   const ruleArrows = room => rulesOf(room).flatMap((rule, row) => {
     const y = RULE_ROW.top + row * RULE_ROW.height + 1;
@@ -85,11 +86,16 @@ export function createMultiplayerScreen({ stage, net, getName, setName, onBack, 
     if (inside(CREATE, x, y)) { roomPrompt.open({ emptyHint: `EM BRANCO FICA SALA DE ${getName()}` }); return; }
     net.rooms.slice(0, ROOM_ROW.count).forEach((room, i) => {
       if (inside(joinButton(i), x, y) && !isOpenRoomFull(room)) net.join(room.id);
+      if (inside(watchButton(i), x, y) && room.phase === 'playing') net.watch(room.id);
     });
   }
 
   function clickRoom(x, y) {
     const { room } = net;
+    if (net.watching) {
+      if (inside(LEAVE, x, y)) queued = onStopWatching;
+      return;
+    }
     if (inside(LEAVE, x, y)) { net.leave(); return; }
     if (inside(GARAGE, x, y)) { queued = () => { screen.isOpen = false; onGarage(); }; return; }   // a sala continua aberta
     if (!net.isAdmin) return;
@@ -144,12 +150,13 @@ export function createMultiplayerScreen({ stage, net, getName, setName, onBack, 
     net.rooms.slice(0, ROOM_ROW.count).forEach((room, i) => {
       const y = ROOM_ROW.top + i * ROOM_ROW.height + 7, button = joinButton(i), full = isOpenRoomFull(room);
       const row = { x: PANEL.x + 14, y: ROOM_ROW.top + i * ROOM_ROW.height, width: PANEL.width - 28, height: ROOM_ROW.height - 2 };
-      const rowHovered = inside(row, pointer.x, pointer.y) && !full;
+      const rowHovered = inside(row, pointer.x, pointer.y) && (!full || room.phase === 'playing');
       drawRowStripe(ctx, row, i, rowHovered);
       ctxText(ctx, room.name, PANEL.x + 20, y, COLOR.text);
       ctxText(ctx, `${room.players}/${room.cars}`, PANEL.x + 300, y, full ? COLOR.danger : COLOR.muted);
       if (room.mode === 'arena') ctxText(ctx, 'COLISEU', PANEL.x + 232, y, '#f0a040');
-      if (room.phase === 'playing') ctxText(ctx, 'EM JOGO', PANEL.x + 340, y, COLOR.selected);
+      const watch = watchButton(i);                  // partida em andamento: dá para assistir, mesmo com a sala cheia
+      if (room.phase === 'playing') drawButton(ctx, watch, 'ASSISTIR', inside(watch, pointer.x, pointer.y), { quiet: !rowHovered });
       if (full) ctxText(ctx, 'CHEIA', button.x + 20, y, COLOR.danger);
       else drawButton(ctx, button, 'ENTRAR', inside(button, pointer.x, pointer.y), { quiet: !rowHovered });
     });
@@ -241,12 +248,24 @@ export function createMultiplayerScreen({ stage, net, getName, setName, onBack, 
     drawFooter(ctx);
   }
 
+  // Assistindo, entre uma corrida e outra: quem está jogando e o que se espera.
+  function drawWatching(ctx, room) {
+    drawHeading(ctx, room.name, VIEW.width / 2, PANEL.y + 12);
+    centered(ctx, 'ASSISTINDO', MODE_Y, COLOR.selected);
+    const names = [...room.players.map(player => player.name), ...Array(room.config.bots).fill('BOT')];
+    names.forEach((name, i) => centered(ctx, name, SECTION_Y + i * 20, COLOR.text));
+    centered(ctx, watchStatus(), NOTE_Y, COLOR.muted);
+    drawRule(ctx, PANEL.x + 14, FOOTER_Y + 14, PANEL.width - 28);
+    drawButton(ctx, LEAVE, 'PARAR', inside(LEAVE, pointer.x, pointer.y), 'danger');
+  }
+
   screen.draw = ctx => {
     panelBox(ctx, PANEL);
     if (roomPrompt.isOpen()) { roomPrompt.draw(ctx, pointer); return; }
     const { room } = net;
     if (!room) { drawBrowse(ctx); return; }
-    drawRoom(ctx, room);
+    if (net.watching) drawWatching(ctx, room);
+    else drawRoom(ctx, room);
   };
   return screen;
 }

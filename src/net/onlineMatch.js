@@ -13,7 +13,7 @@ import { createLeaderFlair } from '../world/leaderFlair.js';
 import { titledSpec } from '../world/car/championItems.js';
 import { drawOffer, draftResultTime, resolveDraft } from '../game/weaponDraft.js';
 import { hazardType } from '../game/trapTypes.js';
-import { BIOMES, pickMatchBiome, voteCandidates } from '../world/biomes/index.js';
+import { BIOMES, pickMatchBiome } from '../world/biomes/index.js';
 import { createHarpoonVisual } from '../world/harpoonVisual.js';
 
 // Partida online. Cada navegador simula o próprio carro e o admin simula os bots; todos enviam a posição
@@ -31,7 +31,7 @@ const BOT_PREFIX = 'bot';
 const round = value => Math.round(value * 100) / 100;
 const isBotId = id => id.startsWith(BOT_PREFIX);
 
-export function createOnlineMatch({ arena, onRopeTripped = () => {}, onPlayerKilledBy = () => {}, onPlayerShot = () => {}, onShotDamage = () => {}, net, scene, race, car, opponents, combat, traps, mines, nets, emp, burning, foam, harpoon, pulls, weapon, look, garage, results, podium, voteScreen, draftScreen, getSpec, getLoadout, setRacerCount, setMatch, getMatch, getMatchKills, combatStats, beginRace, getBiome, playAt, creditKill, rewardKillFor, announceTrapCatch, obstacles, raceKills: killTable, addRaceKill, onLateJoin, closeWorkshop = () => {} }) {
+export function createOnlineMatch({ arena, onRopeTripped = () => {}, onPlayerKilledBy = () => {}, onPlayerShot = () => {}, onShotDamage = () => {}, net, scene, race, car, opponents, combat, traps, mines, nets, emp, burning, foam, harpoon, pulls, weapon, look, garage, results, podium, voteScreen, draftScreen, getSpec, getLoadout, setRacerCount, setMatch, getMatch, getMatchKills, combatStats, beginRace, getBiome, playAt, creditKill, rewardKillFor, announceTrapCatch, obstacles, raceKills: killTable, addRaceKill, onLateJoin, closeWorkshop = () => {}, onSpectateRace = () => {}, onSpectateIdle = () => {} }) {
   let lead = { leader: null, time: new Map(), lost: new Map() };   // liderança da corrida (só o admin usa)
   const byId = new Map(), harpoonVisuals = new Map(), ready = new Set(), pool = [...opponents];
   let isHost = false, phase = 'idle', phaseTimer = 0, snapshotTimer = 0, finishGrace = 0;
@@ -41,8 +41,8 @@ export function createOnlineMatch({ arena, onRopeTripped = () => {}, onPlayerKil
   const draftOks = new Set();                        // quem já deu OK para começar o sorteio (todos guardam, para um admin novo continuar)
   let raceKills = new Map(), raceStartKills = 0;     // abates de cada humano na última corrida (só o admin junta) e o meu total na largada
 
-  const online = { active: false, start, update, markReady, castVote, castVeto, confirmDraft, pickWeapon, pointWeapon, readyRoster, returnToLobby, onRoomChange, sendKill, sendCaught, sendShot, sendTrap, sendTrapBoom, sendExtinguisher, sendPull, sendMine, sendNet, sendTrip, sendEmp, sendPullEnd, sendObstacle, sendObstacleBreak, sendNitroDrain };
-  const me = () => race.field[0];
+  const online = { active: false, watching: false, start, watch, update, markReady, castVote, castVeto, confirmDraft, pickWeapon, pointWeapon, readyRoster, returnToLobby, onRoomChange, sendKill, sendCaught, sendShot, sendTrap, sendTrapBoom, sendExtinguisher, sendPull, sendMine, sendNet, sendTrip, sendEmp, sendPullEnd, sendObstacle, sendObstacleBreak, sendNitroDrain };
+  const me = () => race.field[0];                    // assistindo, é um carro fantasma: não corre nem aparece
   const humanIds = () => race.field.filter(racer => !isBotId(racer.netId)).map(racer => racer.netId);
   const ownerOf = racer => (isBotId(racer.netId) ? net.room.hostId : racer.netId);
 
@@ -66,8 +66,8 @@ export function createOnlineMatch({ arena, onRopeTripped = () => {}, onPlayerKil
     isHost = room.hostId === net.id;
     const others = room.players.filter(player => player.id !== net.id);
     const botCount = room.config.bots;
-    setRacerCount(room.players.length + botCount);
-    race.setPlayerName(room.players.find(player => player.id === net.id).name);
+    setRacerCount(room.players.length + botCount + (online.watching ? 1 : 0));   // o fantasma não conta como piloto
+    race.setPlayerName(online.watching ? '' : room.players.find(player => player.id === net.id).name);
     me().netId = net.id;
     byId.clear();
     byId.set(net.id, me());
@@ -117,6 +117,30 @@ export function createOnlineMatch({ arena, onRopeTripped = () => {}, onPlayerKil
     } else if (isHost) startVote();                  // o mapa se vota antes da garagem; a partida só larga com todos prontos
   }
 
+  // Assistir (sem correr): monta os mesmos carros dos pilotos, todos remotos, e segue as mensagens deles. `replay` vem
+  // do servidor: a largada da corrida em andamento (se houver), há quanto tempo foi, a aparência de cada um e o placar.
+  let watchScore = null;
+  const driverNames = () => race.field.filter(racer => !racer.ghost).map(racer => racer.name);
+
+  function watch(room, replay) {
+    online.active = online.watching = true;
+    race.setOnline(true);
+    race.setWatching(true);
+    setUpRacers(room);
+    const created = createMatch({ racerNames: driverNames(), raceCount: isArenaRoom(room) ? 1 : room.config.races });
+    watchScore = replay.match;
+    if (watchScore) created.restore(watchScore, driverNames());
+    setMatch(created);
+    phase = 'waiting';
+    if (!replay.go) { onSpectateIdle('AGUARDANDO A PROXIMA CORRIDA'); return; }
+    HANDLERS.go(replay.go);
+    for (const [from, data] of Object.entries(replay.specs)) HANDLERS.spec(data, from);
+    race.skipAhead(replay.elapsed);
+  }
+
+  // Do que os pilotos mandam para a sala, o que quem assiste acompanha (nada de votação, sorteio de armas e garagem).
+  const WATCHED = new Set(['s', 'go', 'spec', 'as', 'aend', 'end', 'inter', 'podium', 'trap', 'boom', 'ob', 'obx', 'shot', 'ext', 'mine', 'net', 'emp', 'pend', 'kk']);
+
   // Privilégios da votação, a partir da segunda corrida: o humano que chegou na frente na última corrida pode excluir
   // um dos mapas (`x`) e o que mais abateu nela tem o voto dobrado (`d`; empate não dá a ninguém). Bot não vota, então
   // vale o humano mais bem colocado.
@@ -138,13 +162,23 @@ export function createOnlineMatch({ arena, onRopeTripped = () => {}, onPlayerKil
     return { leader, killer: best && !(next && next[1] === best[1]) ? best[0] : null };
   }
 
-  // O admin abre a votação com opções sorteadas entre os biomas ainda não oferecidos. Com uma só opção não há o que votar.
+  // O admin pede ao servidor os mapas da votação (server/map_offer.py), dizendo quem lidera a partida: o humano mais bem
+  // colocado no placar (antes da primeira corrida, ninguém).
   function startVote() {
-    const match = getMatch(), played = [...match.biomesPlayed], candidates = voteCandidates(played, VOTE_CHOICES);
+    const match = getMatch(), humans = new Set(voteNames().values());
+    const leader = match.racesDone ? match.standings().find(entry => humans.has(entry.name))?.name : null;
+    net.requestOffer(BIOMES.map(biome => biome.id), match.biomesPlayed, leader ?? null);
+  }
+
+  // Chegaram os mapas: abre a votação. Com uma só opção não há o que votar.
+  net.onOffer = ids => {
+    if (!online.active || !isHost || phase !== 'waiting') return;
+    const match = getMatch(), played = [...match.biomesPlayed], candidates = ids.map(id => BIOMES.find(biome => biome.id === id)).filter(Boolean);
+    if (!candidates.length) candidates.push(pickMatchBiome([...played]));
     if (candidates.length === 1) { broadcast({ k: 'vr', b: candidates[0].id, p: played, auto: true }); return; }
     const privileges = votePrivileges(match, candidates);
     broadcast({ k: 'vt', c: candidates.map(biome => biome.id), p: played, n: match.racesDone + 1, tot: match.raceCount, s: VOTE_TIME + (privileges.x ? VETO_TIME : 0), ...privileges });
-  }
+  };
 
   const voteNames = () => new Map(race.field.filter(racer => !isBotId(racer.netId)).map(racer => [racer.netId, racer.name]));
   const showVotes = () => voteScreen.setVotes(vote.votes, voteNames());
@@ -280,7 +314,7 @@ export function createOnlineMatch({ arena, onRopeTripped = () => {}, onPlayerKil
   }
 
   function sendSnapshots(frameTime) {
-    if ((snapshotTimer -= frameTime) > 0) return;
+    if (online.watching || (snapshotTimer -= frameTime) > 0) return;
     snapshotTimer = SNAPSHOT_INTERVAL;
     const local = race.field.filter(racer => !racer.remote);
     net.relay({ k: 's', r: local.map(snapshotOf) });
@@ -626,12 +660,20 @@ export function createOnlineMatch({ arena, onRopeTripped = () => {}, onPlayerKil
     },
     ready: (data, from) => { ready.add(from); },
     go: data => {
+      if (online.watching) {                          // a sala pode ter mudado desde a corrida anterior
+        const before = watchScore ?? getMatch().snapshot();
+        setUpRacers(net.room);
+        getMatch().restore(before, driverNames());
+        onSpectateRace();
+      }
       getMatch().upcomingBiome = null;
       garage.closeAfterWait();
       for (const visual of harpoonVisuals.values()) visual.hide();
       beginRace(data.b === COLOSSEUM.id ? COLOSSEUM : BIOMES.find(biome => biome.id === data.b), data.s, data.g);
-      net.relay({ k: 'spec', s: getSpec() });
-      if (!arena.active) net.sendLoadout(getLoadout());
+      if (!online.watching) {
+        net.relay({ k: 'spec', s: getSpec() });
+        if (!arena.active) net.sendLoadout(getLoadout());
+      }
       phase = 'race';
       finishGrace = 0;
       lead = { leader: null, time: new Map(), lost: new Map() };
@@ -641,7 +683,7 @@ export function createOnlineMatch({ arena, onRopeTripped = () => {}, onPlayerKil
     },
     end: data => {
       if (!race.finished) race.applyFinish(data.r);
-      if (race.field.includes(me())) {
+      if (!online.watching && race.field.includes(me())) {
         if (!isArenaRoom(net.room)) net.sendCombat(combatStats.snapshot());      // cada humano manda as próprias; o Coliseu não conta
         reportRaceKills();
       }
@@ -649,6 +691,13 @@ export function createOnlineMatch({ arena, onRopeTripped = () => {}, onPlayerKil
       phaseTimer = RESULTS_TIME;
     },
     inter: data => {
+      if (online.watching) {
+        watchScore = data.m;
+        getMatch().restore(data.m, driverNames());
+        phase = 'waiting';
+        onSpectateIdle('AGUARDANDO A PROXIMA CORRIDA');
+        return;
+      }
       if (!online.active) { joinLate(data.m); return; }
       getMatch().upcomingBiome = null;
       resyncRoster(data.m);
@@ -657,6 +706,11 @@ export function createOnlineMatch({ arena, onRopeTripped = () => {}, onPlayerKil
       if (isHost) startVote();                       // o próximo mapa se vota antes de voltar à garagem
     },
     podium: () => {
+      if (online.watching) {
+        phase = 'waiting';
+        onSpectateIdle(`FIM DA PARTIDA. VENCEDOR: ${getMatch().standings()[0]?.name.toUpperCase() ?? '-'}`);
+        return;
+      }
       results.close();
       ready.clear();
       phase = 'podium';
@@ -719,6 +773,7 @@ export function createOnlineMatch({ arena, onRopeTripped = () => {}, onPlayerKil
   }
 
   function handle(from, data) {
+    if (online.watching && !WATCHED.has(data.k)) return;
     if (online.active || (data.k === 'inter' && net.room?.phase === 'playing')) HANDLERS[data.k]?.(data, from);
   }
   net.onGame = handle;
@@ -742,11 +797,21 @@ export function createOnlineMatch({ arena, onRopeTripped = () => {}, onPlayerKil
 
   function onRoomChange(room) {
     if (!online.active) return;
+    if (online.watching) {                             // só tira quem saiu; quem entrou aparece na próxima largada
+      for (const racer of [...race.field]) {
+        if (racer.ghost || isBotId(racer.netId) || room.players.some(player => player.id === racer.netId)) continue;
+        harpoonVisuals.get(racer)?.hide();
+        byId.delete(racer.netId);
+        race.removeRacer(racer);
+      }
+      return;
+    }
     applyRenames(room);
     const nowHost = room.hostId === net.id;
     if (nowHost !== isHost) {                          // o admin saiu e este jogador assumiu: passa a simular os bots
       isHost = nowHost;
       for (const racer of race.field) if (isBotId(racer.netId)) racer.remote = !isHost;
+      if (isHost && phase === 'waiting' && !isArenaRoom(room)) startVote();   // o admin saiu antes de abrir a votação
     }
     for (const racer of [...race.field]) {
       if (racer === me() || isBotId(racer.netId) || room.players.some(player => player.id === racer.netId)) continue;
