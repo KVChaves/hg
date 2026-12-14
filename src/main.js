@@ -516,16 +516,16 @@ const results = createResultsScreen({
   getRaceKills: () => raceKills,
   getMatchKills: matchKillsOf,
 });
-// O título da season que o piloto está usando (só online; bots não têm).
-function titleOf(name) {
-  return net.room?.players.find(player => player.name === name)?.award;
+// Os títulos da season do piloto (só online; bots não têm).
+function titlesOf(name) {
+  return net.room?.players.find(player => player.name === name)?.awards;
 }
 const podium = createPodiumScreen({
   stage,
   getCarSpec: carSpecByName,
   portraits: PODIUM_PORTRAITS.map(({ width, height }) => createCarPortraits(renderer, width, height)),
   getMatchKills: matchKillsOf,
-  getTitle: titleOf,
+  getTitles: titlesOf,
   getArenaStats: name => (arena.active ? arena.statsOf(name) : null),
   localName: () => race.field[0].name,
   getRoster: () => online.readyRoster(),
@@ -599,7 +599,7 @@ const pause = createPauseMenu({
   onQuit: () => window.close(),                      // o navegador só permite em abas abertas por script
 });
 const matchTable = createMatchTable({
-  getMatch: () => match, race, localName: () => race.field[0].name, getMatchKills: matchKillsOf, getTitle: titleOf, arena,
+  getMatch: () => match, race, localName: () => race.field[0].name, getMatchKills: matchKillsOf, getTitles: titlesOf, arena,
   // O jogador guarda a vida em fração (car.health); os bots, em pontos. Quem é de outro navegador manda a vida máxima.
   lifeOf: racer => {
     if (racer.isPlayer) { const max = CAR_MAX_HP * car.armor; return { hp: car.health * max, max }; }
@@ -653,8 +653,11 @@ const touch = TOUCH ? createTouchControls({
   onCycle: step => traps.cycle(step),
 }) : null;
 setupMobileShell({ onHidden: () => { if (inRaceView() && !spectator.active) pause.open(); } });
+// Teclas que mostram uma tabela enquanto seguradas; digitando num campo, elas são só texto.
+const isHeld = action => Boolean(keys[action]) && !(garage.isTyping() || multiplayer.isTyping() || chat.isOpen());
+let rankingWasHeld = false;                          // o ranking é pedido de novo a cada aperto
 const gridPortraits = createCarPortraits(renderer, GRID_PORTRAIT.width, GRID_PORTRAIT.height);
-const drawHud = createHud(hudCanvas, { arena, touch, portraits: gridPortraits, carSpecOf: racer => (racer.isPlayer ? garage.carSpec() : racer.carSpec ?? racer.livery ?? null), netPing: () => net.ping, settings, chat, matchTable, isTableHeld: () => Boolean(keys.scoreboard) && !(garage.isTyping() || multiplayer.isTyping() || chat.isOpen()), killFeed, pause, scope, featFeed, mainMenu, multiplayer, podium, matchSetup, results, voteScreen, draftScreen, matchLabel: () => (arena.active ? 'COMBATE' : `CORRIDA ${match ? match.currentRace : 1} DE ${match ? match.raceCount : 1}`), biomeName: () => biome.name, mapBest: () => (net.mapBest?.biome === biome.id ? net.mapBest : null), biomeChallenge: () => biome.challenge ?? [], race, weapon, hands, garage, workshop, windowView, spectator, spectatorExit: () => (race.watching ? 'ESPACO SAIR' : online.active ? 'ESPACO IR PARA A GARAGEM' : 'ESPACO VER RESULTADOS'), isLocked, combat, car, roadsideHelp, traps, powerStatus, opponents, activeCamera: () => (spectator.active ? spectator.camera : camera), isBehindCabin: (x, y, z) => !spectator.active && cabin.isBehindCabin(x, y, z), isInSmoke,
+const drawHud = createHud(hudCanvas, { arena, touch, portraits: gridPortraits, carSpecOf: racer => (racer.isPlayer ? garage.carSpec() : racer.carSpec ?? racer.livery ?? null), netPing: () => net.ping, settings, chat, matchTable, isTableHeld: () => isHeld('scoreboard'), isRankingHeld: () => isHeld('ranking'), killFeed, pause, scope, featFeed, mainMenu, multiplayer, podium, matchSetup, results, voteScreen, draftScreen, matchLabel: () => (arena.active ? 'COMBATE' : `CORRIDA ${match ? match.currentRace : 1} DE ${match ? match.raceCount : 1}`), biomeName: () => biome.name, mapBest: () => (net.mapBest?.biome === biome.id ? net.mapBest : null), biomeChallenge: () => biome.challenge ?? [], race, weapon, hands, garage, workshop, windowView, spectator, spectatorExit: () => (race.watching ? 'ESPACO SAIR' : online.active ? 'ESPACO IR PARA A GARAGEM' : 'ESPACO VER RESULTADOS'), isLocked, combat, car, roadsideHelp, traps, powerStatus, opponents, activeCamera: () => (spectator.active ? spectator.camera : camera), isBehindCabin: (x, y, z) => !spectator.active && cabin.isBehindCabin(x, y, z), isInSmoke,
   // Visor de caçador: as marcas aparecem com a visão prejudicada (tinta, fumaça, escuridão, tempestade, chuva ou neblina, noite).
   showHunterMarks: () => partPowers.huntsInDark() && (car.effects.paint > 0 || car.effects.smoke > 0 || darkness.level > 0.3 || sandstorm.level > 0.3 || weather.level > 0.3 || Boolean(biome?.night)) });
 const inMenus = () => pause.isOpen || mainMenu.isOpen || multiplayer.isOpen || podium.isOpen || matchSetup.isOpen || results.isOpen || voteScreen.isOpen || draftScreen.isOpen || garage.isOpen || workshop.isOpen;
@@ -1108,6 +1111,8 @@ function updateWindowView() {
 }
 
 function step(frameTime) {
+  if (isHeld('ranking') && !rankingWasHeld) net.requestLiveRanking();
+  rankingWasHeld = isHeld('ranking');
   mainMenu.update();
   multiplayer.update();
   matchSetup.update();

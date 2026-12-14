@@ -26,6 +26,8 @@ export const ACTIONS = [
   { id: 'rearView', label: 'OLHAR PARA TRAS', keys: ['KeyQ', ''] },
   { id: 'scoreboard', label: 'TABELA DA PARTIDA', keys: ['Tab', ''] },
   { id: 'chat', label: 'ABRIR CHAT', keys: ['Enter', ''] },
+  // A tecla do ' é `Backquote` no teclado ABNT2 (ao lado do 1) e `Quote` no americano.
+  { id: 'ranking', label: 'RANKING DA SEASON', keys: ['Backquote', 'Quote'] },
 ];
 export const defaultBindings = () => Object.fromEntries(ACTIONS.map(action => [action.id, [...action.keys]]));
 
@@ -62,7 +64,7 @@ export function saveSettings(settings) {
 const CODE_NAMES = {
   Space: 'ESPACO', ShiftLeft: 'SHIFT ESQ', ShiftRight: 'SHIFT DIR', ControlLeft: 'CTRL ESQ', ControlRight: 'CTRL DIR', AltLeft: 'ALT ESQ', AltRight: 'ALT DIR',
   ArrowUp: 'SETA CIMA', ArrowDown: 'SETA BAIXO', ArrowLeft: 'SETA ESQ', ArrowRight: 'SETA DIR', Enter: 'ENTER', Tab: 'TAB', Backspace: 'BACKSPACE',
-  Mouse0: 'MOUSE ESQ', Mouse1: 'MOUSE MEIO', Mouse2: 'MOUSE DIR', Backquote: '`', Minus: '-', Equal: '=', Comma: ',', Period: '.', Slash: '/', Semicolon: ';',
+  Mouse0: 'MOUSE ESQ', Mouse1: 'MOUSE MEIO', Mouse2: 'MOUSE DIR', Backquote: "'", Quote: "'", Minus: '-', Equal: '=', Comma: ',', Period: '.', Slash: '/', Semicolon: ';',
 };
 
 // Nome curto de uma tecla na fonte do jogo (só maiúsculas, números e alguns símbolos).

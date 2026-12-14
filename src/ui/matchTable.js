@@ -2,12 +2,12 @@ import { VIEW } from '../config.js';
 import { ctxText, textWidth } from '../art/font.js';
 import { COLOR, drawHeading, drawRule, panelBox } from './panelKit.js';
 import { drawCount, drawMedal, drawPlaceBadge, drawSkull, drawStandingRow, nameColor, PLAYER_COLOR } from './standingsKit.js';
-import { TITLES } from './titles.js';
+import { drawTitleLine, titleLines } from './titles.js';
 
-// Tabela da partida (segure TAB): classificação da competição, título da season de cada piloto, abates de cada piloto na partida e, durante a corrida,
+// Tabela da partida (segure TAB): classificação da competição, títulos da season de cada piloto, abates de cada piloto na partida e, durante a corrida,
 // a posição e a vida (atual/máxima) de cada um agora. Aparece em qualquer tela depois que a partida começou, menos nos menus que ainda montam a partida.
 
-const WIDTH = 500, ROW = 16, HEAD_Y = 36, FIRST_ROW_Y = 52;
+const WIDTH = 500, ROW = 16, TITLE_ROW = 10, HEAD_Y = 36, FIRST_ROW_Y = 52;
 // Centro de cada coluna (o nome começa em `name` e o título em `title`).
 const COLUMNS = { place: 18, name: 32, title: 112, gold: 206, silver: 234, bronze: 262, kills: 302, points: 352, live: 400, life: 457 };
 const LOW_LIFE = 0.3;                                // abaixo desta fração a vida fica vermelha
@@ -16,7 +16,7 @@ const LOW_LIFE = 0.3;                                // abaixo desta fração a 
 // Coliseu: a classificação do combate, do que mais abateu para o que menos.
 const ARENA_WIDTH = 340, ARENA_COLUMNS = { place: 18, name: 32, kills: 150, deaths: 196, lives: 244, life: 298 };
 
-export function createMatchTable({ arena, getMatch, race, localName, isBlocked, getMatchKills = () => 0, getTitle = () => null, lifeOf }) {
+export function createMatchTable({ arena, getMatch, race, localName, isBlocked, getMatchKills = () => 0, getTitles = () => [], lifeOf }) {
   const table = { visible: () => false };
 
   function drawArena(ctx) {
@@ -57,7 +57,13 @@ export function createMatchTable({ arena, getMatch, race, localName, isBlocked, 
     const showLive = race.started && !race.finished;
     const racers = new Map((race.field ?? []).map(racer => [racer.name, racer]));
 
-    const height = FIRST_ROW_Y + standings.length * ROW + 24;
+    // Mais de um título não cabe na coluna: eles descem para baixo do nome, com a largura toda da tabela.
+    const titles = standings.map(entry => {
+      const ids = getTitles(entry.name) ?? [];
+      return { inline: ids.length === 1, lines: titleLines(ids, WIDTH - COLUMNS.name - 8) };
+    });
+    const rowHeights = titles.map(({ inline, lines }) => ROW + (inline ? 0 : lines.length * TITLE_ROW));
+    const height = FIRST_ROW_Y + rowHeights.reduce((sum, row) => sum + row, 0) + 24;
     const box = { x: Math.round((VIEW.width - WIDTH) / 2), y: Math.round((VIEW.height - height) / 2), width: WIDTH, height };
     ctx.fillStyle = 'rgba(24, 10, 5, 0.55)';
     ctx.fillRect(0, 0, VIEW.width, VIEW.height);
@@ -73,13 +79,15 @@ export function createMatchTable({ arena, getMatch, race, localName, isBlocked, 
     if (showLive) for (const [title, column] of [['PISTA', 'live'], ['VIDA', 'life']]) ctxText(ctx, title, at(column) - Math.floor(textWidth(title) / 2) + 1, headY, COLOR.muted);
     drawRule(ctx, box.x + 8, headY + 11, WIDTH - 16);
 
+    let rowTop = box.y + FIRST_ROW_Y;
     standings.forEach((entry, i) => {
-      const top = box.y + FIRST_ROW_Y + i * ROW, y = top + 4, mine = entry.name === localName();
-      drawStandingRow(ctx, { x: box.x + 6, y: top, width: WIDTH - 12, height: ROW - 1 }, i, mine);
+      const top = rowTop, y = top + 4, mine = entry.name === localName();
+      rowTop += rowHeights[i];
+      drawStandingRow(ctx, { x: box.x + 6, y: top, width: WIDTH - 12, height: rowHeights[i] - 1 }, i, mine);
       drawPlaceBadge(ctx, at('place'), top + 7, i);
       ctxText(ctx, entry.name, at('name'), y, nameColor(i, mine));
-      const title = TITLES[getTitle(entry.name)];
-      if (title) ctxText(ctx, title.label, at('title'), y, title.color);
+      const { inline, lines } = titles[i];
+      lines.forEach((line, k) => drawTitleLine(ctx, line, at(inline ? 'title' : 'name'), inline ? y : y + (k + 1) * TITLE_ROW));
       drawCount(ctx, entry.wins, at('gold'), y);
       drawCount(ctx, entry.silvers, at('silver'), y);
       drawCount(ctx, entry.bronzes, at('bronze'), y);

@@ -26,7 +26,7 @@ import unicodedata
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
-from awards import TITLE_IDS, RecordBook, career_records, race_records, season_titles, track_records
+from awards import RecordBook, career_records, race_records, season_titles, track_records
 from map_offer import choose_maps, map_ratings, season_counts
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -402,7 +402,6 @@ class Client:
         self.yaw = None                         # último rumo informado nos snapshots, para validar tiros
         self.last_chat = 0.0
         self.name = DEFAULT_NAME
-        self.title = None                       # título que escolheu mostrar (vale só se for dele na season)
         self.writer = writer
         self.queue = asyncio.Queue(SEND_QUEUE_SIZE)
         self.positions = {}                     # remetente -> retrato dos carros dele que ainda espera na fila
@@ -487,7 +486,7 @@ class Room:
 
     def player_info(self, member):
         """`leader`: é o líder da season (ganha a coroa). `titles`: seasons que venceu, para conferir os itens de campeão.
-        `award`: o título da season que aparece com o nome dele."""
+        `awards`: os títulos da season que aparecem com o nome dele."""
         info = {"id": member.id, "name": member.name}
         if Room.season_leader and member.name.casefold() == Room.season_leader:
             info["leader"] = True
@@ -496,7 +495,7 @@ class Room:
             info["titles"] = titles
         awards = Room.season_awards.get(member.name.casefold())
         if awards:
-            info["award"] = member.title if member.title in awards else awards[0]
+            info["awards"] = awards
         return info
 
     def state(self):
@@ -1181,12 +1180,6 @@ class Lobby:
                      "race": race_records(self.record_book, seasons), "track": track_records(history),
                      "career": career_records(history, self.seasons.champions)})
 
-    def on_title(self, client, message):
-        title = message.get("id")
-        client.title = title if title in TITLE_IDS else None
-        if client.room:
-            self.publish_room(client.room)
-
     def on_playstyles(self, client, _message):
         """Jeito de jogar de quem está no ranking (todas as seasons somadas), para os bots imitarem."""
         self.roll_season()
@@ -1236,7 +1229,8 @@ class Lobby:
         week = message.get("week") if message.get("week") in weeks else None
         table = week_table(history, week) if week else self.ranking_for(self.season_scope(message.get("season"))).table()
         client.send({"t": "ranking", "players": table, "weeks": weeks, "week": week,
-                     "season": {"number": self.seasons.number, "day": len(self.seasons.days), "days": SEASON_DAYS}, "champions": self.seasons.champions})
+                     "season": {"number": self.seasons.number, "day": len(self.seasons.days), "days": SEASON_DAYS}, "champions": self.seasons.champions,
+                     "live": message.get("live") is True})
 
     def on_end_match(self, client, message):
         room = self.admin_room(client)               # o ranking já foi gravado corrida a corrida
@@ -1302,7 +1296,7 @@ class Lobby:
         if room is None or old not in room.members:
             return client.send({"t": "resume_failed"})
         old.grace.cancel()
-        client.id, client.token, client.name, client.yaw, client.title = old.id, old.token, old.name, old.yaw, old.title
+        client.id, client.token, client.name, client.yaw = old.id, old.token, old.name, old.yaw
         room.members[room.members.index(old)] = client
         if room.host is old:
             room.host = client
@@ -1314,7 +1308,7 @@ class Lobby:
         client.send({"t": "pong", "s": message.get("s")})   # o cliente mede o tempo de ida e volta
 
     HANDLERS = {"ping": on_ping, "hello": on_hello, "create": on_create, "join": on_join, "watch": on_watch, "name": on_name, "leave": on_leave,
-                "kick": on_kick, "config": on_config, "start": on_start, "race": on_race, "offer": on_offer, "end": on_end_match, "ranking": on_ranking, "history": on_history, "legacy": on_legacy, "stats": on_stats, "records": on_records, "title": on_title, "playstyles": on_playstyles, "combat": on_combat, "car": on_car, "mapbest": on_map_best, "loadout": on_loadout, "chat": on_chat, "resume": on_resume, "g": on_game}
+                "kick": on_kick, "config": on_config, "start": on_start, "race": on_race, "offer": on_offer, "end": on_end_match, "ranking": on_ranking, "history": on_history, "legacy": on_legacy, "stats": on_stats, "records": on_records, "playstyles": on_playstyles, "combat": on_combat, "car": on_car, "mapbest": on_map_best, "loadout": on_loadout, "chat": on_chat, "resume": on_resume, "g": on_game}
 
     def handle(self, client, text):
         try:

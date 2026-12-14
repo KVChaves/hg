@@ -44,6 +44,7 @@ A primeira corrida só larga quando todos clicarem em Pronto na tela de ajustes.
 | Botão direito (segurar) | pegar a arma e mirar |
 | R | recarregar |
 | C | centralizar a visão |
+| ' (segurar) | ranking da season atual, atualizado |
 
 ## Celular
 

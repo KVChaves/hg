@@ -1,7 +1,7 @@
 import { ctxText, textWidth } from '../art/font.js';
 import { COLOR, drawButton, inside, MEDALS, pointerOnStage, slantRect } from './panelKit.js';
 import { createReadyPanel } from './garage/readyPanel.js';
-import { TITLES } from './titles.js';
+import { drawTitleLine, titleLines } from './titles.js';
 
 // Fim da partida: os três primeiros no pódio, cada um com o seu carro em cima do degrau, e os demais em cartões
 // embaixo. Fica aberta até todos darem pronto.
@@ -14,6 +14,7 @@ const STEPS = [                                      // por colocação: desloca
   { offset: -(STEP_WIDTH + STEP_GAP), height: 74, delay: 0.25 },
   { offset: STEP_WIDTH + STEP_GAP, height: 60, delay: 0 },
 ];
+const TITLE_LINE = 9, TITLE_WIDTH = STEP_WIDTH - 8;
 const RISE_TIME = 0.55, CAR_DROP = 26;
 const CENTER_ALONE = 320, CENTER_ONLINE = 216;       // online o pódio abre espaço para a lista de prontos
 const REST = { x: 8, y: 308, width: 82, gap: 3, height: 46 };   // cabem os cinco do 4º ao 8º ao lado do botão
@@ -34,7 +35,7 @@ function wheelLine(canvas) {
 }
 
 // `portraits` são três desenhadores de retrato, um para cada tamanho de PODIUM_PORTRAITS.
-export function createPodiumScreen({ stage, localName, getRoster, onReady, onKick, getCarSpec = () => null, portraits = [], getMatchKills = () => 0, getTitle = () => null, getArenaStats = () => null }) {
+export function createPodiumScreen({ stage, localName, getRoster, onReady, onKick, getCarSpec = () => null, portraits = [], getMatchKills = () => 0, getTitles = () => [], getArenaStats = () => null }) {
   const screen = { isOpen: false };
   const readyPanel = createReadyPanel({ getRoster, onKick });
   let match = null, confirmed = false, pointer = { x: -1, y: -1 }, openedAt = 0, cars = [];
@@ -100,10 +101,10 @@ export function createPodiumScreen({ stage, localName, getRoster, onReady, onKic
     });
   }
 
-  function drawStep(ctx, entry, place, center, time) {
+  function drawStep(ctx, entry, place, center, time, extra) {
     const step = STEPS[place], x = center + step.offset, medal = MEDALS[place], left = x - STEP_WIDTH / 2;
     const rise = calm ? 1 : easeOut(Math.max(0, Math.min(1, (time - step.delay) / RISE_TIME)));
-    const height = Math.max(6, Math.round(step.height * rise)), top = BASE_Y - height, isLocal = entry.name === localName();
+    const height = Math.max(6, Math.round((step.height + extra) * rise)), top = BASE_Y - height, isLocal = entry.name === localName();
 
     fill(ctx, '#22222d', left, top, STEP_WIDTH, height);
     fill(ctx, '#2c2c3a', left, top, 6, height);
@@ -114,8 +115,9 @@ export function createPodiumScreen({ stage, localName, getRoster, onReady, onKic
     if (rise >= 1) {
       const big = textWidth(entry.name, 2) <= STEP_WIDTH - 14, textTop = top + 11;
       centeredAt(ctx, entry.name, x, textTop + (big ? 0 : 4), isLocal ? COLOR.selected : COLOR.text, big ? 2 : 1);
-      const kills = getMatchKills(entry.name), title = TITLES[getTitle(entry.name)], shift = title ? 6 : 0;
-      if (title) centeredAt(ctx, title.label, x, textTop + 17, title.color);
+      const kills = getMatchKills(entry.name), lines = titleLines(getTitles(entry.name), TITLE_WIDTH);
+      const shift = lines.length ? 6 + (lines.length - 1) * TITLE_LINE : 0;
+      lines.forEach((line, k) => drawTitleLine(ctx, line, Math.round(x - line.width / 2), textTop + 17 + k * TITLE_LINE));
       const arena = getArenaStats(entry.name), killText = `${kills} ${kills === 1 ? 'ABATE' : 'ABATES'}`;
       centeredAt(ctx, arena ? `${killText}  ${arena.deaths} ${arena.deaths === 1 ? 'MORTE' : 'MORTES'}` : `${entry.points} PTS  ${killText}`, x, textTop + 20 + shift, COLOR.muted);
       if (!arena) drawMedals(ctx, entry, x, textTop + 33 + shift);   // Coliseu é um combate só: não há medalhas a somar
@@ -159,7 +161,9 @@ export function createPodiumScreen({ stage, localName, getRoster, onReady, onKic
     centeredAt(ctx, title, center, 11, COLOR.ink, 3);
     centeredAt(ctx, champion.name === localName() ? 'VOCE VENCEU A PARTIDA!' : `CAMPEAO: ${champion.name}`, center, 44, COLOR.text, 2);
 
-    standings.slice(0, 3).forEach((entry, place) => drawStep(ctx, entry, place, center, time));
+    const titleRows = standings.slice(0, 3).map(entry => titleLines(getTitles(entry.name), TITLE_WIDTH).length);
+    const extra = Math.max(0, ...titleRows.map(rows => rows - 1)) * TITLE_LINE;
+    standings.slice(0, 3).forEach((entry, place) => drawStep(ctx, entry, place, center, time, extra));
     standings.slice(3, 8).forEach((entry, i) => drawRest(ctx, entry, i));
 
     readyPanel.draw(ctx, pointer, READY_PANEL.top, READY_PANEL.x);

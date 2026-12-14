@@ -12,10 +12,6 @@ export const LEFT_REASONS = { kicked: 'VOCE FOI EXPULSO DA SALA', closed: 'O ADM
 
 export const ROOM_NAME_LENGTH = 20;
 
-const TITLE_KEY = 'halfgrip.title';                // o título que o jogador escolheu mostrar
-const readTitle = () => {
-  try { return localStorage.getItem(TITLE_KEY); } catch { return null; }
-};
 const CONFIG_KEY = 'halfgrip.roomConfig';            // a última configuração de sala do admin, para a próxima sala já nascer igual
 const RESUME_SECONDS = 20, RESUME_RETRY_MS = 1000, CHAT_KEEP = 30, PING_MS = 1000;
 const readSavedConfig = () => {
@@ -46,12 +42,12 @@ export function createRoomClient() {
   const waiting = [];                                // pedidos à espera da conexão (rodam no `welcome`)
 
   const client = {
-    status: 'offline', id: null, rooms: [], room: null, watching: false, notice: '', ranking: null, rankingWeeks: [], season: null, champions: null, history: null, historyPlayers: [], matchRaces: null, stats: null, statsPlayers: null, records: null, title: readTitle(), token: null, chat: [],
+    status: 'offline', id: null, rooms: [], room: null, watching: false, notice: '', ranking: null, liveRanking: null, rankingWeeks: [], season: null, champions: null, history: null, historyPlayers: [], matchRaces: null, stats: null, statsPlayers: null, records: null, token: null, chat: [],
     playstyles: null,                                // como jogam os jogadores do ranking, para os bots imitarem (game/rankedPlay.js)
     online: null,                                    // jogadores conectados ao servidor (contando este); nulo sem conexão
     ping: null,                                      // ida e volta até o servidor em ms; nulo sem conexão
     onStarted: () => {}, onEnded: () => {}, onGame: () => {}, onOffer: () => {}, onWatch: () => {}, onRoomChange: () => {}, onLeft: () => {},
-    connect, setName, create, join, watch, leave, kick, configure, start, endRace, endMatch, requestRanking, requestHistory, requestMatch, requestStats, requestRecords, chooseTitle, requestPlaystyles, sendCombat, requestMapBest, sendCar, sendLoadout, sendChat, relay, requestOffer,
+    connect, setName, create, join, watch, leave, kick, configure, start, endRace, endMatch, requestRanking, requestLiveRanking, requestHistory, requestMatch, requestStats, requestRecords, requestPlaystyles, sendCombat, requestMapBest, sendCar, sendLoadout, sendChat, relay, requestOffer,
     get isAdmin() { return client.room?.hostId === client.id; },
   };
 
@@ -64,13 +60,17 @@ export function createRoomClient() {
       client.token = message.token;
       client.status = 'online';
       client.notice = '';
-      if (client.title) send({ t: 'title', id: client.title });
       waiting.splice(0).forEach(callback => callback());
     },
     rooms(message) { client.rooms = message.rooms; },
     online(message) { client.online = message.count; },
     pong(message) { client.ping = Math.round(performance.now() - message.s); },
     ranking(message) {
+      if (message.live) {                            // o da tecla ': não mexe no filtro escolhido no menu
+        client.liveRanking = message.players;
+        client.season = message.season ?? null;
+        return;
+      }
       client.ranking = message.players;
       client.rankingWeeks = message.weeks ?? [];
       client.season = message.season ?? null;
@@ -205,6 +205,8 @@ export function createRoomClient() {
   function endMatch() { send({ t: 'end' }); }
   // `week` é a segunda-feira ("AAAA-MM-DD") de uma semana. Sem ela vale `season`: um número, 'all' (geral) ou nada (a atual).
   function requestRanking(week = '', season = null) { client.ranking = null; connect(() => send({ t: 'ranking', week, season })); }
+  // A season atual, para a tecla ': o retrato anterior fica na tela até o novo chegar.
+  function requestLiveRanking() { connect(() => send({ t: 'ranking', live: true })); }
   function sendCombat(stats) { send({ t: 'combat', stats }); }
   // O carro atual do jogador: o servidor usa se ele for campeão de uma season que ficou sem a imagem do carro.
   // O melhor do mapa, mostrado na largada; sem servidor a corrida só começa sem o aviso.
@@ -214,11 +216,6 @@ export function createRoomClient() {
   function sendLoadout(loadout) { send({ t: 'loadout', loadout }); }
   function requestStats(player = '', season = null) { client.stats = null; connect(() => send({ t: 'stats', player, season })); }
   function requestRecords() { client.records = null; connect(() => send({ t: 'records' })); }
-  function chooseTitle(id) {
-    client.title = id;
-    try { localStorage.setItem(TITLE_KEY, id); } catch { /* sem armazenamento: vale só nesta visita */ }
-    send({ t: 'title', id });
-  }
   function requestPlaystyles() { connect(() => send({ t: 'playstyles' })); }
   function requestHistory(player = '') { client.history = null; connect(() => send({ t: 'history', player })); }
   function requestMatch(match) { client.matchRaces = null; connect(() => send({ t: 'history', match })); }

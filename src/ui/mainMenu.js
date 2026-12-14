@@ -23,7 +23,7 @@ const BACK = { x: 245, y: 278, width: 150, height: 28 };
 const SETTINGS_BACK = { x: 170, y: 278, width: 145, height: 28 };
 const CONTROLS_BUTTON = { x: 325, y: 278, width: 145, height: 28 };
 // Tela de controles: duas colunas de ações, cada uma com dois botões de tecla.
-const CONTROLS_ROWS = 8, CONTROLS_COLUMN = { x: [46, 328], firstY: 64, gap: 26, labelWidth: 130, slotWidth: 68, slotGap: 4, height: 18 };
+const CONTROLS_ROWS = 9, CONTROLS_COLUMN = { x: [46, 328], firstY: 64, gap: 23, labelWidth: 130, slotWidth: 68, slotGap: 4, height: 18 };
 const CONTROLS_BACK = { x: 160, y: 302, width: 150, height: 26 };
 const CONTROLS_RESET = { x: 330, y: 302, width: 150, height: 26 };
 const slotBox = (index, slot) => ({
@@ -347,20 +347,12 @@ export function createMainMenu({ stage, settings, net, getName = () => '', carPo
     });
   }
 
-  // Só nas próprias estatísticas da season atual, e com mais de um título, há o que escolher.
-  const canChooseTitle = () => (!rankingSeason || rankingSeason === net.season?.number) && net.stats?.titles?.length > 1
-    && net.stats.name.toLowerCase() === getName().toLowerCase();
-
   function drawTitles(ctx, ids = []) {
     if (rankingSeason === 'all') return;
     ctxText(ctx, 'TITULOS', STATS_LEFT, TITLE_ROW, COLOR.selected);
     if (!ids.length) { ctxText(ctx, 'NENHUM NESTA SEASON', STATS_LEFT, TITLE_ROW + 14, COLOR.muted); return; }
-    const choosing = canChooseTitle(), shown = ids.includes(net.title) ? net.title : ids[0];
-    if (choosing) ctxText(ctx, 'CLIQUE PARA USAR', STATS_LEFT + 54, TITLE_ROW, COLOR.muted);
     for (const chip of titleChips(ids)) {
-      if (choosing) markClickable(chip);
-      const lit = choosing && (chip.id === shown || inside(chip, pointer.x, pointer.y));
-      chamferRect(ctx, chip, 2, lit ? COLOR.selected : COLOR.edge);
+      chamferRect(ctx, chip, 2, COLOR.edge);
       chamferRect(ctx, { x: chip.x + 1, y: chip.y + 1, width: chip.width - 2, height: chip.height - 2 }, 1, COLOR.tileDark);
       ctxText(ctx, TITLES[chip.id].label, chip.x + 5, chip.y + 3, TITLES[chip.id].color);
     }
@@ -370,8 +362,6 @@ export function createMainMenu({ stage, settings, net, getName = () => '', carPo
   function clickStats(x, y) {
     const page = STATS_PAGES.find(box => inside(box, x, y));
     if (page) { statsPage = page.page; return; }
-    const chip = statsPage === 'general' && canChooseTitle() && titleChips(net.stats.titles).find(box => inside(box, x, y));
-    if (chip) { net.chooseTitle(chip.id); return; }
     const players = net.statsPlayers ?? [], current = net.stats?.name ?? statsPlayer ?? '';
     if (inside(STATS_NAME, x, y) && getName()) { showStats(getName()); return; }
     const step = inside(STATS_PREV, x, y) ? -1 : inside(STATS_NEXT, x, y) ? 1 : 0;
@@ -486,8 +476,9 @@ export function createMainMenu({ stage, settings, net, getName = () => '', carPo
   }
 
   // Tabela de jogadores: `cells` devolve o texto de cada coluna (menos a do nome) de uma linha.
-  function drawPlayerTable(ctx, columns, rows, cells, emptyMessage) {
-    const top = RANKING_PANEL.y + 44, sorted = sortColumn(), sortable = sortableColumns();
+  // `readOnly`: só para olhar (tecla '), sempre pela ordem do desempenho e sem nada clicável.
+  function drawPlayerTable(ctx, columns, rows, cells, emptyMessage, readOnly = false) {
+    const top = RANKING_PANEL.y + 44, sorted = readOnly ? RANKING_COLUMNS[1] : sortColumn(), sortable = readOnly ? [] : sortableColumns();
     for (const column of columns) {
       const box = headerBox(column), active = column === sorted;
       let color = active ? SORT_COLOR : COLOR.muted;
@@ -504,8 +495,8 @@ export function createMainMenu({ stage, settings, net, getName = () => '', carPo
       const y = top + 16 + i * 16;
       const unranked = row.ranked === false;       // poucas partidas: aparece, mas sem posição
       const box = { x: RANKING_PANEL.x + 8, y: y - 4, width: RANKING_PANEL.width - 16, height: 16 };
-      markClickable(box);                          // clicar abre as estatísticas do jogador
-      drawRowStripe(ctx, box, i, !helpOpen && inside(box, pointer.x, pointer.y));
+      if (!readOnly) markClickable(box);           // clicar abre as estatísticas do jogador
+      drawRowStripe(ctx, box, i, !readOnly && !helpOpen && inside(box, pointer.x, pointer.y));
       ctxText(ctx, unranked ? `${row.races}/${row.minRaces}` : `${i + 1}.`, RANKING_PANEL.x + 14, y, unranked ? COLOR.muted : MEDALS[i] ?? COLOR.selected);
       ctxText(ctx, row.name, RANKING_PANEL.x + 40, y, unranked ? COLOR.muted : COLOR.text);
       cells(row).forEach((value, column) => {
@@ -874,6 +865,19 @@ export function createMainMenu({ stage, settings, net, getName = () => '', carPo
     });
   }
 
+  const rankingCells = row => [row.rating.toFixed(1), row.races, row.wins, row.average.toFixed(1), row.kills ?? '-', row.matches];
+
+  // A tabela da season atual por cima de qualquer tela, enquanto a tecla ' está apertada.
+  screen.drawSeasonRanking = ctx => {
+    ctx.fillStyle = 'rgba(24, 10, 5, 0.55)';
+    ctx.fillRect(0, 0, VIEW.width, VIEW.height);
+    panelBox(ctx, RANKING_PANEL);
+    drawHeading(ctx, 'RANKING', RANKING_PANEL.x + 22, RANKING_PANEL.y + 12, { align: 'left' });
+    const season = net.season ? `${seasonLabel(null)}   ${net.season.day}/${net.season.days} DIAS` : '';
+    ctxText(ctx, season, RANKING_PANEL.x + RANKING_PANEL.width - 16 - textWidth(season), RANKING_PANEL.y + 18, COLOR.selected);
+    drawPlayerTable(ctx, RANKING_COLUMNS, net.liveRanking, rankingCells, 'NENHUMA CORRIDA RANKEADA NESTA SEASON', true);
+  };
+
   function drawRanking(ctx) {
     if (view === 'champions') drawChampions(ctx);
     else if (view === 'history') drawHistory(ctx);
@@ -881,7 +885,7 @@ export function createMainMenu({ stage, settings, net, getName = () => '', carPo
     else if (view === 'records') records.draw(ctx, pointer);
     else {
       panelBox(ctx, RANKING_PANEL);
-      drawPlayerTable(ctx, RANKING_COLUMNS, sortedRanking(), row => [row.rating.toFixed(1), row.races, row.wins, row.average.toFixed(1), row.kills ?? '-', row.matches], rankingWeek || rankingSeason === 'all' ? 'NENHUMA CORRIDA RANKEADA AINDA' : `NENHUMA CORRIDA RANKEADA NA ${seasonLabel(rankingSeason)}`);
+      drawPlayerTable(ctx, RANKING_COLUMNS, sortedRanking(), rankingCells, rankingWeek || rankingSeason === 'all' ? 'NENHUMA CORRIDA RANKEADA AINDA' : `NENHUMA CORRIDA RANKEADA NA ${seasonLabel(rankingSeason)}`);
       drawRankingFilter(ctx);
     }
     drawHeading(ctx, view === 'history' ? (viewingMatch ? 'PARTIDA' : selectedRace ? 'CORRIDA' : 'HISTORICO') : view === 'champions' && podiumSeason ? 'PODIO' : RANKING_TITLES[view], RANKING_PANEL.x + 22, RANKING_PANEL.y + 12, { align: 'left' });

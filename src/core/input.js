@@ -75,6 +75,7 @@ export function setupInput(stage, { bindings, isRebinding = () => false, onFire,
     if (isTyping() || isRebinding()) return;         // digitando o nome, as teclas não comandam o carro
     if (e.code === 'Space' || e.code === 'Tab') e.preventDefault();   // TAB abre a tabela da partida, não muda o foco
     const actions = actionsFor(e.code);
+    if (actions.includes('ranking')) e.preventDefault();   // no Firefox o ' abre a busca da página
     if (actions.includes('recenter')) { look.yaw = 0; look.pitch = 0; }
     if (actions.includes('reload')) onReload();
     if (actions.includes('fireMode') && !e.repeat) onFireMode();

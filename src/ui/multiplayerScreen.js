@@ -5,7 +5,7 @@ import { createNameField } from './nameField.js';
 import { ROOM_NAME_LENGTH } from '../net/roomClient.js';
 import { COLOR, drawButton, drawHeading, drawRowStripe, drawRule, inside, panelBox, pointerOnStage } from './panelKit.js';
 import { createTextPrompt } from './textPrompt.js';
-import { TITLES } from './titles.js';
+import { drawTitleLine, titleLines } from './titles.js';
 
 // Multiplayer: lista de salas e, dentro de uma sala, os corredores e a configuração do admin.
 
@@ -21,6 +21,8 @@ const ROOM_PROMPT = { x: 150, y: 70, width: 340, height: 200 };
 const MODE_Y = PANEL.y + 31, SECTION_Y = 71;
 const PILOTS = { x: 74, width: 240 }, RULES = { x: 326, width: 240 };
 const ROSTER = { x: PILOTS.x + 6, top: 85, height: 22 };
+// Quem tem mais títulos ganha uma linha mais alta e as outras encolhem o que faltar. A largura deixa livre o EXPULSAR.
+const ROSTER_SPACE = 181, TITLE_LINE = 9, TITLE_WIDTH = 146;
 const KICK = { x: 250, width: 62, height: 20 };
 const RULE_ROW = { top: 85, height: 24 };
 const ARROW = 22, VALUE_WIDTH = 60, ARROW_X = RULES.x + RULES.width - ARROW * 2 - VALUE_WIDTH - 2;
@@ -68,7 +70,26 @@ export function createMultiplayerScreen({ stage, net, getName, setName, onBack, 
 
   const joinButton = index => ({ x: JOIN_X, y: ROOM_ROW.top + index * ROOM_ROW.height + 2, width: JOIN_WIDTH, height: ROOM_ROW.height - 6 });
   const watchButton = index => ({ ...joinButton(index), x: WATCH_X, width: WATCH_WIDTH });
-  const kickButton = index => ({ ...KICK, y: ROSTER.top + index * ROSTER.height + 1 });
+  // Onde fica cada linha da lista de pilotos.
+  function rosterRows(room) {
+    const rows = Array.from({ length: MAX_RACERS }, (_, i) => {
+      const lines = titleLines(room.players[i]?.awards, TITLE_WIDTH);
+      return { lines, height: lines.length ? Math.max(ROSTER.height, 12 + lines.length * TITLE_LINE) : 0 };
+    });
+    const tall = rows.filter(row => row.height);
+    const rest = Math.min(ROSTER.height, Math.floor((ROSTER_SPACE - tall.reduce((sum, row) => sum + row.height, 0)) / (MAX_RACERS - tall.length)));
+    let top = ROSTER.top;
+    for (const row of rows) {
+      row.height ||= rest;
+      row.top = top;
+      top += row.height;
+    }
+    return rows;
+  }
+  const kickButton = (room, index) => {
+    const { top, height } = rosterRows(room)[index], button = Math.min(KICK.height, height - 2);
+    return { ...KICK, y: top + Math.floor((height - button) / 2), height: button };
+  };
   const ruleArrows = room => rulesOf(room).flatMap((rule, row) => {
     const y = RULE_ROW.top + row * RULE_ROW.height + 1;
     return [
@@ -103,11 +124,11 @@ export function createMultiplayerScreen({ stage, net, getName, setName, onBack, 
     const arrow = ruleArrows(room).find(candidate => inside(candidate, x, y));
     if (arrow) { net.configure(arrow.rule.change(room, arrow.step)); return; }
     room.players.forEach((player, i) => {
-      if (player.id !== net.id && inside(kickButton(i), x, y)) net.kick(player.id);
+      if (player.id !== net.id && inside(kickButton(room, i), x, y)) net.kick(player.id);
     });
     // Expulsar um bot libera a vaga; os bots são iguais na lista, então sai um deles.
     for (let i = room.players.length; i < room.players.length + room.config.bots; i++) {
-      if (inside(kickButton(i), x, y)) { net.configure({ bots: room.config.bots - 1 }); return; }
+      if (inside(kickButton(room, i), x, y)) { net.configure({ bots: room.config.bots - 1 }); return; }
     }
   }
 
@@ -165,21 +186,22 @@ export function createMultiplayerScreen({ stage, net, getName, setName, onBack, 
   }
 
   function drawRoster(ctx, room) {
+    const rows = rosterRows(room);
     for (let i = 0; i < MAX_RACERS; i++) {
-      const y = ROSTER.top + i * ROSTER.height + 7, player = room.players[i];
+      const { top, height, lines } = rows[i], player = room.players[i], kick = kickButton(room, i);
+      const y = top + Math.floor((height - 8) / 2), nameY = lines.length ? top + 3 : y;
       const isBot = !player && i < room.players.length + room.config.bots;
-      drawRowStripe(ctx, { x: PILOTS.x, y: ROSTER.top + i * ROSTER.height, width: PILOTS.width, height: ROSTER.height - 1 }, i);
+      drawRowStripe(ctx, { x: PILOTS.x, y: top, width: PILOTS.width, height: height - 1 }, i);
       ctxText(ctx, `${i + 1}.`, ROSTER.x, y, COLOR.muted);
       if (player) {
-        const title = TITLES[player.award];          // com título, o nome sobe para ele caber embaixo
-        ctxText(ctx, player.name, ROSTER.x + 24, title ? y - 4 : y, player.id === net.id ? COLOR.selected : COLOR.text);
-        if (title) ctxText(ctx, title.label, ROSTER.x + 24, y + 6, title.color);
-        if (player.id === room.hostId) ctxText(ctx, 'ADMIN', ROSTER.x + 110, y, COLOR.selected);
-        if (player.leader) drawCrownIcon(ctx, ROSTER.x + 150, y - 1);
-        if (net.isAdmin && player.id !== net.id) drawButton(ctx, kickButton(i), 'EXPULSAR', inside(kickButton(i), pointer.x, pointer.y), { style: 'danger', quiet: true });
+        ctxText(ctx, player.name, ROSTER.x + 24, nameY, player.id === net.id ? COLOR.selected : COLOR.text);   // com título, o nome sobe
+        lines.forEach((line, k) => drawTitleLine(ctx, line, ROSTER.x + 24, top + 13 + k * TITLE_LINE));
+        if (player.id === room.hostId) ctxText(ctx, 'ADMIN', ROSTER.x + 110, nameY, COLOR.selected);
+        if (player.leader) drawCrownIcon(ctx, ROSTER.x + 150, nameY - 1);
+        if (net.isAdmin && player.id !== net.id) drawButton(ctx, kick, 'EXPULSAR', inside(kick, pointer.x, pointer.y), { style: 'danger', quiet: true });
       } else {
         ctxText(ctx, isBot ? 'BOT' : 'VAGA LIVRE', ROSTER.x + 24, y, COLOR.muted);
-        if (isBot && net.isAdmin) drawButton(ctx, kickButton(i), 'EXPULSAR', inside(kickButton(i), pointer.x, pointer.y), { style: 'danger', quiet: true });
+        if (isBot && net.isAdmin) drawButton(ctx, kick, 'EXPULSAR', inside(kick, pointer.x, pointer.y), { style: 'danger', quiet: true });
       }
     }
   }
