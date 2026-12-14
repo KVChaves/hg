@@ -26,7 +26,7 @@ import unicodedata
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
-from awards import RecordBook, career_records, race_records, season_titles, track_records
+from awards import LATE_TITLES, TITLE_IDS, RecordBook, career_records, race_records, season_titles, track_records
 from map_offer import choose_maps, map_ratings, season_counts
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -358,10 +358,13 @@ class Seasons:
         self.cars = saved.get("cars", {})             # nome (casefold) -> último carro usado na season atual
         self.champions = saved.get("champions", [])
         for champion in self.champions:               # season encerrada antes de o pódio ou os títulos serem guardados: saem do ranking dela
-            if "podium" not in champion or "titles" not in champion:
+            recorded = {title["id"] for title in champion.get("titles", [])}
+            if "podium" not in champion or "titles" not in champion or not recorded.issuperset(LATE_TITLES):
                 ranking = Ranking(ranking_file(champion["season"]))
                 champion.setdefault("podium", podium_of(ranking.table()))
-                champion.setdefault("titles", closed_titles(ranking))
+                added = [title for title in closed_titles(ranking)          # o que já estava gravado não é recalculado
+                         if title["id"] not in recorded and ("titles" not in champion or title["id"] in LATE_TITLES)]
+                champion["titles"] = sorted(champion.get("titles", []) + added, key=lambda title: TITLE_IDS.index(title["id"]))
                 self.save()
 
     def record_day(self, day):

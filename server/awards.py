@@ -14,6 +14,8 @@ TITLE_STATS = (
 )
 TITLE_IDS = ("chosen",) + tuple(title for title, _, _ in TITLE_STATS)
 
+LATE_TITLES = ("diehard",)      # criados depois da season 1: o servidor os acrescenta nas seasons já encerradas
+
 
 def season_titles(players, table):
     """Os títulos de uma season, cada um com um único dono: [{"id", "name", "value"}]. `players` são os registros do
