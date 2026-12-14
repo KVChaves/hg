@@ -47,7 +47,7 @@ export const CHAMPION_PORTRAIT = { width: 172, height: 104 };
 const CHAMPION_PREV = { x: 46, y: 276, width: 18, height: 16 };
 const CHAMPION_NEXT = { x: 576, y: 276, width: 18, height: 16 };
 // Títulos de uma season encerrada: uma linha por título, com o dono, a regra e a marca dele.
-const SEASON_TITLE_ROW = { x: 42, y: 86, width: 556, height: 32, gap: 2 };
+const SEASON_TITLE_ROW = { x: 42, y: 86, width: 556, height: 27, gap: 2 };
 const RANKING_BACK = { x: 245, y: 302, width: 150, height: 26 };
 const RANKING_ROWS = 13;
 const HELP_BUTTON = { x: 588, y: 274, width: 16, height: 16 };       // "?" no canto inferior direito do bloco: abre/fecha a explicação da pontuação
@@ -855,10 +855,10 @@ export function createMainMenu({ stage, settings, net, getName = () => '', carPo
     titles.forEach((title, i) => {
       const { label, color, rule, value } = TITLES[title.id], top = y + i * (height + gap);
       chamferRect(ctx, { x, y: top, width, height }, 2, COLOR.tileDark);
-      ctxText(ctx, label, x + 10, top + 13, color);
-      ctxText(ctx, fit(title.name, 190), x + 130, top + 9, COLOR.text, 2);
-      ctxText(ctx, rule, x + 340, top + 7, COLOR.muted);
-      ctxText(ctx, value(title.value), x + 340, top + 19, COLOR.text);
+      ctxText(ctx, label, x + 10, top + 10, color);
+      ctxText(ctx, fit(title.name, 190), x + 130, top + 6, COLOR.text, 2);
+      ctxText(ctx, rule, x + 340, top + 4, COLOR.muted);
+      ctxText(ctx, value(title.value), x + 340, top + 16, COLOR.text);
     });
   }
 

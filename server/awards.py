@@ -6,6 +6,7 @@ TITLE_MIN_RACES = 10            # corridas disputadas na season para disputar um
 # Na ordem em que um jogador com vários mostra o primeiro: (id, valor do registro na season, 1 = maior é melhor, -1 = menor)
 TITLE_STATS = (
     ("killer", lambda e: e.get("combatKills", 0) / e["races"], 1),
+    ("diehard", lambda e: e.get("combatKills", 0) / max(1, e.get("deaths", 0)), 1),   # sem nenhuma morte, vale o total de abates
     ("hitman", lambda e: e.get("hits", 0) / e["shots"] if e.get("shots") else None, 1),
     ("jigsaw", lambda e: e.get("trapsScored", 0) / e["races"], 1),
     ("indestructible", lambda e: e.get("deaths", 0) / e["races"], -1),
