@@ -16,7 +16,7 @@ export function createBurning({ race, car, onDestroyed, onIgnite = () => {}, onR
 
   // `attacker` é quem pôs fogo (um piloto de race.field) ou nulo.
   function ignite(racer, attacker, seconds) {
-    if (!racer) return;
+    if (!racer || racer.done || attacker?.done) return;
     if (racer.remote) { onRemoteIgnite(racer, seconds, attacker); return; }
     if (isOut(racer)) return;
     const wasBurning = racer.effects.burning > 0;
@@ -32,7 +32,7 @@ export function createBurning({ race, car, onDestroyed, onIgnite = () => {}, onR
     const attacker = racer.burnBy;
     if (racer.isPlayer) {
       const wasAlive = car.health > 0;
-      damagePlayer(car, amount / CAR_MAX_HP);
+      damagePlayer(car, amount / CAR_MAX_HP, 0, attacker);
       if (wasAlive && car.health <= 0) onDestroyed(racer, attacker, 'fire');
     } else if (damageOpponent(racer, amount, attacker)) {
       onDestroyed(racer, attacker, 'fire');

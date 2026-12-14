@@ -74,7 +74,7 @@ export function createPartPowers({ car, race, traps, getWeapon, onDestroyed, onS
 
   // Dano que o próprio carro se causa (combustão viva): não passa por escudo, imunidade nem blindagem e pode destruir.
   function hurtSelf(hp) {
-    if (!alive()) return;
+    if (!alive() || car.done) return;
     car.health = Math.max(0, car.health - hp / maxHp());
     if (car.health <= 0) onSelfDestroyed();
   }

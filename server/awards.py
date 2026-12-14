@@ -1,14 +1,14 @@
 """Títulos da season e o livro dos recordes. Só faz contas: quem lê e grava o ranking e o histórico é o server.py."""
 import json
 
-TITLE_MIN_RACES = 10            # corridas com combate na season para disputar um título (o do líder segue a regra do ranking)
+TITLE_MIN_RACES = 10            # corridas disputadas na season para disputar um título (o do líder segue a regra do ranking)
 
 # Na ordem em que um jogador com vários mostra o primeiro: (id, valor do registro na season, 1 = maior é melhor, -1 = menor)
 TITLE_STATS = (
-    ("killer", lambda e: e.get("combatKills", 0) / e["combatRaces"], 1),
+    ("killer", lambda e: e.get("combatKills", 0) / e["races"], 1),
     ("hitman", lambda e: e.get("hits", 0) / e["shots"] if e.get("shots") else None, 1),
-    ("jigsaw", lambda e: e.get("trapsScored", 0) / e["combatRaces"], 1),
-    ("indestructible", lambda e: e.get("deaths", 0) / e["combatRaces"], -1),
+    ("jigsaw", lambda e: e.get("trapsScored", 0) / e["races"], 1),
+    ("indestructible", lambda e: e.get("deaths", 0) / e["races"], -1),
     ("sniper", lambda e: e.get("longestKill", 0), 1),
 )
 TITLE_IDS = ("chosen",) + tuple(title for title, _, _ in TITLE_STATS)
@@ -21,9 +21,10 @@ def season_titles(players, table):
     leader = next((row for row in table if row["ranked"]), None)
     if leader:
         titles.append({"id": "chosen", "name": leader["name"], "value": leader["rating"]})
-    eligible = [(name, entry) for name, entry in players.items() if entry.get("combatRaces", 0) >= TITLE_MIN_RACES]
+    # Sem nenhum combate registrado não há o que comparar (0 mortes não é ser o melhor).
+    eligible = [(name, entry) for name, entry in players.items() if entry.get("races", 0) >= TITLE_MIN_RACES and entry.get("combatRaces", 0)]
     for title, value_of, direction in TITLE_STATS:
-        ranked = [(value_of(entry), entry["combatRaces"], name) for name, entry in eligible]
+        ranked = [(value_of(entry), entry["races"], name) for name, entry in eligible]
         ranked = [row for row in ranked if row[0] is not None and (direction < 0 or row[0] > 0)]
         if ranked:
             value, _, name = min(ranked, key=lambda row: (-direction * row[0], -row[1], row[2].casefold()))

@@ -88,7 +88,7 @@ export function createOpponentCombat({ scene, car, race, opponents, traps, mines
   const veiled = (op, target, distance) => target.effects?.veil > 0 && distance > RANGE_BANDS.short;
 
   function canReach(op, target) {
-    if (target === op || target.dead > 0 || target.protectedFor > 0 || isHidden(target) || isBlinded(op) || op.overturned) return false;
+    if (op.done || target === op || target.done || target.dead > 0 || target.protectedFor > 0 || isHidden(target) || isBlinded(op) || op.overturned) return false;
     const range = rangeOf(op), dx = target.x - op.x, dz = target.z - op.z, distance = Math.hypot(dx, dz) || 1;
     return distance < range && !veiled(op, target, distance) && (track.arena || Math.abs(wrapDistance(op.dist - target.dist)) < range)
       && (isInFront(op, dx, dz, distance) || (op.arsenal.lookBack && allowBackShots()));
@@ -196,7 +196,7 @@ export function createOpponentCombat({ scene, car, race, opponents, traps, mines
     const wasAlive = car.health > 0 && car.wrecked <= 0;
     if (ammo !== 'ap') amount = car.guard?.bulletTaken(amount) ?? amount;   // vidro de impacto
     const hit = bulletHit(ammo, amount, bulletArmorAt(car.parts, distance), car.effects.shield > 0);
-    damagePlayer(car, hit.amount / CAR_MAX_HP, hit.pierce);
+    damagePlayer(car, hit.amount / CAR_MAX_HP, hit.pierce, op);
     if (shake > 0 && car.health > 0) shakeCar(car, shake * car.shakeScale);   // contrapeso e punho amortecido seguram o balanço
     if (wasAlive && car.health <= 0) onKill(target, op);
     combat.hitFlash = HIT_FLASH_TIME;
@@ -397,8 +397,8 @@ export function createOpponentCombat({ scene, car, race, opponents, traps, mines
 
   function hasHarpoonShot(op) {
     const fx = -Math.sin(op.yaw), fz = -Math.cos(op.yaw);
-    return !isBlinded(op) && field.some(target => {
-      if (target === op || target.dead > 0 || target.protectedFor > 0 || isHidden(target)) return false;
+    return !op.done && !isBlinded(op) && field.some(target => {
+      if (target === op || target.done || target.dead > 0 || target.protectedFor > 0 || isHidden(target)) return false;
       const dx = target.x - op.x, dz = target.z - op.z, forward = fx * dx + fz * dz, right = -fz * dx + fx * dz;
       return forward >= HARPOON_NEAR && forward <= HARPOON_FAR && Math.abs(right) <= HARPOON_AIM;
     });

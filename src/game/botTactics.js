@@ -59,7 +59,7 @@ function ramLane(op, field, style, t) {
   if (style.ram <= 0 || t.ramCooldown > 0 || op.v < RAM_MIN_SPEED) return null;
   t.ramCooldown = 0.3;                               // procura de novo logo mais
   for (const other of field) {
-    if (other === op || !isAlive(other) || other.protectedFor > 0) continue;
+    if (other === op || !isAlive(other) || other.done || other.protectedFor > 0) continue;
     const along = wrapDistance(other.dist - op.dist), side = Math.abs(other.lane - op.lane);
     if (along < RAM_ALONG[0] || along > RAM_ALONG[1] || side < RAM_SIDE[0] || side > RAM_SIDE[1]) continue;
     t.ramCooldown = between(RAM_COOLDOWN);

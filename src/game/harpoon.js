@@ -25,7 +25,7 @@ const HOOK_DAMAGE = 15;                              // dano baixo da fisgada, n
 function hookHurt(racer, shooter, car, onKill) {
   if (racer.isPlayer) {
     const wasAlive = car.health > 0;
-    damagePlayer(car, HOOK_DAMAGE / CAR_MAX_HP);
+    damagePlayer(car, HOOK_DAMAGE / CAR_MAX_HP, 0, shooter);
     if (wasAlive && car.health <= 0) onKill(racer, shooter);
   } else if (damageOpponent(racer, HOOK_DAMAGE, shooter)) {
     onKill(racer, shooter);

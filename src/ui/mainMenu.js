@@ -662,7 +662,6 @@ export function createMainMenu({ stage, settings, net, getName = () => '', carPo
       ['VITORIAS', stats.wins, percent(stats.wins, races), 'wins'],
       ['PODIOS', stats.podiums ?? '-', stats.podiumRate == null ? '-' : `${stats.podiumRate}%`, 'podiumRate'],
       ['POSICAO MEDIA', '', stats.average?.toFixed(2) ?? '-', 'average'],
-      ['ABATES', stats.kills, perRace(stats.kills, races), 'kills'],
       ['MAIOR SEQ. DE VITORIAS', stats.winStreak, '', 'winStreak'],
       ['MAIOR SEQ. DE PODIOS', stats.podiumStreak, '', 'podiumStreak'],
       ['ATRAS DO 1o', '', stats.gap == null ? '-' : `${stats.gap.toFixed(1)} S`, 'gap'],
@@ -781,7 +780,7 @@ export function createMainMenu({ stage, settings, net, getName = () => '', carPo
       { header: 'LIDERANCA' },
       ['TEMPO NA FRENTE', leadRaces && combat.leadTime != null ? `${combat.leadTime} S` : '-', combat.leadAverage == null ? '-' : `${combat.leadAverage.toFixed(1)} S`, 'leadAverage'],
       ['PARTE DA CORRIDA', '', combat.leadShare == null ? '-' : `${combat.leadShare}%`, 'leadShare'],
-      ['PERDEU A PONTA', leadRaces ? combat.leadLost : '-', perRace(combat.leadLost, leadRaces), 'leadLost'],
+      ['PERDEU A PONTA', leadRaces ? combat.leadLost : '-', perRace(combat.leadLost, leadRaces ? races : 0), 'leadLost'],
     ], rankColor);
 
     const people = list => [0, 1, 2].map(i => (list[i]

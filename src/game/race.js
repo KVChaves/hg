@@ -459,6 +459,16 @@ export function createRace(car, opponents, { onCrash, onDestroyed, onContact }) 
     race.finished = true;
   }
 
+  // `done`: cruzou a linha. Daí em diante não sofre nem causa dano (damagePlayer, damageOpponent) e o fogo apaga.
+  function markDone() {
+    for (const racer of field) {
+      const done = finishTimes.has(racer.name);
+      if (done && !racer.done && !racer.remote) racer.effects.burning = 0;
+      racer.done = done;
+    }
+    car.done = playerProxy.done;
+  }
+
   function updateRanking() {
     if (track.arena) {                               // a classificação da arena é o placar do combate (game/arena.js)
       race.order = race.arenaBoard?.() ?? field.map(racer => ({ name: racer.name, isPlayer: racer.isPlayer }));
@@ -481,6 +491,7 @@ export function createRace(car, opponents, { onCrash, onDestroyed, onContact }) 
       finishTimes.set(racer.name, ownClock ? (performance.now() - startedAt) / 1000 : race.time);
       if (ownClock) race.ownFinishTime = finishTimes.get(racer.name);
     }
+    markDone();
     if (race.online) race.crossed = finishTimes.has(playerProxy.name);
     else if (race.playerDist >= line) closeRace(order, line);
   }
@@ -506,6 +517,8 @@ export function createRace(car, opponents, { onCrash, onDestroyed, onContact }) 
   race.reset = finishNames => {
     Object.assign(race, { intro: INTRO_TIME, countdown: 3.8, started: false, goTimer: 0, time: 0, finished: false, crossed: false, ownFinishTime: 0, finalRank: 0, finishOrder: [], finishResults: [] });
     finishTimes.clear();
+    car.done = false;
+    for (const racer of field) racer.done = false;
     wrongWayTime = 0;
     race.wrongWay = false;
     resetCar(car);

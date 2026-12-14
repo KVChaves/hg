@@ -260,7 +260,7 @@ export function createMines({ scene, race, car, onSound, onExplode, onAttach = (
     }
     if (target.isPlayer) {
       const wasAlive = car.health > 0;
-      damagePlayer(car, MINE_DAMAGE);
+      damagePlayer(car, MINE_DAMAGE, 0, owner);
       car.vx *= HIT_SPEED_LOSS;
       car.vz *= HIT_SPEED_LOSS;
       car.spin += (Math.random() < 0.5 ? -1 : 1) * HIT_SPIN * car.parts.steer;   // direção hidráulica: gira menos

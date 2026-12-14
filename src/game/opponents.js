@@ -163,6 +163,7 @@ const HIT_FLASH = 0.08;                               // segundos que o carro pi
 // navegador: o valor volta pela rede).
 export function damageOpponent(op, amount, attacker, shake = 0, ammo = null, fromShot = false) {
   op.shotDamage = 0;
+  if (op.done || attacker?.done) return false;       // cruzou a linha: não sofre nem causa dano
   if (op.remote) {                                   // quem aplica o dano é o navegador que simula esse carro
     if (op.dead <= 0 && op.protectedFor <= 0) op.flash = HIT_FLASH;
     op.onRemoteDamage(amount, attacker, shake, ammo, fromShot);

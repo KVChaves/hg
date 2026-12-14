@@ -68,7 +68,8 @@ export function crashDamage(car, amount) {
 // `pierce`: fração do dano que passa direto pelo escudo (weaponParts.bulletHit). `car.guard` são os poderes das peças
 // (partPowers.js): mudam o dano que chega e seguram a vida no Último Suspiro. Com o Pacto de Sangue o escudo não protege.
 // Devolve o dano que chegou ao carro, escudo incluído, na mesma escala de `amount`.
-export function damagePlayer(car, amount, pierce = 0) {
+export function damagePlayer(car, amount, pierce = 0, attacker = null) {
+  if (car.done || attacker?.done) return 0;              // depois da linha de chegada não há mais dano, nem de quem chegou
   if (car.invulnerable > 0 || amount <= 0) return 0;   // raspão sem dano não gasta a carapaça nem zera a regeneração
   if (car.guard) amount = car.guard.incoming(amount);
   if (amount <= 0) return 0;

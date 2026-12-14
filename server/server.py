@@ -997,7 +997,7 @@ class Lobby:
 
     # Estatísticas em que ter o maior (1) ou o menor (-1) valor é ser o melhor; as outras não entram na comparação.
     # Quantidades que se acumulam (abates, mortes, armadilhas...) são comparadas pela média por corrida, não pelo total.
-    BEST_DIRECTION = {"rating": 1, "wins": 1, "podiumRate": 1, "average": -1, "kills": 1, "winStreak": 1, "podiumStreak": 1, "gap": -1}
+    BEST_DIRECTION = {"rating": 1, "wins": 1, "podiumRate": 1, "average": -1, "winStreak": 1, "podiumStreak": 1, "gap": -1}
     BEST_COMBAT_DIRECTION = {"kills": 1, "killStreak": 1, "backKills": 1, "deaths": -1, "killDeath": 1, "accuracy": 1, "trapsPlaced": 1,
                              "trapsScored": 1, "caught": -1, "leadShare": 1, "leadAverage": 1, "leadLost": -1, "longestKill": 1}
 
@@ -1006,14 +1006,13 @@ class Lobby:
         """Números de um jogador que entram na comparação de melhor (None = sem dado)."""
         combat = stats["combat"]
         general = {key: stats.get(key) for key in Lobby.BEST_DIRECTION}
-        for key in ("wins", "kills"):
-            general[key] = stats[key] / stats["races"] if stats["races"] else None
+        general["wins"] = stats["wins"] / stats["races"] if stats["races"] else None
         if not combat["races"]:                      # sem dados de combate: nada a comparar (0 mortes não é ser o melhor)
             return {"general": general, "combat": dict.fromkeys(Lobby.BEST_COMBAT_DIRECTION)}
         mine = {key: combat.get(key) for key in Lobby.BEST_COMBAT_DIRECTION}
         for key in ("kills", "backKills", "deaths", "trapsPlaced", "trapsScored", "caught"):
             mine[key] = combat[key] / combat["races"]
-        mine["leadLost"] = combat["leadLost"] / combat["leadRaces"] if combat["leadRaces"] else None
+        mine["leadLost"] = combat["leadLost"] / combat["races"] if combat["leadRaces"] else None
         mine["killDeath"] = combat["kills"] / combat["deaths"] if combat["deaths"] else None
         mine["accuracy"] = combat["hits"] / combat["shots"] if combat["shots"] else None
         return {"general": general, "combat": mine}
@@ -1084,7 +1083,6 @@ class Lobby:
             "rating": round(100 * entry["score"] / races, 1) if races else None,
             "wins": entry["wins"] if entry else 0, "podiums": entry["podiums"] if entry else 0, "podiumRate": round(100 * entry["podiums"] / races) if races else None,
             "average": round(entry["positionSum"] / races, 2) if races else None,
-            "kills": entry["kills"] if entry else 0,
             "winStreak": best_wins, "podiumStreak": best_podiums, "positions": positions,
             "gap": round(sum(gaps) / len(gaps), 1) if gaps else None,
             "bestMap": max(rated, key=lambda row: row["rating"]) if rated else None,
@@ -1099,19 +1097,19 @@ class Lobby:
 
     @staticmethod
     def combat_stats(entry):
-        """Página COMBATE: só conta corridas jogadas depois que o jogo passou a mandar esses números."""
+        """Página COMBATE. As médias são por corrida disputada (`races`); sem nenhum combate registrado, `races` é 0."""
         get = lambda field: entry.get(field, 0)
         top = lambda table: [{"name": name, "count": count} for name, count in sorted(table.items(), key=lambda item: -item[1])[:COMBAT_TOP]]
         lead_races = get("leadRaces")
         favorite = max(entry.get("weapons", {}).items(), key=lambda item: item[1], default=None)
         return {
-            "races": get("combatRaces"), "killStreak": get("killStreak"), "longestKill": get("longestKill") or None, "kills": get("combatKills"), "backKills": get("backKills"), "deaths": get("deaths"),
+            "races": get("races") if get("combatRaces") else 0, "killStreak": get("killStreak"), "longestKill": get("longestKill") or None, "kills": get("combatKills"), "backKills": get("backKills"), "deaths": get("deaths"),
             "shots": get("shots"), "hits": get("hits"), "trapsPlaced": get("trapsPlaced"), "trapsScored": get("trapsScored"), "caught": get("caught"),
             "victims": top(entry.get("victims", {})), "killers": top(entry.get("killers", {})),
             "causes": {cause: entry.get("causes", {}).get(cause, 0) for cause in KILL_CAUSES},
             "favoriteWeapon": {"id": favorite[0], "races": favorite[1]} if favorite else None,
             "leadRaces": lead_races, "leadLost": get("leadLost"), "leadTime": round(get("leadTime")),
-            "leadAverage": round(get("leadTime") / lead_races, 1) if lead_races else None,
+            "leadAverage": round(get("leadTime") / get("races"), 1) if lead_races else None,
             "leadShare": round(100 * get("leadTime") / get("leadRaceTime")) if get("leadRaceTime") else None,
         }
 

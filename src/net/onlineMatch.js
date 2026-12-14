@@ -467,13 +467,14 @@ export function createOnlineMatch({ arena, onRopeTripped = () => {}, onPlayerKil
     if (!target || target.remote) return;
     let destroyed = false, dealt = 0;
     if (target === me()) {
-      const before = car.wrecked;
+      // Só o tiro que tira a última vida abate: os que chegam antes do carro começar a capotar não contam de novo.
+      const wasAlive = car.health > 0 && car.wrecked <= 0;
       const distance = attacker ? Math.hypot(attacker.x - car.x, attacker.z - car.z) : 0;   // as placas protegem pela faixa de onde veio o tiro
       const bullet = m !== 'power';                  // dano das peças do carro dele: não é bala
       const amount = bullet && m !== 'ap' ? car.guard?.bulletTaken(a) ?? a : a;
       const hit = bulletHit(m, amount, bullet ? bulletArmorAt(car.parts, distance) : 1, car.effects.shield > 0);
-      dealt = damagePlayer(car, hit.amount / CAR_MAX_HP, hit.pierce) * CAR_MAX_HP;
-      destroyed = car.health <= 0 && before <= 0;
+      dealt = damagePlayer(car, hit.amount / CAR_MAX_HP, hit.pierce, attacker) * CAR_MAX_HP;
+      destroyed = wasAlive && car.health <= 0;
       if (s > 0 && car.health > 0) shakeCar(car, s * car.shakeScale);
       if (destroyed) onPlayerKilledBy(attacker);
       if (attacker) {
