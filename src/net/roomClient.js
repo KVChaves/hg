@@ -46,7 +46,7 @@ export function createRoomClient() {
     playstyles: null,                                // como jogam os jogadores do ranking, para os bots imitarem (game/rankedPlay.js)
     online: null,                                    // jogadores conectados ao servidor (contando este); nulo sem conexão
     ping: null,                                      // ida e volta até o servidor em ms; nulo sem conexão
-    onStarted: () => {}, onEnded: () => {}, onGame: () => {}, onOffer: () => {}, onWatch: () => {}, onRoomChange: () => {}, onLeft: () => {},
+    onStarted: () => {}, onEnded: () => {}, onGame: () => {}, onOffer: () => {}, onRecordsBroken: () => {}, onWatch: () => {}, onRoomChange: () => {}, onLeft: () => {},
     connect, setName, create, join, watch, leave, kick, configure, start, endRace, endMatch, requestRanking, requestLiveRanking, requestHistory, requestMatch, requestStats, requestRecords, requestPlaystyles, sendCombat, requestMapBest, sendCar, sendLoadout, sendChat, relay, requestOffer,
     get isAdmin() { return client.room?.hostId === client.id; },
   };
@@ -131,6 +131,7 @@ export function createRoomClient() {
     },
     error(message) { client.notice = SERVER_ERRORS[message.code] ?? 'ERRO NO SERVIDOR'; },
     offer(message) { client.onOffer(message.candidates); },
+    records_broken(message) { client.onRecordsBroken(message.items ?? []); },
     g(message) { client.onGame(message.from, message.d); },
   };
 
@@ -215,9 +216,9 @@ export function createRoomClient() {
   // Tudo o que o piloto escolheu para a corrida: o servidor só guarda (não repassa a ninguém).
   function sendLoadout(loadout) { send({ t: 'loadout', loadout }); }
   function requestStats(player = '', season = null) { client.stats = null; connect(() => send({ t: 'stats', player, season })); }
-  function requestRecords() { client.records = null; connect(() => send({ t: 'records' })); }
+  function requestRecords(season = null) { client.records = null; connect(() => send({ t: 'records', season })); }
   function requestPlaystyles() { connect(() => send({ t: 'playstyles' })); }
-  function requestHistory(player = '') { client.history = null; connect(() => send({ t: 'history', player })); }
+  function requestHistory(player = '', season = null) { client.history = null; connect(() => send({ t: 'history', player, season })); }
   function requestMatch(match) { client.matchRaces = null; connect(() => send({ t: 'history', match })); }
   function sendChat(text) { send({ t: 'chat', text }); }
   // Admin: mapas da próxima votação; a resposta chega em `onOffer`.

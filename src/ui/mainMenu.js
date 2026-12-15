@@ -47,7 +47,7 @@ export const CHAMPION_PORTRAIT = { width: 172, height: 104 };
 const CHAMPION_PREV = { x: 46, y: 276, width: 18, height: 16 };
 const CHAMPION_NEXT = { x: 576, y: 276, width: 18, height: 16 };
 // Títulos de uma season encerrada: uma linha por título, com o dono, a regra e a marca dele.
-const SEASON_TITLE_ROW = { x: 42, y: 86, width: 556, height: 27, gap: 2 };
+const SEASON_TITLE_ROW = { x: 42, y: 86, width: 556, height: 23, gap: 1 };
 const RANKING_BACK = { x: 245, y: 302, width: 150, height: 26 };
 const RANKING_ROWS = 13;
 const HELP_BUTTON = { x: 588, y: 274, width: 16, height: 16 };       // "?" no canto inferior direito do bloco: abre/fecha a explicação da pontuação
@@ -93,6 +93,13 @@ const MATCH_BUTTON = { x: 46, y: 268, width: 150, height: 24 };
 const FILTER_PREV = { x: 46, y: 57, width: 18, height: 13 };
 const FILTER_NAME = { x: 68, y: 57, width: 150, height: 13 };
 const FILTER_NEXT = { x: 222, y: 57, width: 18, height: 13 };
+const FILTER_BOXES = { prev: FILTER_PREV, name: FILTER_NAME, next: FILTER_NEXT };
+// O período (season, geral ou semana) fica na barra de baixo, ao lado do VOLTAR, igual em todas as abas do ranking.
+const PERIOD_BOXES = {
+  prev: { x: 410, y: 309, width: 18, height: 13 },
+  name: { x: 432, y: 309, width: 150, height: 13 },
+  next: { x: 586, y: 309, width: 18, height: 13 },
+};
 const NOTES_PANEL = { x: 30, y: 28, width: 580, height: 268 };
 const NOTES_BACK = { x: 245, y: 302, width: 150, height: 26 };
 const NOTES_VIEW = { x: 44, y: 78, width: 552, height: 210 };   // área que rola (o texto é cortado nela)
@@ -248,21 +255,22 @@ export function createMainMenu({ stage, settings, net, getName = () => '', carPo
       view = RANKING_TABS.find(tab => inside(tab, x, y)).view;
       selectedRace = viewingMatch = titlesSeason = null;
       helpOpen = false;
-      if (view === 'stats') showStats(net.stats?.name ?? statsPlayer ?? getName());
-      if (view === 'records') net.requestRecords();
+      if (view !== 'ranking') rankingWeek = null;                        // semana só existe no RANKING
+      applyPeriod();
+    } else if (page === 'ranking' && clickPeriod(x, y)) {
+      // o período mudou e a aba pediu os dados dele
     } else if (page === 'ranking' && view === 'ranking' && inside(HELP_BUTTON, x, y)) {
       helpOpen = !helpOpen;
     } else if (inside(page === 'ranking' ? RANKING_BACK : BACK, x, y)) {
       if (page === 'ranking' && viewingMatch) viewingMatch = null;        // voltar fecha, um nível por vez: partida, corrida, lista
       else if (page === 'ranking' && selectedRace) selectedRace = null;
-      else if (page === 'ranking' && titlesSeason) titlesSeason = null;
+      else if (page === 'ranking' && titlesSeason) { titlesSeason = null; rankingSeason = null; }
       else setPage('main');
     } else if (page === 'ranking' && view === 'history') clickHistory(x, y);
     else if (page === 'ranking' && view === 'champions') clickChampions(x, y);
     else if (page === 'ranking' && view === 'stats') clickStats(x, y);
     else if (page === 'ranking' && view === 'records') records.click(x, y);
     else if (page === 'ranking' && view === 'ranking' && !helpOpen) {
-      if (clickRankingFilter(x, y)) return;
       const header = sortableColumns().find(column => inside(headerBox(column), x, y));
       if (header) { rankingSort = header.sort; return; }
       const row = (sortedRanking() ?? []).slice(0, RANKING_ROWS).find((_, i) => inside(historyRowBox(i), x, y));
@@ -284,28 +292,40 @@ export function createMainMenu({ stage, settings, net, getName = () => '', carPo
     return net.ranking && [...net.ranking].sort((a, b) => (a.ranked === false) - (b.ranked === false) || (value(b) > value(a)) - (value(b) < value(a)));
   }
 
-  // O filtro é uma semana ou um recorte de seasons: nulo (a atual), o número de uma anterior ou 'all' (geral).
-  function setRankingFilter({ week = null, season = null } = {}) {
-    rankingWeek = week;
-    rankingSeason = season;
-    net.requestRanking(week ?? '', season);
+  // O período vale para todas as abas do ranking: nulo (a season atual), o número de uma anterior ou 'all' (geral). Só o
+  // RANKING tem também as semanas. Cada aba pede ao servidor o que mostra nesse período.
+  function applyPeriod() {
+    selectedRace = viewingMatch = null;
+    historyScroll = 0;
+    if (view === 'ranking') net.requestRanking(rankingWeek ?? '', rankingSeason);
+    else if (view === 'stats') showStats(net.stats?.name ?? statsPlayer ?? getName());
+    else if (view === 'history') net.requestHistory(historyFilter ?? '', rankingSeason);
+    else if (view === 'records') net.requestRecords(rankingSeason);
+    else if (view === 'champions') titlesSeason = typeof rankingSeason === 'number' && net.champions?.some(champion => champion.season === rankingSeason && champion.titles) ? rankingSeason : null;
   }
 
-  // Da season atual, < volta pelas anteriores, depois o GERAL e as semanas (a mais nova primeiro), dando a volta.
-  function rankingFilters() {
+  function setPeriod({ week = null, season = null } = {}) {
+    rankingWeek = week;
+    rankingSeason = season;
+    applyPeriod();
+  }
+
+  // Da season atual, < volta pelas anteriores, depois o GERAL e (no RANKING) as semanas, a mais nova primeiro, dando a volta.
+  function periodOptions() {
     const current = net.season?.number ?? 1;
     const past = Array.from({ length: current - 1 }, (_, i) => ({ season: i + 1 }));
-    return [...net.rankingWeeks.map(week => ({ week })), { season: 'all' }, ...past, {}];
+    const weeks = view === 'ranking' ? net.rankingWeeks.map(week => ({ week })) : [];
+    return [...weeks, { season: 'all' }, ...past, {}];
   }
 
   // Clicar no nome volta para a season atual.
-  function clickRankingFilter(x, y) {
-    if ((rankingWeek || rankingSeason) && inside(FILTER_NAME, x, y)) { setRankingFilter(); return true; }
-    const step = inside(FILTER_PREV, x, y) ? -1 : inside(FILTER_NEXT, x, y) ? 1 : 0;
+  function clickPeriod(x, y) {
+    if ((rankingWeek || rankingSeason) && inside(PERIOD_BOXES.name, x, y)) { setPeriod(); return true; }
+    const step = inside(PERIOD_BOXES.prev, x, y) ? -1 : inside(PERIOD_BOXES.next, x, y) ? 1 : 0;
     if (!step) return false;
-    const options = rankingFilters();
+    const options = periodOptions();
     const index = options.findIndex(option => (option.week ?? null) === rankingWeek && (option.season ?? null) === rankingSeason);
-    setRankingFilter(options[(Math.max(0, index) + step + options.length) % options.length]);
+    setPeriod(options[(Math.max(0, index) + step + options.length) % options.length]);
     return true;
   }
 
@@ -324,7 +344,7 @@ export function createMainMenu({ stage, settings, net, getName = () => '', carPo
   function clickChampions(x, y) {
     if (titlesSeason) return;
     const card = championCards().find(box => inside(box, x, y));
-    if (card?.champion.titles) { titlesSeason = card.champion.season; return; }
+    if (card?.champion.titles) { titlesSeason = rankingSeason = card.champion.season; return; }
     const step = inside(CHAMPION_PREV, x, y) ? -1 : inside(CHAMPION_NEXT, x, y) ? 1 : 0;
     championPage = (championPage + step + championPages()) % championPages();
   }
@@ -379,7 +399,7 @@ export function createMainMenu({ stage, settings, net, getName = () => '', carPo
     historyFilter = name;
     historyScroll = 0;
     selectedRace = null;
-    net.requestHistory(name ?? '');
+    net.requestHistory(name ?? '', rankingSeason);
   }
 
   function clickHistory(x, y) {
@@ -599,26 +619,28 @@ export function createMainMenu({ stage, settings, net, getName = () => '', carPo
   }
 
   // Seletor com setas e nome; `clickable` diz se clicar no nome limpa o filtro. Devolve se o mouse está sobre o nome clicável.
-  function drawFilter(ctx, label, clickable) {
-    drawButton(ctx, FILTER_PREV, '<', inside(FILTER_PREV, pointer.x, pointer.y), { style: 'arrow' });
-    drawButton(ctx, FILTER_NEXT, '>', inside(FILTER_NEXT, pointer.x, pointer.y), { style: 'arrow' });
-    const hovered = clickable && !helpOpen && inside(FILTER_NAME, pointer.x, pointer.y);
-    if (clickable) markClickable(FILTER_NAME);
-    drawRowStripe(ctx, FILTER_NAME, 0, hovered);
-    const shown = fit(label, FILTER_NAME.width - 8);
-    ctxText(ctx, shown, Math.round(FILTER_NAME.x + FILTER_NAME.width / 2 - textWidth(shown) / 2), FILTER_NAME.y + 3, COLOR.selected);
+  function drawFilter(ctx, label, clickable, { prev, name, next } = FILTER_BOXES) {
+    drawButton(ctx, prev, '<', inside(prev, pointer.x, pointer.y), { style: 'arrow' });
+    drawButton(ctx, next, '>', inside(next, pointer.x, pointer.y), { style: 'arrow' });
+    const hovered = clickable && !helpOpen && inside(name, pointer.x, pointer.y);
+    if (clickable) markClickable(name);
+    drawRowStripe(ctx, name, 0, hovered);
+    const shown = fit(label, name.width - 8);
+    ctxText(ctx, shown, Math.round(name.x + name.width / 2 - textWidth(shown) / 2), name.y + 3, COLOR.selected);
     return hovered;
   }
 
   const drawFilterHint = (ctx, hint) => ctxText(ctx, hint, FILTER_NEXT.x + FILTER_NEXT.width + 10, FILTER_NAME.y + 3, COLOR.muted);
 
-  function drawRankingFilter(ctx) {
-    const filtered = Boolean(rankingWeek || rankingSeason);
-    const hovered = drawFilter(ctx, rankingWeek ? weekLabel(rankingWeek) : seasonLabel(rankingSeason), filtered);
-    const progress = net.season ? `${net.season.day}/${net.season.days} DIAS` : '';
-    const hint = hovered ? 'CLIQUE PARA VER A SEASON ATUAL' : rankingWeek ? 'SEMANA DE SEGUNDA A DOMINGO'
-      : rankingSeason === 'all' ? 'TODAS AS SEASONS SOMADAS' : rankingSeason ? 'SEASON ENCERRADA' : progress;
-    drawFilterHint(ctx, hint);
+  // Na aba RANKING, onde ficava o seletor, a explicação do período.
+  function drawRankingHint(ctx) {
+    const progress = net.season ? `${seasonLabel(null)}   ${net.season.day}/${net.season.days} DIAS` : '';
+    const hint = rankingWeek ? 'SEMANA DE SEGUNDA A DOMINGO' : rankingSeason === 'all' ? 'TODAS AS SEASONS SOMADAS' : rankingSeason ? 'SEASON ENCERRADA' : progress;
+    ctxText(ctx, hint, FILTER_PREV.x, FILTER_NAME.y + 3, COLOR.muted);
+  }
+
+  function drawPeriod(ctx) {
+    drawFilter(ctx, rankingWeek ? weekLabel(rankingWeek) : seasonLabel(rankingSeason), Boolean(rankingWeek || rankingSeason), PERIOD_BOXES);
   }
 
   function drawHistoryFilter(ctx) {
@@ -632,7 +654,7 @@ export function createMainMenu({ stage, settings, net, getName = () => '', carPo
   function drawStats(ctx) {
     panelBox(ctx, RANKING_PANEL);
     const stats = net.stats, players = net.statsPlayers;
-    const message = net.status === 'offline' ? 'SERVIDOR NAO ENCONTRADO' : !players ? 'CARREGANDO...' : !players.length ? `SEM CORRIDAS RANKEADAS: ${seasonLabel(rankingSeason)}. MUDE O FILTRO NA ABA RANKING` : '';
+    const message = net.status === 'offline' ? 'SERVIDOR NAO ENCONTRADO' : !players ? 'CARREGANDO...' : !players.length ? `SEM CORRIDAS RANKEADAS: ${seasonLabel(rankingSeason)}. MUDE O PERIODO NA BARRA DE BAIXO` : '';
     if (message) { ctxText(ctx, message, Math.round(VIEW.width / 2 - textWidth(message) / 2), RANKING_PANEL.y + 104, COLOR.text); return; }
 
     const name = stats?.name ?? statsPlayer ?? '';
@@ -742,11 +764,11 @@ export function createMainMenu({ stage, settings, net, getName = () => '', carPo
 
   // Coluna da esquerda com o TOTAL e a MEDIA por corrida: linhas de rótulo, total, média e chave. A cor de melhor e pior vai
   // na média (nas linhas que só têm um número, como as sequências, vai nele).
-  function drawTotalAndAverage(ctx, lines, rankColor) {
+  function drawTotalAndAverage(ctx, lines, rankColor, lineHeight = STATS_LINE) {
     ctxText(ctx, 'TOTAL', STATS_LEFT_VALUE, STATS_TOP, COLOR.muted);
     ctxText(ctx, 'MEDIA', STATS_LEFT_AVERAGE, STATS_TOP, COLOR.muted);
     lines.forEach((line, i) => {
-      const y = STATS_TOP + i * STATS_LINE;
+      const y = STATS_TOP + i * lineHeight;
       if (line.header) { ctxText(ctx, line.header, STATS_LEFT, y, COLOR.selected); return; }
       const [label, total, average, key] = line, color = rankColor(key) ?? COLOR.text;
       ctxText(ctx, label, STATS_LEFT, y, COLOR.muted);
@@ -769,6 +791,7 @@ export function createMainMenu({ stage, settings, net, getName = () => '', carPo
     drawTotalAndAverage(ctx, [
       { header: 'TIRO E ABATES' },
       ['ABATES', combat.kills, perRace(combat.kills, races), 'kills'],
+      ['ABATES QUALIFICADOS', combat.qualityKills ? combat.qualityKills.toFixed(1) : '-', combat.qualityKills ? perRace(combat.qualityKills, races) : '-', 'qualityKills'],
       ['ABATES PARA TRAS', combat.kills ? `${combat.backKills ?? 0} (${percent(combat.backKills ?? 0, combat.kills)})` : '-', perRace(combat.backKills ?? 0, races), 'backKills'],
       ['MORTES', combat.deaths, perRace(combat.deaths, races), 'deaths'],
       ['ABATES POR MORTE', combat.deaths ? (combat.kills / combat.deaths).toFixed(2) : combat.kills ? 'INVICTO' : '-', '', 'killDeath'],
@@ -781,7 +804,7 @@ export function createMainMenu({ stage, settings, net, getName = () => '', carPo
       ['TEMPO NA FRENTE', leadRaces && combat.leadTime != null ? `${combat.leadTime} S` : '-', combat.leadAverage == null ? '-' : `${combat.leadAverage.toFixed(1)} S`, 'leadAverage'],
       ['PARTE DA CORRIDA', '', combat.leadShare == null ? '-' : `${combat.leadShare}%`, 'leadShare'],
       ['PERDEU A PONTA', leadRaces ? combat.leadLost : '-', perRace(combat.leadLost, leadRaces ? races : 0), 'leadLost'],
-    ], rankColor);
+    ], rankColor, 12);                                 // uma linha a mais que antes: 12 px entre elas para não bater no rodapé
 
     const people = list => [0, 1, 2].map(i => (list[i]
       ? [fit(list[i].name, STATS_RIGHT_VALUE - STATS_RIGHT + 40), `${list[i].count}X`]
@@ -801,7 +824,7 @@ export function createMainMenu({ stage, settings, net, getName = () => '', carPo
     ctxText(ctx, 'MAIOR SEQ. NA CORRIDA', STATS_RIGHT, streakY, COLOR.muted);
     ctxText(ctx, String(combat.killStreak ?? 0), STATS_RIGHT_VALUE + 100, streakY, rankColor('killStreak') ?? COLOR.text);
 
-    const footer = `${races} ${races === 1 ? 'CORRIDA' : 'CORRIDAS'} COM DADOS DE COMBATE   ${seasonLabel(rankingSeason)}   SO PARTIDAS RANKEADAS`;
+    const footer = `${races} ${races === 1 ? 'CORRIDA' : 'CORRIDAS'}   ${seasonLabel(rankingSeason)}   SO PARTIDAS RANKEADAS`;
     ctxText(ctx, footer, STATS_LEFT, RANKING_PANEL.y + RANKING_PANEL.height - 14, COLOR.muted);
   }
 
@@ -883,11 +906,12 @@ export function createMainMenu({ stage, settings, net, getName = () => '', carPo
     else {
       panelBox(ctx, RANKING_PANEL);
       drawPlayerTable(ctx, RANKING_COLUMNS, sortedRanking(), rankingCells, rankingWeek || rankingSeason === 'all' ? 'NENHUMA CORRIDA RANKEADA AINDA' : `NENHUMA CORRIDA RANKEADA NA ${seasonLabel(rankingSeason)}`);
-      drawRankingFilter(ctx);
+      drawRankingHint(ctx);
     }
     drawHeading(ctx, view === 'history' ? (viewingMatch ? 'PARTIDA' : selectedRace ? 'CORRIDA' : 'HISTORICO') : view === 'champions' && titlesSeason ? 'TITULOS' : RANKING_TITLES[view], RANKING_PANEL.x + 22, RANKING_PANEL.y + 12, { align: 'left' });
     for (const tab of RANKING_TABS) drawButton(ctx, tab, tab.label, inside(tab, pointer.x, pointer.y), { style: 'tab', active: tab.view === view });
     drawButton(ctx, RANKING_BACK, '< VOLTAR', inside(RANKING_BACK, pointer.x, pointer.y));
+    drawPeriod(ctx);
     if (view === 'ranking') drawHelp(ctx);
   }
 

@@ -4,6 +4,14 @@
 
 export const PATCH_NOTES = [
   {
+    title: 'ABATES QUALIFICADOS',
+    items: [
+      'Nova linha na aba COMBATE: abates qualificados. Abater quem está bem colocado na season vale mais do que abater quem está no fim.',
+      'Cada abate pesa de 0,5 (nota 0) a 1,5 (nota 100) pela nota da vítima na season, no momento em que a corrida é gravada. A nota média pesa 1.',
+      'A nota da vítima só conta depois de 10 partidas dela na season; antes disso o abate vale 1. Só entram partidas rankeadas.',
+    ],
+  },
+  {
     title: 'MODO COLISEU',
     items: [
       'Novo modo de combate no multiplayer: na hora de criar a sala, escolha CORRIDA NORMAL ou ARENA COLISEU.',
@@ -27,8 +35,12 @@ export const PATCH_NOTES = [
   {
     title: 'TÍTULOS E LIVRO DOS RECORDES',
     items: [
-      'Seis títulos por season, cada um com um único dono: The Chosen One, Serial Killer, Hitman, Jigsaw, Indestructible e Sniper. Aparecem na sala, no TAB durante a corrida, no pódio e nas estatísticas.',
+      'Sete títulos por season, cada um com um único dono: The Chosen One, MVP, Serial Killer, Die Hard, Hitman, Jigsaw, Indestructible e Sniper. Aparecem na sala, no TAB durante a corrida, no pódio e nas estatísticas.',
+      'O MVP é o melhor jogador geral da season, a partir de 30 corridas: corrida pesa 40% (desempenho e vitórias) e o resto é combate e jogo de apoio (abates qualificados, abates por morte, mira, armadilhas, liderança e defesa).',
       'Quem tem mais de um escolhe qual mostrar: nas suas estatísticas, clique no título.',
+      'O seletor de período (season, geral e, no RANKING, semana) agora fica na barra de baixo de todas as abas do ranking: histórico, estatísticas, campeões e títulos seguem a season escolhida.',
+      'Sete recordes novos, já calculados com o histórico das seasons: desempenho de MVP, abates, abates por morte, mira, vitórias e tempo na frente numa season (as taxas a partir de 30 corridas) e vitórias numa só partida.',
+      'Quando alguém quebra um recorde numa partida rankeada, aparece um aviso para toda a sala no fim da corrida: o recorde, quem bateu, a marca nova e o dono antigo com a marca dele.',
       'Nova aba RECORDES no ranking: os donos dos títulos e os recordes do jogo, como o drift mais longo, o maior voo e a vitória por um fio.',
     ],
   },

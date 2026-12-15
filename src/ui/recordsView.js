@@ -10,7 +10,7 @@ const PAGES = [
   { page: 'records', label: 'RECORDES', x: 46, y: 62, width: 70, height: 16 },
   { page: 'titles', label: 'TITULOS', x: 119, y: 62, width: 62, height: 16 },
 ];
-const TOP = 86, ROW = 15, TITLE_ROW = 24;
+const TOP = 86, ROW = 14, TITLE_ROW = 21;
 const FOOTER_X = 46;
 const OWN_COLOR = '#6fe070';                          // o nome de quem está olhando
 const TITLE_COLUMNS = { title: 46, rule: 160, holder: 336, value: 430 };
@@ -19,20 +19,27 @@ const RECORD_COLUMNS = [42, 326], RECORD = { value: 154, holder: 204, width: 282
 
 const seconds = v => `${v.toFixed(2)} S`;
 const plain = v => String(v);
+const percent = v => `${(v * 100).toFixed(1)}%`;
 // Por coluna, na ordem em que aparecem: id (o do servidor), nome e formato da marca.
 const RECORDS = [
   [
     ['kills', 'ABATES NUMA CORRIDA', plain], ['killStreak', 'SEQUENCIA DE ABATES', plain], ['longestKill', 'ABATE MAIS DISTANTE', v => `${v} M`],
     ['shots', 'TIROS NUMA CORRIDA', plain], ['trapsScored', 'ACERTOS DE ARMADILHA', plain], ['deaths', 'MORTES NUMA CORRIDA', plain],
     ['caught', 'CAIU EM ARMADILHAS', plain], ['seasons', 'SEASONS VENCIDAS', plain], ['rating', 'DESEMPENHO DE CAMPEAO', v => v.toFixed(1)],
+    ['mvpScore', 'DESEMPENHO DE MVP', v => v.toFixed(1)],
+    ['seasonKills', 'ABATES NA SEASON', plain], ['seasonKd', 'ABATES/MORTE NA SEASON', v => v.toFixed(2)], ['seasonAim', 'MIRA NA SEASON', percent],
   ],
   [
     ['drift', 'DRIFT MAIS LONGO', seconds], ['air', 'MAIOR VOO', seconds], ['topSpeed', 'VELOCIDADE MAXIMA', v => `${v} KM/H`],
     ['finishHealth', 'VITORIA POR UM FIO', v => `${Math.ceil(v * 100)}%`], ['closest', 'CHEGADA MAIS APERTADA', seconds],
     ['widest', 'MAIOR VANTAGEM', seconds], ['winStreak', 'VITORIAS SEGUIDAS', plain], ['podiumStreak', 'PODIOS SEGUIDOS', plain],
-    ['dayWins', 'VITORIAS NUM SO DIA', plain],
+    ['dayWins', 'VITORIAS NUM SO DIA', plain], ['matchWins', 'VITORIAS NUMA PARTIDA', plain],
+    ['seasonWins', 'VITORIAS NA SEASON', plain], ['seasonLead', 'NA FRENTE NA SEASON', percent],
   ],
 ];
+
+// Nome e formato de cada recorde pelo id do servidor; o aviso de recorde quebrado usa o mesmo.
+export const RECORD_INFO = Object.fromEntries(RECORDS.flat().map(([id, label, format]) => [id, { label, format }]));
 
 const day = at => (at ? `${at.slice(8, 10)}/${at.slice(5, 7)}` : '');
 const fit = (text, width) => {
@@ -102,7 +109,7 @@ export function createRecordsView({ net, panel, getName, onPlayer }) {
 
   // Com o mouse sobre um recorde, o rodapé conta quando e onde ele foi feito.
   function footer() {
-    if (page === 'titles') return `SEASON ${net.records.season}   OS TITULOS ZERAM A CADA SEASON   MINIMO DE 10 CORRIDAS (LIDER: 5)`;
+    if (page === 'titles') return `${net.records.season === 'all' ? 'GERAL: OS TITULOS SAO DE CADA SEASON' : `SEASON ${net.records.season}`}   MINIMO DE 10 CORRIDAS (LIDER: 5, MVP: 30)`;
     const line = lines().find(row => row.name && inside(row.box, pointer.x, pointer.y));
     const detail = line && [line.season && `SEASON ${line.season}`, day(line.at), line.biome && biomeLabel(line.biome), line.other && `${line.name} X ${line.other}`];
     return detail?.filter(Boolean).join('   ') || 'RECORDES DE TODAS AS SEASONS, SO PARTIDAS RANKEADAS';
@@ -123,5 +130,5 @@ export function createRecordsView({ net, panel, getName, onPlayer }) {
     ctxText(ctx, footer(), FOOTER_X, panel.y + panel.height - 12, COLOR.muted);
   }
 
-  return { click, draw };
+  return { click, draw, page: () => page };
 }

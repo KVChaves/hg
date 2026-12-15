@@ -4,6 +4,7 @@ import { ctxText, textWidth } from '../art/font.js';
 
 export const TITLES = {
   chosen: { label: 'THE CHOSEN ONE', color: '#f0c840', rule: 'LIDER DA SEASON', value: v => `DESEMP. ${v.toFixed(1)}` },
+  mvp: { label: 'MVP', color: '#40e0b0', rule: 'MELHOR JOGADOR GERAL', value: v => `${v.toFixed(1)} PONTOS` },
   killer: { label: 'SERIAL KILLER', color: '#ff5a4a', rule: 'MAIS ABATES POR CORRIDA', value: v => `${v.toFixed(2)} / CORRIDA` },
   diehard: { label: 'DIE HARD', color: '#ff7ab8', rule: 'MAIS ABATES POR MORTE', value: v => `${v.toFixed(2)} / MORTE` },
   hitman: { label: 'HITMAN', color: '#80e0ff', rule: 'MELHOR PRECISAO', value: v => `${(v * 100).toFixed(1)}%` },

@@ -18,6 +18,7 @@ import json
 import mimetypes
 import re
 import secrets
+import shutil
 import socket
 import struct
 import sys
@@ -46,9 +47,13 @@ RANKING_LIMIT = 50
 COMBAT_COUNTS = ("kills", "backKills", "deaths", "shots", "hits", "trapsPlaced", "trapsScored", "caught")   # contadores da mensagem `combat`
 # Campos da página COMBATE no ranking; "kills" do combate vira "combatKills" e soma também no "kills" da aba GERAL.
 COMBAT_FIELDS = {"combatRaces": 0, "combatKills": 0, "backKills": 0, "deaths": 0, "shots": 0, "hits": 0, "trapsPlaced": 0, "trapsScored": 0, "caught": 0,
-                 "killStreak": 0, "longestKill": 0, "victims": dict, "killers": dict, "causes": dict, "weapons": dict, "leadRaces": 0, "leadTime": 0.0, "leadLost": 0, "leadRaceTime": 0.0}
+                 "killStreak": 0, "longestKill": 0, "qualityKills": 0.0, "victims": dict, "killers": dict, "causes": dict, "weapons": dict, "leadRaces": 0, "leadTime": 0.0, "leadLost": 0, "leadRaceTime": 0.0}
 KILL_CAUSES = ("shot", "ram", "fire", "splash", "other")
 COMBAT_RECORDS = ("killStreak", "longestKill")     # recordes de uma corrida: guardam o maior valor, não somam
+QUALITY_MIN_MATCHES = 10                           # partidas na season para a nota de um jogador pesar o abate dele; antes disso o abate vale 1
+QUALITY_WEIGHT_MIN, QUALITY_WEIGHT_SPAN = 0.5, 1.0   # peso do abate = 0,5 (nota 0) a 1,5 (nota 100); a nota média (50) pesa 1
+RECORD_LOWER_WINS = ("finishHealth", "closest")   # recordes em que a menor marca é a melhor; nos outros vale a maior
+RECORD_PRECISION = {"mvpScore": 1, "rating": 1, "seasonKd": 2, "drift": 2, "air": 2, "closest": 2, "widest": 2, "finishHealth": 2}   # casas que o jogo mostra: só passar disso não quebra recorde
 MAX_KILL_DISTANCE = 500                            # metros; folga sobre o maior alcance de arma
 RACE_MARKS = {"drift": 600, "air": 60, "topSpeed": 600, "finishHealth": 1}   # marcas só do livro dos recordes e o teto de cada
 MAX_COMBAT_COUNT = 5000                            # teto de qualquer contador numa corrida
@@ -295,6 +300,8 @@ class Ranking:
     def __init__(self, path=None):          # sem arquivo: ranking só em memória (o de uma semana)
         self.path = path
         self.players = merged(load_players(path)) if path else {}
+        if path and self.backfill_quality_kills():
+            self.save()
 
     def entry(self, name):
         known = next((key for key in self.players if key.casefold() == name.casefold()), name)
@@ -310,9 +317,42 @@ class Ranking:
         entry["leadLost"] += lost
         entry["leadRaceTime"] += race_time
 
-    def record_combat(self, name, stats):
+    def quality_ratings(self):
+        """Nota da season (0 a 100) de quem já jogou partidas suficientes para pesar o abate, por nome em minúsculas.
+        O servidor tira essa foto ao gravar a corrida, antes de somar o resultado dela."""
+        return {name.casefold(): 100 * entry["score"] / entry["races"] for name, entry in self.players.items()
+                if entry.get("races", 0) > 0 and entry.get("matches", 0) >= QUALITY_MIN_MATCHES}
+
+    def backfill_quality_kills(self):
+        """Registros de antes do abate qualificado não têm o campo: calcula o total a partir das vítimas de cada um, com a
+        nota que a season tem hoje (o ranking só guarda totais por vítima, não corrida a corrida). Roda uma vez por
+        registro, ao carregar o arquivo; antes de gravar guarda uma cópia do original. Devolve se mudou alguma coisa."""
+        missing = [entry for entry in self.players.values() if "qualityKills" not in entry]
+        if not missing:
+            return False
+        ratings = self.quality_ratings()
+        for entry in missing:
+            entry["qualityKills"] = round(self.quality_kills({"victims": entry.get("victims", {}), "kills": entry.get("combatKills", 0)}, ratings), 3)
+        backup = self.path.with_name(self.path.name + ".antes-do-qualificado")
+        if self.path.exists() and not backup.exists():
+            shutil.copy2(self.path, backup)
+        return True
+
+    @staticmethod
+    def quality_kills(stats, ratings):
+        """Abates ponderados pela nota da vítima. Vítima sem nota na foto (poucas partidas) e abate sem vítima nomeada valem 1."""
+        named = 0
+        total = 0.0
+        for victim, count in stats["victims"].items():
+            rating = ratings.get(victim.casefold())
+            total += count * (1 if rating is None else QUALITY_WEIGHT_MIN + QUALITY_WEIGHT_SPAN * rating / 100)
+            named += count
+        return total + max(0, stats["kills"] - named)
+
+    def record_combat(self, name, stats, ratings=None):
         entry = self.entry(name)
         entry["combatRaces"] += 1
+        entry["qualityKills"] = round(entry["qualityKills"] + self.quality_kills(stats, ratings or {}), 3)
         entry["kills"] += stats["kills"]
         for field in COMBAT_COUNTS:
             entry["combatKills" if field == "kills" else field] += stats[field]
@@ -500,6 +540,7 @@ class Room:
         self.weapon_draft = False           # sorteio de armas entre a votação do mapa e a garagem (o admin liga na sala)
         self.phase = "lobby"
         self.live = None                     # corrida rankeada em andamento: quem largou (id -> nome) e quem abandonou
+        self.quality_ratings = {}            # foto das notas da season ao gravar a última corrida rankeada (peso do abate qualificado)
         self.combat_pending = set()          # quem correu a última corrida rankeada e ainda pode mandar as estatísticas de combate
         self.last_race = None                # quando, onde e em que season foi essa corrida, para o livro dos recordes
         self.last_winner = ""                # quem a venceu (casefold)
@@ -597,7 +638,32 @@ class Lobby:
         self.record_book = RecordBook(RECORDS_FILE)
         self.refresh_leader()
         self.legacy_rows = legacy_table(load_players(LEGACY_RANKING_FILE))
+        self.record_snapshot = self.records_now()       # os recordes como estão: o próximo que passar deles é aviso para a sala
         self.chat = collections.deque(maxlen=CHAT_LOG)   # chat global: todos os conectados leem tudo, em sala ou fora dela
+
+    def records_now(self):
+        """Todos os recordes que têm dono agora, por id (os mesmos da aba RECORDES)."""
+        history = self.all_history()
+        seasons = {number: self.ranking_for(number).players for number in range(1, self.seasons.number + 1)}
+        rows = race_records(self.record_book, seasons) + career_records(history, self.seasons.champions) + track_records(history)
+        return {row["id"]: row for row in rows if row.get("name")}
+
+    def announce_records(self, room):
+        """Compara os recordes com os de antes e avisa a sala (jogadores e espectadores) de cada um que foi batido: quem
+        bateu, a marca nova e quem era o dono antigo com a marca dele. A primeira marca de um recorde sem dono também conta."""
+        now = self.records_now()
+        before, self.record_snapshot = self.record_snapshot, now
+        broken = []
+        for record, row in now.items():
+            old = before.get(record)
+            sign = -1 if record in RECORD_LOWER_WINS else 1
+            digits = RECORD_PRECISION.get(record, 3)
+            if old is None or sign * round(row["value"], digits) > sign * round(old["value"], digits):
+                broken.append({"id": record, "name": row["name"], "value": row["value"],
+                               "old": {"name": old["name"], "value": old["value"]} if old else None})
+        if broken:
+            for member in room.members + room.spectators:
+                member.send({"t": "records_broken", "items": broken})
 
     def refresh_leader(self):
         """Quem está em 1º (com posição) no ranking da season atual ganha a coroa; atualiza também os títulos de cada um."""
@@ -971,6 +1037,7 @@ class Lobby:
                 humans.append((name, position, result, racers[-1]["time"]))
         if not humans:
             return
+        room.quality_ratings = self.ranking.quality_ratings()
         for name, position, result, seconds in humans:
             self.ranking.record_race(name, position, len(field))
             if name.casefold() not in room.counted:   # a partida conta já na primeira corrida do jogador nela
@@ -989,9 +1056,11 @@ class Lobby:
         room.last_winner = racers[0]["name"].casefold()
         self.append_history({"at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "room": room.name, "match": room.match_id, "n": room.race_no, "season": self.seasons.number,
                              "biome": clean_text(biome, 20), "racers": racers})
+        self.announce_records(room)
 
     @staticmethod
-    def find_history(player=None, match=None):
+    def find_history(player=None, match=None, season=None):
+        """`season`: o número de uma season para só ver as corridas dela (nulo ou "all": todas)."""
         found = []
         wanted = player.casefold() if player else None
         try:
@@ -1002,6 +1071,8 @@ class Lobby:
                     except ValueError:
                         continue                  # linha cortada por uma queda: ignora e segue
                     if match and entry.get("match") != match:
+                        continue
+                    if isinstance(season, int) and season_of(entry) != season:
                         continue
                     if wanted and not any(racer.get("name", "").casefold() == wanted for racer in entry.get("racers", [])):
                         continue
@@ -1038,7 +1109,7 @@ class Lobby:
     # Quantidades que se acumulam (abates, mortes, armadilhas...) são comparadas pela média por corrida, não pelo total.
     BEST_DIRECTION = {"rating": 1, "wins": 1, "podiumRate": 1, "average": -1, "winStreak": 1, "podiumStreak": 1, "gap": -1}
     BEST_COMBAT_DIRECTION = {"kills": 1, "killStreak": 1, "backKills": 1, "deaths": -1, "killDeath": 1, "accuracy": 1, "trapsPlaced": 1,
-                             "trapsScored": 1, "caught": -1, "leadShare": 1, "leadAverage": 1, "leadLost": -1, "longestKill": 1}
+                             "trapsScored": 1, "caught": -1, "qualityKills": 1, "leadShare": 1, "leadAverage": 1, "leadLost": -1, "longestKill": 1}
 
     @staticmethod
     def comparable(stats):
@@ -1051,6 +1122,7 @@ class Lobby:
         mine = {key: combat.get(key) for key in Lobby.BEST_COMBAT_DIRECTION}
         for key in ("kills", "backKills", "deaths", "trapsPlaced", "trapsScored", "caught"):
             mine[key] = combat[key] / combat["races"]
+        mine["qualityKills"] = combat["qualityKills"] / combat["races"] if combat["qualityKills"] else None   # corridas de antes da estatística não têm
         mine["leadLost"] = combat["leadLost"] / combat["races"] if combat["leadRaces"] else None
         mine["killDeath"] = combat["kills"] / combat["deaths"] if combat["deaths"] else None
         mine["accuracy"] = combat["hits"] / combat["shots"] if combat["shots"] else None
@@ -1142,7 +1214,7 @@ class Lobby:
         lead_races = get("leadRaces")
         favorite = max(entry.get("weapons", {}).items(), key=lambda item: item[1], default=None)
         return {
-            "races": get("races") if get("combatRaces") else 0, "killStreak": get("killStreak"), "longestKill": get("longestKill") or None, "kills": get("combatKills"), "backKills": get("backKills"), "deaths": get("deaths"),
+            "races": get("races") if get("combatRaces") else 0, "killStreak": get("killStreak"), "longestKill": get("longestKill") or None, "kills": get("combatKills"), "qualityKills": round(get("qualityKills"), 1), "backKills": get("backKills"), "deaths": get("deaths"),
             "shots": get("shots"), "hits": get("hits"), "trapsPlaced": get("trapsPlaced"), "trapsScored": get("trapsScored"), "caught": get("caught"),
             "victims": top(entry.get("victims", {})), "killers": top(entry.get("killers", {})),
             "causes": {cause: entry.get("causes", {}).get(cause, 0) for cause in KILL_CAUSES},
@@ -1195,12 +1267,13 @@ class Lobby:
         if stats is None:
             return
         room.combat_pending.discard(client.name.casefold())
-        self.ranking.record_combat(client.name, stats)
+        self.ranking.record_combat(client.name, stats, room.quality_ratings)
         self.ranking.save()
         if client.name.casefold() != room.last_winner:
             stats["finishHealth"] = 0                # "por um fio" é só de quem venceu
         self.record_book.update(client.name, stats, room.last_race)
         self.refresh_and_publish()
+        self.announce_records(room)
 
     def on_stats(self, client, message):
         self.roll_season()
@@ -1215,13 +1288,26 @@ class Lobby:
                                                         if title["name"].casefold() == known.casefold()]
         client.send({"t": "stats", "players": players, "stats": stats})
 
-    def on_records(self, client, _message):
-        """Os títulos da season atual e o livro dos recordes (todas as seasons)."""
+    def titles_of(self, scope):
+        """Os títulos e os donos da season pedida: a atual ao vivo, as encerradas como ficaram; no geral não há."""
+        if scope == "all":
+            return []
+        if scope == self.seasons.number:
+            return season_titles(self.ranking.players, self.ranking.table())
+        champion = next((champion for champion in self.seasons.champions if champion["season"] == scope), None)
+        if champion and "titles" in champion:
+            return champion["titles"]
+        ranking = self.ranking_for(scope)
+        return season_titles(ranking.players, ranking.table())
+
+    def on_records(self, client, message):
+        """Os títulos da season pedida (a atual, sem `season`) e o livro dos recordes (todas as seasons)."""
         self.roll_season()
         history = self.all_history()
+        scope = self.season_scope(message.get("season"))
         seasons = {number: self.ranking_for(number).players for number in range(1, self.seasons.number + 1)}
-        client.send({"t": "records", "season": self.seasons.number,
-                     "titles": season_titles(self.ranking.players, self.ranking.table()),
+        client.send({"t": "records", "season": scope,
+                     "titles": self.titles_of(scope),
                      "race": race_records(self.record_book, seasons), "track": track_records(history),
                      "career": career_records(history, self.seasons.champions)})
 
@@ -1236,9 +1322,10 @@ class Lobby:
 
     def on_history(self, client, message):
         player, match = clean_text(message.get("player"), NAME_LENGTH), clean_text(message.get("match"), 12)
-        reply = {"t": "history", "races": self.find_history(player or None, match or None)}
+        scope = self.season_scope(message.get("season"))   # sem season: a atual; a partida pedida pelo número não depende dela
+        reply = {"t": "history", "races": self.find_history(player or None, match or None, None if match else scope)}
         if not match:
-            reply["players"] = self.history_players(self.all_history())
+            reply["players"] = self.history_players(self.history_for(scope))
         if player:
             reply["player"] = player
         if match:

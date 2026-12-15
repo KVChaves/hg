@@ -12,9 +12,47 @@ TITLE_STATS = (
     ("indestructible", lambda e: e.get("deaths", 0) / e["races"], -1),
     ("sniper", lambda e: e.get("longestKill", 0), 1),
 )
-TITLE_IDS = ("chosen",) + tuple(title for title, _, _ in TITLE_STATS)
+TITLE_IDS = ("chosen", "mvp") + tuple(title for title, _, _ in TITLE_STATS)
 
-LATE_TITLES = ("diehard",)      # criados depois da season 1: o servidor os acrescenta nas seasons já encerradas
+LATE_TITLES = ("diehard", "mvp")      # criados depois da season 1: o servidor os acrescenta nas seasons já encerradas
+
+
+MVP_MIN_RACES = 30             # corridas na season para entrar na disputa do MVP
+# Fundamentos do MVP e o peso de cada um (soma 100). Dentro da season, cada medida vai de 0 (o pior jogador) a 100 (o melhor).
+MVP_WEIGHTS = {"race": 40, "kills": 15, "efficiency": 15, "aim": 10, "traps": 10, "lead": 5, "defense": 5}
+
+
+def all_around(players):
+    """Pontuação geral (0 a 100) de quem disputa o MVP: {nome: pontos}. Mede todos os fundamentos, e a corrida pesa mais:
+    corrida (nota do ranking e taxa de vitória), abates qualificados por corrida, abates por morte, mira, armadilhas que
+    pegaram alguém por corrida, liderança (tempo na frente e pontas perdidas) e defesa (quedas em armadilha).
+    Sem pelo menos dois disputando não há com quem comparar e o dicionário vem vazio."""
+    pool = {name: entry for name, entry in players.items() if entry.get("races", 0) >= MVP_MIN_RACES and entry.get("combatRaces", 0)}
+    if len(pool) < 2:
+        return {}
+    measures = {}
+    for name, e in pool.items():
+        races = e["races"]
+        measures[name] = {
+            "rating": 100 * e.get("score", 0) / races, "wins": 100 * e.get("wins", 0) / races,
+            "kills": e.get("qualityKills", 0) / races, "kd": e.get("combatKills", 0) / max(1, e.get("deaths", 0)),
+            "aim": e.get("hits", 0) / e["shots"] if e.get("shots") else 0, "traps": e.get("trapsScored", 0) / races,
+            "front": 100 * e.get("leadTime", 0) / e["leadRaceTime"] if e.get("leadRaceTime") else 0,
+            "lost": e.get("leadLost", 0) / races, "caught": e.get("caught", 0) / races,
+        }
+
+    def scaled(key, lower_is_better=False):
+        values = [m[key] for m in measures.values()]
+        low, high = min(values), max(values)
+        if high == low:
+            return dict.fromkeys(measures, 50.0)
+        return {name: 100 * ((high - m[key]) if lower_is_better else (m[key] - low)) / (high - low) for name, m in measures.items()}
+
+    rating, wins, kills, kd, aim, traps, front, lost, caught = (
+        scaled("rating"), scaled("wins"), scaled("kills"), scaled("kd"), scaled("aim"), scaled("traps"), scaled("front"), scaled("lost", True), scaled("caught", True))
+    parts = {name: {"race": 0.6 * rating[name] + 0.4 * wins[name], "kills": kills[name], "efficiency": kd[name], "aim": aim[name],
+                    "traps": traps[name], "lead": 0.6 * front[name] + 0.4 * lost[name], "defense": caught[name]} for name in measures}
+    return {name: sum(parts[name][key] * weight for key, weight in MVP_WEIGHTS.items()) / sum(MVP_WEIGHTS.values()) for name in measures}
 
 
 def season_titles(players, table):
@@ -32,7 +70,11 @@ def season_titles(players, table):
         if ranked:
             value, _, name = min(ranked, key=lambda row: (-direction * row[0], -row[1], row[2].casefold()))
             titles.append({"id": title, "name": name, "value": round(value, 3)})
-    return titles
+    scores = all_around(players)
+    if scores:                                   # empate fica com quem tem mais corridas
+        name = max(scores, key=lambda key: (round(scores[key], 6), players[key]["races"]))
+        titles.append({"id": "mvp", "name": name, "value": round(scores[name], 1)})
+    return sorted(titles, key=lambda title: TITLE_IDS.index(title["id"]))
 
 
 # Recordes de uma única corrida: (id, valor tirado das estatísticas dela; 0 não conta, 1 = maior é melhor, -1 = menor)
@@ -84,6 +126,37 @@ def race_records(book, seasons):
                     if entry.get(record, 0) > (best["value"] if best else 0):
                         best = {"name": name, "value": entry[record], "season": season}
         rows.append({**(best or {}), "id": record})
+    return rows + season_records(seasons)
+
+
+def season_records(seasons):
+    """Recordes de uma season inteira, tirados dos rankings (valem para as seasons já encerradas também). Os de taxa só contam
+    com MVP_MIN_RACES corridas na season. `seasons`: número -> registros do ranking daquela season."""
+    # id -> (valor de um jogador na season ou None, precisa das corridas mínimas)
+    measures = {
+        "seasonKills": (lambda e: e.get("combatKills", 0), False),
+        "seasonKd": (lambda e: e.get("combatKills", 0) / max(1, e.get("deaths", 0)) if e.get("combatRaces") else None, True),
+        "seasonAim": (lambda e: e.get("hits", 0) / e["shots"] if e.get("shots") else None, True),
+        "seasonWins": (lambda e: e.get("wins", 0), False),
+        "seasonLead": (lambda e: e["leadTime"] / e["leadRaceTime"] if e.get("leadRaceTime") else None, True),
+    }
+    rows = []
+    for record, (value_of, needs_races) in measures.items():
+        best = None
+        for season, players in sorted(seasons.items()):
+            for name, entry in sorted(players.items(), key=lambda item: item[0].casefold()):
+                if needs_races and entry.get("races", 0) < MVP_MIN_RACES:
+                    continue
+                value = value_of(entry)
+                if value and (best is None or value > best["value"]):
+                    best = {"name": name, "value": round(value, 3), "season": season}
+        rows.append({**(best or {}), "id": record})
+    best = None                                  # a maior pontuação de MVP de todas as seasons (a nota vale dentro da season dela)
+    for season, players in sorted(seasons.items()):
+        for name, score in sorted(all_around(players).items(), key=lambda item: item[0].casefold()):
+            if best is None or score > best["value"]:
+                best = {"name": name, "value": round(score, 1), "season": season}
+    rows.append({**(best or {}), "id": "mvpScore"})
     return rows
 
 
@@ -112,6 +185,7 @@ def career_records(history, champions):
         return {"id": record, "name": name, "value": value} if value else {"id": record}
 
     wins, podiums, day_wins = {}, {}, {}        # nome (casefold) -> [atual, melhor, nome]; (nome, dia) -> [vitórias, nome]
+    match_wins = {}                              # (partida, nome) -> [vitórias, nome, season, quando]
     for race in history:
         for racer in race.get("racers", []):
             if not racer.get("human"):
@@ -121,6 +195,10 @@ def career_records(history, champions):
                 streak = streaks.setdefault(key, [0, 0, racer["name"]])
                 streak[0] = streak[0] + 1 if counted else 0
                 streak[1] = max(streak[1], streak[0])
+            if racer["position"] == 1 and race.get("match"):
+                in_match = match_wins.setdefault((race["match"], key), [0, racer["name"], race.get("season", 1), None])
+                in_match[0] += 1
+                in_match[3] = race.get("at")
             if racer["position"] == 1:
                 day = day_wins.setdefault((key, str(race.get("at"))[:10]), [0, racer["name"]])
                 day[0] += 1
@@ -130,7 +208,9 @@ def career_records(history, champions):
         titles[champion["name"]] = titles.get(champion["name"], 0) + 1
     best_season = max(champions, key=lambda champion: champion.get("rating", 0), default=None)
 
+    best_match = max(match_wins.values(), key=lambda item: item[0], default=None)
     return [
+        {"id": "matchWins", "name": best_match[1], "value": best_match[0], "season": best_match[2], "at": best_match[3]} if best_match else {"id": "matchWins"},
         top("seasons", titles.items()),
         {"id": "rating", "name": best_season["name"], "value": best_season["rating"], "season": best_season["season"]} if best_season else {"id": "rating"},
         top("winStreak", ((name, best) for _, best, name in wins.values())),

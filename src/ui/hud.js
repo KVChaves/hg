@@ -119,7 +119,7 @@ function paintDamageBand(width, height, edgeAt) {
   return band;
 }
 
-export function createHud(canvas, { arena, chat, matchTable, isTableHeld, isRankingHeld, killFeed, pause, scope, featFeed, mainMenu, multiplayer, podium, matchSetup, results, voteScreen, draftScreen, matchLabel, biomeName, mapBest = () => null, biomeChallenge = () => [], race, weapon, hands, garage, workshop, windowView, spectator, spectatorExit, isLocked, combat, car, activeCamera, opponents, isBehindCabin, isInSmoke, roadsideHelp, traps, powerStatus = () => [], showHunterMarks = () => false, settings, netPing = () => null, touch = null, carSpecOf = () => null, portraits = () => null }) {
+export function createHud(canvas, { arena, chat, matchTable, isTableHeld, isRankingHeld, killFeed, pause, scope, featFeed, mainMenu, multiplayer, podium, matchSetup, results, voteScreen, draftScreen, recordBanner = { draw() {} }, matchLabel, biomeName, mapBest = () => null, biomeChallenge = () => [], race, weapon, hands, garage, workshop, windowView, spectator, spectatorExit, isLocked, combat, car, activeCamera, opponents, isBehindCabin, isInSmoke, roadsideHelp, traps, powerStatus = () => [], showHunterMarks = () => false, settings, netPing = () => null, touch = null, carSpecOf = () => null, portraits = () => null }) {
   canvas.width = VIEW.width;
   canvas.height = VIEW.height;
   const gridPortrait = racer => { const spec = carSpecOf(racer); return spec && portraits(spec); };
@@ -380,6 +380,7 @@ export function createHud(canvas, { arena, chat, matchTable, isTableHeld, isRank
     touch?.draw(ctx);
     if (isRankingHeld()) mainMenu.drawSeasonRanking(ctx);
     else if (isTableHeld()) matchTable.draw(ctx);
+    recordBanner.draw(ctx);
     chat.draw(ctx);
   };
 }

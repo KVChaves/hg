@@ -57,6 +57,7 @@ import { createGarageScreen } from './ui/garage/garageScreen.js';
 import { createFeatFeed } from './ui/featFeed.js';
 import { createFeats } from './ui/feats.js';
 import { createKillFeed } from './ui/killFeed.js';
+import { createRecordBanner } from './ui/recordBanner.js';
 import { createHands } from './ui/hands.js';
 import { createScope } from './ui/scope.js';
 import { createPauseMenu } from './ui/pauseMenu.js';
@@ -145,6 +146,7 @@ function matchKillsOf(name) {
   return match.killsOf(name, live) + (live === null ? 0 : raceKills.get(name) ?? 0);
 }
 const killFeed = createKillFeed();
+const recordBanner = createRecordBanner({ getName: () => playerName });
 
 // Todo carro destruído com autor vira linha no feed; se foi o jogador, a tela de destruído mostra quem foi.
 function announceDestruction(victim, killer) {
@@ -659,7 +661,7 @@ setupMobileShell({ onHidden: () => { if (inRaceView() && !spectator.active) paus
 const isHeld = action => Boolean(keys[action]) && !(garage.isTyping() || multiplayer.isTyping() || chat.isOpen());
 let rankingWasHeld = false;                          // o ranking é pedido de novo a cada aperto
 const gridPortraits = createCarPortraits(renderer, GRID_PORTRAIT.width, GRID_PORTRAIT.height);
-const drawHud = createHud(hudCanvas, { arena, touch, portraits: gridPortraits, carSpecOf: racer => (racer.isPlayer ? garage.carSpec() : racer.carSpec ?? racer.livery ?? null), netPing: () => net.ping, settings, chat, matchTable, isTableHeld: () => isHeld('scoreboard'), isRankingHeld: () => isHeld('ranking'), killFeed, pause, scope, featFeed, mainMenu, multiplayer, podium, matchSetup, results, voteScreen, draftScreen, matchLabel: () => (arena.active ? 'COMBATE' : `CORRIDA ${match ? match.currentRace : 1} DE ${match ? match.raceCount : 1}`), biomeName: () => biome.name, mapBest: () => (net.mapBest?.biome === biome.id ? net.mapBest : null), biomeChallenge: () => biome.challenge ?? [], race, weapon, hands, garage, workshop, windowView, spectator, spectatorExit: () => (race.watching ? 'ESPACO SAIR' : online.active ? 'ESPACO IR PARA A GARAGEM' : 'ESPACO VER RESULTADOS'), isLocked, combat, car, roadsideHelp, traps, powerStatus, opponents, activeCamera: () => (spectator.active ? spectator.camera : camera), isBehindCabin: (x, y, z) => !spectator.active && cabin.isBehindCabin(x, y, z), isInSmoke,
+const drawHud = createHud(hudCanvas, { arena, touch, portraits: gridPortraits, carSpecOf: racer => (racer.isPlayer ? garage.carSpec() : racer.carSpec ?? racer.livery ?? null), netPing: () => net.ping, settings, chat, matchTable, isTableHeld: () => isHeld('scoreboard'), isRankingHeld: () => isHeld('ranking'), killFeed, pause, scope, featFeed, mainMenu, multiplayer, podium, matchSetup, results, voteScreen, draftScreen, recordBanner, matchLabel: () => (arena.active ? 'COMBATE' : `CORRIDA ${match ? match.currentRace : 1} DE ${match ? match.raceCount : 1}`), biomeName: () => biome.name, mapBest: () => (net.mapBest?.biome === biome.id ? net.mapBest : null), biomeChallenge: () => biome.challenge ?? [], race, weapon, hands, garage, workshop, windowView, spectator, spectatorExit: () => (race.watching ? 'ESPACO SAIR' : online.active ? 'ESPACO IR PARA A GARAGEM' : 'ESPACO VER RESULTADOS'), isLocked, combat, car, roadsideHelp, traps, powerStatus, opponents, activeCamera: () => (spectator.active ? spectator.camera : camera), isBehindCabin: (x, y, z) => !spectator.active && cabin.isBehindCabin(x, y, z), isInSmoke,
   // Visor de caçador: as marcas aparecem com a visão prejudicada (tinta, fumaça, escuridão, tempestade, chuva ou neblina, noite).
   showHunterMarks: () => partPowers.huntsInDark() && (car.effects.paint > 0 || car.effects.smoke > 0 || darkness.level > 0.3 || sandstorm.level > 0.3 || weather.level > 0.3 || Boolean(biome?.night)) });
 const inMenus = () => pause.isOpen || mainMenu.isOpen || multiplayer.isOpen || podium.isOpen || matchSetup.isOpen || results.isOpen || voteScreen.isOpen || draftScreen.isOpen || garage.isOpen || workshop.isOpen;
@@ -844,6 +846,7 @@ function introduce() {
   });
 }
 net.onChampions = () => garage.refreshLook();
+net.onRecordsBroken = items => recordBanner.push(items);
 introduce();                                         // o chat é global: conecta já na abertura do jogo
 net.onChat = message => { if (message.name !== playerName && message.name !== race.field[0]?.name) audio.playMessage(); };   // mensagem dos outros
 net.onStarted = room => {
