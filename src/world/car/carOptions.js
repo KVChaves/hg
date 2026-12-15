@@ -77,9 +77,10 @@ const PART_LOOKS = {
   tire: {
     street: { width: 1, radius: 1 }, studded: { width: 1.12, radius: 1.04 }, charged: { width: 1.25, radius: 1 },
     steel: { width: 1.15, radius: 1.1 }, launch: { width: 1.4, radius: 1 }, blaze: { width: 1.2, radius: 1.02 },
+    kinetic: { width: 1.3, radius: 1.03 }, chaser: { width: 1.12, radius: 1.04 }, dash: { width: 1.4, radius: 1 },
   },
-  height: { stock: 0, pendulum: -0.06, counterweight: -0.03, hydraulic: 0.05, damper: 0.07, heavy: 0.02, light: -0.09, wake: -0.11, active: 0.03, underplate: -0.05 },
-  glass: { clear: 0, hunter: 0.3, butcher: 0.12, chase: 0.25, rearGuard: 0.2, podium: 0.18, laminated: 0.45, impactGlass: 0.22 },
+  height: { stock: 0, pendulum: -0.06, counterweight: -0.03, hydraulic: 0.05, damper: 0.07, heavy: 0.02, light: -0.09, wake: -0.11, active: 0.03, underplate: -0.05, longTravel: 0.06, gyro: -0.03, ambush: 0.02 },
+  glass: { clear: 0, hunter: 0.3, butcher: 0.12, chase: 0.25, rearGuard: 0.2, podium: 0.18, laminated: 0.45, impactGlass: 0.22, scope: 0.3, closeGlass: 0.15, markGlass: 0.2 },
 };
 const PART_COLORS = { bumper: 0x34343a, tire: 0x0a0a0c, glass: 0x3a3c44, exhaust: 0x2a2a2e, core: 0x3a3e46 };
 const PART_SLOT_NAMES = { bumper: 'CHOQUE', tire: 'PNEU', glass: 'VIDRO', height: 'ALTURA', exhaust: 'ESCAPE', core: 'NUCLEO' };

@@ -340,6 +340,25 @@ GLASS.impactGlass = ({ bar }, { shape }) => {
   }
 };
 
+// Peças novas que reaproveitam o desenho de peças que saíram do jogo.
+TIRE_DETAILS.kinetic = TIRE_DETAILS.charged;
+TIRE_DETAILS.chaser = TIRE_DETAILS.studded;
+TIRE_DETAILS.dash = TIRE_DETAILS.launch;
+SUSPENSION.ambush = SUSPENSION.counterweight;
+SUSPENSION.longTravel = SUSPENSION.hydraulic;
+SUSPENSION.gyro = SUSPENSION.pendulum;
+GLASS.scope = GLASS.rearGuard;
+GLASS.closeGlass = GLASS.butcher;
+
+// Alvo marcado: mira vermelha no alto do para-brisa e um LED de alvo na coluna.
+GLASS.markGlass = ({ box, add }, { shape }) => {
+  const { front, roofFront } = shape.greenhouse;
+  const y = (front.y + roofFront.y) / 2 + 0.1, z = (front.z + roofFront.z) / 2 - 0.04;
+  add(new THREE.TorusGeometry(0.09, 0.014, 4, 12), RED, { position: [0, y, z], rotation: [0.9, 0, 0] });
+  box(0.2, 0.014, 0.014, RED, [0, y, z], [0.9, 0, 0]);
+  box(0.014, 0.014, 0.2, RED, [0, y, z], [0.9, 0, 0]);
+};
+
 // Detalhes presos à carroceria: suspensão e vidro, na forma do modelo escolhido.
 export function createBodyAddons({ model, heightKind, glassKind, accent }) {
   const parts = createPartSet(), extras = { shape: CAR_SHAPES[model] ?? CAR_SHAPES.coupe, accent };

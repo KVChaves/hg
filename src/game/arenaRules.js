@@ -19,7 +19,7 @@ export const isArenaRoom = room => room?.config?.mode === 'arena';
 export const arenaReserveFactor = ammo => upgradeFactor('ammo', maxUpgradeLevel('ammo')) * (ammo || 100) / 100;
 
 // Bot na arena: a arma dele sem peças, nenhum item e o carro sem melhorias.
-export const arenaProfile = profile => ({ ...profile, weaponParts: undefined, parts: undefined, trunk: {}, traps: [], upgrades: { life: 0, nitro: 0, ammo: 0, extinguisher: 0 } });
+export const arenaProfile = profile => ({ ...profile, weaponParts: undefined, parts: undefined, trunk: {}, traps: [], upgrades: { nitro: 0, ammo: 0, extinguisher: 0 } });
 
 const SPAWN_INSET = 9, SPAWN_CHOICES = 12;
 

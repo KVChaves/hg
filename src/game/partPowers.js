@@ -2,7 +2,7 @@ import { CAR_MAX_HP } from '../config.js';
 import { wrapDistance } from '../world/track.js';
 import { damageOpponent } from './opponents.js';
 import { DRIFT_TRAIL, PYRE, TRAIL_FIRE } from './trapTypes.js';
-import { POWER_VALUES } from './weaponParts.js';
+import { RANGE_BANDS } from './weaponParts.js';
 
 // Poderes das peças do carro do jogador (game/carUpgrades.js): o que depende do momento da corrida, como curar ao bater,
 // queimar vida no nitro ou explodir ao ser destruído. Os números fixos das peças ficam em `car.parts`; aqui fica o estado
@@ -26,10 +26,13 @@ const ACTIVE_GUARD_TIME = 3, ACTIVE_GUARD_WAIT = 10, IMPACT_GLASS_WAIT = 8;
 const PREDATOR_TIME = 6, PREDATOR_STACKS = 3;
 const MARTYR_REACH = 14, MARTYR_EDGE_SHARE = 0.4;
 const BUTCHER_MAX = 0.2, BEHIND_PENALTY = 0.1;       // vidro carniceiro (teto); as miras pioram 10% no lado oposto
-const BULLET_MARK_BONUS = 0.15, RAM_MARK_BONUS = 0.4;   // marcador de colisão (tiros) e munição marcadora (batidas)
+const BULLET_MARK_BONUS = 0.15;                      // marcador de colisão (tiros)
 const SHOVE_SPEED_SHARE = 0.3, SHOVE_SHAKE = 2.2, SHOVE_BOT_SLOW = 0.7;
 const CRASH_NITRO_PER_HP = 0.01;                     // carga reativa: cada ponto de dano levado vira 1% do tanque (vezes a fração da peça)
 const SAW_SLOW = 0.8;                                // a serra freia o próprio carro (por segundo de contato)
+const TRAP_MARK_TIME = 6, AMBUSH_TIME = 4, AMBUSH_REACH = 40, MIRROR_REACH = 40, CLOSE_REACH = 30, BURST_TIME = 1.5;   // alvo marcado, freio de emboscada, espelho, corpo a corpo, bote
+const TRAP_CATCH_WAIT = 4;                           // emboscador: tempo entre uma recompensa e a outra
+const EXECUTE_BELOW = 0.25;                           // carrasco: alvo com menos dessa fração de vida
 const FLUSH_TIME = 0.25;                             // o dano contínuo (serra, pneus) sai em pacotes para não lotar a rede
 
 export function createPartPowers({ car, race, traps, getWeapon, onDestroyed, onSelfDestroyed, onBlast, sendNitroDrain }) {
@@ -37,21 +40,24 @@ export function createPartPowers({ car, race, traps, getWeapon, onDestroyed, onS
   const maxHp = () => CAR_MAX_HP * car.armor;
   const parts = () => car.parts;
   let clock = 0, life = null;
-  const bulletMarks = new Map(), ramMarks = new Map();   // alvo → instante até quando está marcado
+  const trapMarks = new Map(), ambushMarks = new Map(), lastGaps = new Map();   // alvo → até quando está marcado; folga anterior de cada rival
+  const bulletMarks = new Map();                     // alvo → instante até quando está marcado
   const cooldowns = new Map();                       // `${poder}:${netId}` → instante em que volta a valer
   const pending = new Map();                         // dano contínuo esperando para sair: alvo → { amount, cause }
   const grudges = new Set();                         // nomes de quem destruiu o jogador nesta partida (núcleo Rancor)
   let flushIn = FLUSH_TIME, wasNitro = false, nitroTime = 0, trailFrom = 0, driftFireFrom = 0, wasAlive = true, destroyedSeen = 0;
 
   // Estado de cada vida (zera quando o carro volta depois de destruído).
-  const freshLife = () => ({ activeLeft: 0, activeAt: 0, glassAt: 0, emergencyUsed: false, lastBreathUsed: false, lastBreathLeft: 0, carapaceAt: 0, hurtAt: clock, staticCharge: 0, driftTime: 0, driftArmedUntil: 0, predator: 0, predatorLeft: 0, combatLeft: 0 });
+  const freshLife = () => ({ nearRival: false, trapAt: 0, activeLeft: 0, activeAt: 0, glassAt: 0, emergencyUsed: false, lastBreathUsed: false, lastBreathLeft: 0, carapaceAt: 0, hurtAt: clock, staticCharge: 0, driftTime: 0, driftArmedUntil: 0, predator: 0, predatorLeft: 0, combatLeft: 0 });
 
   const powers = {
     reset() {
       clock = 0;
       life = freshLife();
       bulletMarks.clear();
-      ramMarks.clear();
+      trapMarks.clear();
+      ambushMarks.clear();
+      lastGaps.clear();
       cooldowns.clear();
       pending.clear();
       wasNitro = false;
@@ -84,7 +90,7 @@ export function createPartPowers({ car, race, traps, getWeapon, onDestroyed, onS
     if (!life) powers.reset();
     const p = parts(), weapon = getWeapon();
     amount *= p.taken * (car.nitroActive ? p.nitroArmor : 1);
-    if (weapon.type.powers.bipodArmor && Math.abs(car.speed) < POWER_VALUES.still) amount *= weapon.type.powers.bipodArmor;
+    if (weapon.isReloading) amount *= weapon.type.powers.reloadGuard ?? 1;   // placa de recarga
     if (life.lastBreathLeft > 0) return 0;
     if (p.carapace && clock >= life.carapaceAt) {
       amount *= 1 - p.carapace;
@@ -106,7 +112,9 @@ export function createPartPowers({ car, race, traps, getWeapon, onDestroyed, onS
   // Só bala (tiro de bot ou de outro jogador), antes das placas: o vidro de impacto corta a primeira de tempos em tempos.
   powers.bulletTaken = amount => {
     if (!life) powers.reset();
-    const cut = parts().impactGlass;
+    const p = parts();
+    if (p.closeGuard && life.nearRival) amount *= 1 - p.closeGuard;
+    const cut = p.impactGlass;
     if (!cut || car.invulnerable > 0 || clock < life.glassAt) return amount;
     life.glassAt = clock + IMPACT_GLASS_WAIT;
     return amount * (1 - cut);
@@ -149,9 +157,30 @@ export function createPartPowers({ car, race, traps, getWeapon, onDestroyed, onS
   };
 
   // Só para os tiros: soma a marca do para-choque marcador.
-  powers.bulletFactor = target => powers.dealtFactor(target) * ((bulletMarks.get(target) ?? 0) > clock ? 1 + BULLET_MARK_BONUS : 1);
+  powers.bulletFactor = target => powers.dealtFactor(target) * ((bulletMarks.get(target) ?? 0) > clock ? 1 + BULLET_MARK_BONUS : 1) * shotBonus(target);
 
-  powers.markForRams = (target, seconds) => ramMarks.set(target, clock + seconds);
+  // Bônus só dos tiros, que dependem da situação: vácuo, drift, distância, armadilha, emboscada e vida do alvo.
+  function shotBonus(target) {
+    const p = parts();
+    let bonus = 1;
+    if (p.slipPower && car.slipstream > 0) bonus += p.slipPower;
+    if (p.driftPower && car.drifting) bonus += p.driftPower;
+    if (p.farPower || p.nearPower) {
+      const distance = Math.hypot(target.x - car.x, target.z - car.z);
+      if (distance > RANGE_BANDS.long) bonus += p.farPower;
+      else if (distance < RANGE_BANDS.short) bonus += p.nearPower;
+    }
+    if (p.trapMark && (trapMarks.get(target) ?? 0) > clock) bonus += p.trapMark;
+    if (p.ambushPower && (ambushMarks.get(target) ?? 0) > clock) bonus += p.ambushPower;
+    if (p.mirrorPower) {
+      const gap = wrapDistance(target.dist - me().dist);
+      if (gap < 0 && gap > -MIRROR_REACH) bonus += p.mirrorPower;
+    }
+    if (p.closePower) bonus += life.nearRival ? p.closePower : -p.closeLonely;
+    if (p.executePower && target.maxHp > 0 && target.hp / target.maxHp < EXECUTE_BELOW) bonus += p.executePower;
+    return bonus;
+  }
+
   powers.veil = seconds => { car.effects.veil = Math.max(car.effects.veil, seconds); };
 
   // Dano dos poderes em outro carro (serra, pneus, estouro, explosão). Abate conta para o jogador. `scaled`: soma os
@@ -181,7 +210,6 @@ export function createPartPowers({ car, race, traps, getWeapon, onDestroyed, onS
     if (!life) powers.reset();
     const p = parts();
     let factor = powers.dealtFactor(other), flat = 0;
-    if ((ramMarks.get(other) ?? 0) > clock) factor *= 1 + RAM_MARK_BONUS;
     if (p.driftRam && life.driftArmedUntil > clock) {
       factor *= 1 + p.driftRam;
       life.driftArmedUntil = 0;
@@ -218,7 +246,6 @@ export function createPartPowers({ car, race, traps, getWeapon, onDestroyed, onS
     }
     if (p.crashNitro && taken > 0) car.nitro = Math.min(1, car.nitro + taken * p.crashNitro * CRASH_NITRO_PER_HP);
     if (p.ramMark) bulletMarks.set(other, clock + p.ramMark);
-    if (taken > 0) getWeapon().onRammed?.();
     if (p.shove && striker && front) shove(other);
   };
 
@@ -286,6 +313,7 @@ export function createPartPowers({ car, race, traps, getWeapon, onDestroyed, onS
       life.combatLeft = Math.max(0, life.combatLeft - dt);   // a mão sai do registro para atirar: o bônus tem de sobrar
       trailFrom = race.playerDist;
       if (wasNitro && p.backfire && nitroTime >= BACKFIRE_MIN_NITRO) backfire(p.backfire);
+      if (wasNitro && p.nitroAmmo && nitroTime >= BACKFIRE_MIN_NITRO) refillFromReserve(p.nitroAmmo);
       nitroTime = 0;
     }
     wasNitro = car.nitroActive;
@@ -293,6 +321,21 @@ export function createPartPowers({ car, race, traps, getWeapon, onDestroyed, onS
       life.emergencyUsed = true;
       car.nitro = Math.min(1, car.nitro + p.emergencyNitro);
     }
+  }
+
+  // Descarga de pente: passa parte do pente da reserva para a arma, sem a animação de recarga.
+  function refillFromReserve(share) {
+    const weapon = getWeapon();
+    if (weapon.isReloading || weapon.reserve <= 0 || weapon.ammo >= weapon.capacity) return;
+    loadRounds(Math.ceil(weapon.capacity * share));
+  }
+
+  function loadRounds(count) {
+    const weapon = getWeapon();
+    if (weapon.isReloading || weapon.reserve <= 0 || weapon.ammo >= weapon.capacity) return;
+    const amount = Math.min(weapon.capacity - weapon.ammo, weapon.reserve, count);
+    weapon.ammo += amount;
+    weapon.reserve -= amount;
   }
 
   function backfire(power) {
@@ -308,6 +351,7 @@ export function createPartPowers({ car, race, traps, getWeapon, onDestroyed, onS
     const p = parts();
     if (car.drifting) {
       life.driftTime += dt;
+      if (p.driftNitro) car.nitro = Math.min(1, car.nitro + p.driftNitro * dt);
       if (p.driftRam && life.driftTime >= DRIFT_ARM_TIME) life.driftArmedUntil = clock + DRIFT_ARMED_TIME;
       if (p.studs) for (const racer of racersNear(STUDS_REACH)) addPending(racer, p.studs * dt, 'ram');
       if (p.driftFire && Math.abs(car.speed) > DRIFT_FIRE_MIN_SPEED && Math.abs(race.playerDist - driftFireFrom) >= DRIFT_FIRE_STEP) {
@@ -319,6 +363,22 @@ export function createPartPowers({ car, race, traps, getWeapon, onDestroyed, onS
     driftFireFrom = race.playerDist;
     if (p.driftBoost && life.driftTime >= DRIFT_BOOST_MIN) car.driftBoost = Math.min(p.driftBoost, life.driftTime * DRIFT_BOOST_SHARE);
     life.driftTime = 0;
+  }
+
+  // Quem está perto (corpo a corpo) e quem acabou de ultrapassar o jogador (freio de emboscada).
+  function trackRivals() {
+    const p = parts();
+    if (!p.closePower && !p.closeGuard && !p.ambushPower) return;
+    let near = false;
+    for (const racer of race.field) {
+      if (racer === me() || racer.dead > 0) continue;
+      if (Math.hypot(racer.x - car.x, racer.z - car.z) <= CLOSE_REACH) near = true;
+      if (!p.ambushPower) continue;
+      const gap = wrapDistance(racer.dist - me().dist), before = lastGaps.get(racer);
+      if (before !== undefined && before < 0 && gap >= 0 && gap < AMBUSH_REACH) ambushMarks.set(racer, clock + AMBUSH_TIME);
+      lastGaps.set(racer, gap);
+    }
+    life.nearRival = near;
   }
 
   function updateStatic(dt) {
@@ -342,12 +402,13 @@ export function createPartPowers({ car, race, traps, getWeapon, onDestroyed, onS
     life.predatorLeft = Math.max(0, life.predatorLeft - dt);
     life.activeLeft = Math.max(0, life.activeLeft - dt);
     if (life.predatorLeft <= 0) life.predator = 0;
-    car.nitroBoost = 1 + parts().predator * life.predator;
+    car.nitroBoost = (1 + parts().predator * life.predator) * (parts().nitroBurst && car.nitroActive && nitroTime < BURST_TIME ? 1 + parts().nitroBurst : 1);
     if (!living || !race.started) { wasNitro = false; return; }
 
     updateNitro(dt);
     updateDrift(dt);
     updateStatic(dt);
+    trackRivals();
     const p = parts();
     if (p.regen && clock - life.hurtAt >= REGEN_WAIT) powers.heal(p.regen * dt);
     if (p.parasite && car.slipstream > 0) powers.heal(p.parasite * car.slipstream * dt);
@@ -366,7 +427,22 @@ export function createPartPowers({ car, race, traps, getWeapon, onDestroyed, onS
       life.predatorLeft = PREDATOR_TIME;
     }
     if (p.killHeal) powers.heal(p.killHeal * maxHp());
+    if (p.killAmmo) refillFromReserve(p.killAmmo);
   };
+
+  // Um carro caiu numa armadilha do jogador (main.js announceTrapCatch): o Emboscador devolve nitro e vida.
+  powers.onTrapCatch = racer => {
+    const p = parts();
+    if (!alive()) return;
+    if (p.trapMark && racer) trapMarks.set(racer, clock + TRAP_MARK_TIME);
+    if (!p.trapNitro || clock < life.trapAt) return;
+    life.trapAt = clock + TRAP_CATCH_WAIT;
+    car.nitro = Math.min(1, car.nitro + p.trapNitro);
+    powers.heal(p.trapHeal);
+  };
+
+  // O jogador soltou uma armadilha (main.js onPlaced): o Armadilheiro devolve um tiro da reserva.
+  powers.onTrapPlaced = () => { if (parts().trapAmmo && alive()) loadRounds(parts().trapAmmo); };
 
   // Quem destruiu o jogador (para o núcleo Rancor).
   powers.onDestroyedBy = killer => { if (killer?.name && !killer.isPlayer) grudges.add(killer.name); };

@@ -17,6 +17,7 @@ const RECOIL_RETURN = 0.6, KICK_VARIATION = 0.3, MAX_KICK_PITCH = 0.2, MAX_KICK_
 // Abertura da rajada (type.bloom): cada tiro soma `perShot` até `max`, e ela só fecha (`decay` por segundo) quando o
 // piloto para de atirar, ou seja, passado o intervalo da arma mais esta folga. Assim não depende dos quadros por segundo.
 const BLOOM_GRACE = 0.05;
+const MAX_LATE = 0.03;                               // segundos de atraso que passam para o tiro seguinte
 const HEAT_GRACE = 0.15;                             // gatilho aquecido: passou disso sem atirar depois do intervalo, esfria
 
 // `onIgnite(alvo, segundos)`: a flecha incendiária acertou um carro. `onGroundFire(ponto)`: caiu no asfalto
@@ -24,10 +25,9 @@ const HEAT_GRACE = 0.15;                             // gatilho aquecido: passou
 // Peças da arma com efeito no momento (weaponParts `type.powers`) e as do carro chegam por:
 //   damageScale(alvo)    bônus de dano do carro contra esse alvo (game/partPowers.js bulletFactor)
 //   partFactor(parte, alvo)  multiplicador da parte atingida (o pneu de aço do alvo não leva o dobro)
-//   isStill()            o carro está quase parado (bipé)
-//   onLeech(pontos)      a munição sanguessuga curou; onMark(alvo, s) a marcadora marcou; onVeil(s) a fumígena soltou fumaça
+//   onLeech(pontos)      a munição sanguessuga curou; onVeil(s) a fumígena soltou fumaça
 export function createWeapon({ scene, camera, targets, extraTargets = () => [], shooter, canReload, onFired, onHit, onDamage = () => {}, onKill, onObstacleHit, onSplash = () => {}, onRecoil = () => {}, onIgnite = () => {}, onGroundFire = () => {},
-  damageScale = () => 1, partFactor = part => part.multiplier, isStill = () => false, onLeech = () => {}, onMark = () => {}, onVeil = () => {} }) {
+  damageScale = () => 1, partFactor = part => part.multiplier, onLeech = () => {}, onVeil = () => {} }) {
   const raycaster = new THREE.Raycaster();
   const aimOffset = new THREE.Vector2();
   const right = new THREE.Vector3();
@@ -38,9 +38,8 @@ export function createWeapon({ scene, camera, targets, extraTargets = () => [], 
   let tracerTime = 0, bloom = 0, bloomHold = 0;
   const bulletHits = new WeakMap();                  // alvo → último acerto direto: distância (m) e quando foi
   // Estado das peças com efeito no momento. `heat`: tiros seguidos (gatilho aquecido); `fresh`: o próximo tiro é o
-  // primeiro depois de recarregar; `rush`: segundos do gatilho defensivo; `brawl`: o próximo tiro vem depois de levar uma
-  // batida; `focus`: alvo e tempo acertando ele; `corrosion`: alvo → acertos acumulados; `shotCount`: para o carregador misto.
-  let heat = 0, fresh = false, quickReady = false, rush = 0, brawl = false, focus = { target: null, time: 0, lastHit: 0 }, shotCount = 0, burstLeft = 0, triggerWasHeld = false;
+  // primeiro depois de recarregar; `rush`: segundos do gatilho defensivo; `focus`: alvo e tempo acertando ele; `corrosion`: alvo → acertos acumulados; `shotCount`: para o carregador misto.
+  let heat = 0, fresh = false, quickReady = false, rush = 0, focus = { target: null, time: 0, lastHit: 0 }, shotCount = 0, burstLeft = 0, triggerWasHeld = false;
   const corrosion = new Map();
 
   const weapon = {
@@ -62,7 +61,7 @@ export function createWeapon({ scene, camera, targets, extraTargets = () => [], 
     tracer.material.color.setHex(type.tracer ?? DEFAULT_TRACER);
     bloom = weapon.spread = 0;
     heat = rush = shotCount = burstLeft = 0;
-    fresh = quickReady = brawl = false;
+    fresh = quickReady = false;
     focus = { target: null, time: 0, lastHit: 0 };
     corrosion.clear();
     weapon.burstMode = false;
@@ -96,8 +95,6 @@ export function createWeapon({ scene, camera, targets, extraTargets = () => [], 
   };
   // Gatilho defensivo: levar dano deixa a arma mais rápida por alguns segundos.
   weapon.onHurt = () => { if (powers().rush) rush = POWER_VALUES.rushTime; };
-  // Alça de combate: depois de levar uma batida o próximo tiro sai mais forte.
-  weapon.onRammed = () => { if (powers().brawl) brawl = true; };
 
   // Intervalo até o próximo tiro, com as peças que mexem nele agora.
   function nextInterval(type) {
@@ -112,13 +109,13 @@ export function createWeapon({ scene, camera, targets, extraTargets = () => [], 
 
   // Dano do tiro em `target` a `distance` metros, com a parte atingida e tudo que as peças somam agora.
   // `last`: é a última bala do pente (tambor final); `first`: primeira depois de recarregar.
-  function shotOn(target, distance, part, { last, first }) {
+  // `calm`: saiu depois de uma pausa sem atirar (tiro calmo).
+  function shotOn(target, distance, part, { last, first, calm }) {
     const p = powers(), now = performance.now() / 1000;
     let damage = shotDamage(weapon.type, distance) * partFactor(part, target) * damageScale(target);
     if (p.finalRound && last) damage *= p.finalRound;
     if (p.firstShot && first) damage *= 1 + p.firstShot;
-    if (p.bipod && isStill()) damage *= 1 + p.bipod;
-    if (p.brawl && brawl) damage *= 1 + p.brawl;
+    if (p.calmShot && calm) damage *= 1 + p.calmShot;
     if (p.focus) {
       if (focus.target !== target || now - focus.lastHit > 1) focus = { target, time: 0, lastHit: now };
       else focus.time += now - focus.lastHit;
@@ -136,13 +133,12 @@ export function createWeapon({ scene, camera, targets, extraTargets = () => [], 
 
   // Acerto direto num carro: dano, efeitos da munição e o abate. Devolve se destruiu.
   function hitCar(target, hit, shot) {
-    const p = powers(), part = partHit(hit.object, target.group.worldToLocal(hit.point.clone()));
+    const p = powers(), part = partHit(hit.object);
     if (part.label) { weapon.hitPart = part.label; weapon.hitPartTime = HIT_PART_TIME; }
     bulletHits.set(target, { distance: hit.distance, at: performance.now() });
     onHit(target);
     const damage = shotOn(target, hit.distance, part, shot);
     if (p.leech) onLeech(p.leech);
-    if (p.mark) onMark(target, p.mark);
     if (p.veil) onVeil(p.veil);
     const destroyed = damageOpponent(target, damage, shooter, shakeAtDistance(weapon.type, hit.distance), shot.ammo, true);
     if (target.shotDamage > 0) onDamage(target, target.shotDamage);
@@ -211,11 +207,12 @@ export function createWeapon({ scene, camera, targets, extraTargets = () => [], 
     const { type } = weapon, p = powers();
     weapon.ammo--;
     shotCount++;
-    const shot = { last: weapon.ammo === 0, first: fresh, ammo: p.mixed && shotCount % p.mixed === 0 ? 'ap' : type.ammo };
+    const shot = { last: weapon.ammo === 0, first: fresh, calm: weapon.sinceShot >= POWER_VALUES.calmTime, ammo: p.mixed && shotCount % p.mixed === 0 ? 'ap' : type.ammo };
     fresh = false;
     heat++;
-    weapon.cooldown = nextInterval(type);
-    if (brawl) brawl = false;
+    // Com o gatilho preso, o atraso do quadro desconta do próximo intervalo: senão a MG42 atiraria mais devagar a 60 quadros.
+    const late = type.automatic && triggerWasHeld ? Math.max(-MAX_LATE, Math.min(0, weapon.cooldown)) : 0;
+    weapon.cooldown = nextInterval(type) + late;
     bloomHold = weapon.cooldown + BLOOM_GRACE;
     weapon.flash = 0.07;
     weapon.shots++;

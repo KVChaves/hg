@@ -26,14 +26,13 @@ const bonus = (label, share) => row(label, signed(1 + share), share);
 
 function carSection({ upgrades, parts }) {
   const stats = partStats(parts);
-  const baseLife = CAR_MAX_HP * CAR_TOUGHNESS;
-  const life = baseLife * upgradeFactor('life', upgrades.life);
+  const life = CAR_MAX_HP * CAR_TOUGHNESS;
   const nitroTime = upgradeFactor('nitro', upgrades.nitro) * stats.nitroTank / (NITRO_DRAIN * stats.nitroDrain);
   // Vida que o tanque cheio do extintor devolve, em pontos (o Pacto de Sangue dobra).
   const heal = share => share * life * (stats.pact ? 2 : 1);
   const extinguisherHeal = heal(EXTINGUISHER_LIFE * upgradeFactor('extinguisher', upgrades.extinguisher));
   const rows = [
-    row('VIDA (HP)', String(Math.round(life)), life - baseLife),
+    row('VIDA (HP)', String(Math.round(life))),
     bonus('DEFESA EM BATIDA', 1 - stats.crash * stats.taken),
     bonus('DEFESA GERAL', 1 - stats.taken),
     bonus('DEFESA CONTRA TIRO (MEDIA)', 1 - (stats.bulletShort + stats.bulletMid + stats.bulletLong) / 3),
@@ -63,12 +62,12 @@ function weaponSection({ weaponId, upgrades, weaponParts }) {
 // Os quatro números que a garagem mostra sempre, com a fração da barra de cada um.
 export function headlineStats(equipment) {
   const { upgrades, parts, weaponId, weaponParts } = equipment, stats = partStats(parts);
-  const baseLife = CAR_MAX_HP * CAR_TOUGHNESS, life = baseLife * upgradeFactor('life', upgrades.life);
+  const life = CAR_MAX_HP * CAR_TOUGHNESS;
   const nitro = upgradeFactor('nitro', upgrades.nitro) * stats.nitroTank / (NITRO_DRAIN * stats.nitroDrain);
   const type = buildWeapon(weaponId, weaponParts?.[weaponId]), guns = Object.values(WEAPON_TYPES);
   const share = (value, top) => Math.max(0.05, Math.min(1, value / top));
   return [
-    { label: 'VIDA', value: String(Math.round(life)), share: share(life, baseLife * 1.6) },
+    { label: 'VIDA', value: String(Math.round(life)), share: share(life, life * 1.6) },
     { label: 'NITRO', value: `${round(nitro, 1)}S`, share: share(nitro, 2 / NITRO_DRAIN) },
     { label: 'DANO', value: String(round(type.damage, 1)), share: share(Math.sqrt(type.damage), Math.sqrt(Math.max(...guns.map(gun => gun.damage)))) },
     { label: 'CADENCIA', value: String(round(1 / type.interval, 1)), share: share(Math.sqrt(1 / type.interval), Math.sqrt(1 / Math.min(...guns.map(gun => gun.interval)))) },

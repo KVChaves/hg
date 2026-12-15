@@ -2,7 +2,7 @@ import { CLEAR, Raster } from '../../art/raster.js';
 
 // Miniaturas das peças de combate (game/weaponParts.js) para a oficina. O desenho é o da peça solta, igual para todas
 // as armas; as cores seguem as de gunParts.js (borracha, fita laranja, etiqueta e ponta de cada munição).
-// compensator, heavy, short, wide, choke, firm, steady, light, extended, quick, belt, pierce, hollow, tar e impact são de
+// compensator, heavy, short, wide, choke, firm, steady, light, extended, quick, belt, pierce, hollow, tar, impact, brawl, bipod, armoredBipod e marker são de
 // peças que saíram do jogo: ficam guardadas para reaproveitar.
 
 const W = 36, H = 26, OUTLINE = 0x0c0806;
@@ -212,6 +212,12 @@ Object.assign(GRIP, {
     gripBody(r, (x, y) => ((x * 2 - y) % 7 === 0 ? WOOD[1] : WOOD[2]));
     for (let a = 0; a <= 10; a++) { const angle = Math.PI * (0.2 + a / 10 * 0.9); r.rect(Math.round(20 + Math.cos(angle) * 12), Math.round(12 + Math.sin(angle) * 11), 2, 2, STEEL[3]); }
   },
+  heatGlove(r) {                                      // luva prateada com uma chama barrada
+    gripBody(r, (x, y) => ((x + y) % 5 === 0 ? STEEL[4] : STEEL[3]));
+    r.poly([[2, 13], [3, 7], [6, 3], [9, 8], [10, 13]], ORANGE[1]);
+    r.rect(5, 9, 3, 4, ORANGE[2]);
+    r.line(1, 15, 11, 3, RED[1]);
+  },
   heated(r) {
     gripBody(r, (x, y) => (y % 3 === 0 ? ORANGE[1] : RUBBER[1]));
     for (const [x, y] of [[4, 4], [6, 1], [30, 3]]) r.rect(x, y, 1, 3, ORANGE[2]);   // calor
@@ -252,6 +258,19 @@ Object.assign(GRIP, {
     for (let k = 0; k < 15; k++) { r.rect(14 - k / 2, 9 + k, 2, 1, STEEL[2]); r.rect(20 + k / 2, 9 + k, 2, 1, STEEL[2]); }
     r.rect(9, 13, 18, 6, STEEL[1]);
     r.rect(9, 13, 18, 1, STEEL[4]);
+  },
+  calmShot(r) {                                       // relógio ao lado do cabo
+    gripBody(r, (x, y) => (y % 4 === 0 ? GREEN[0] : 0x2c5a44));
+    r.disc(7, 8, 6, STEEL[1]);
+    r.disc(7, 8, 4, STEEL[4]);
+    r.rect(7, 5, 1, 4, RED[1]);
+    r.rect(7, 8, 3, 1, RED[1]);
+  },
+  reloadPlate(r) {                                    // placa rebitada na frente do cabo
+    gripBody(r, (x, y) => ((x + y) % 3 === 0 ? RUBBER[2] : RUBBER[1]));
+    r.poly([[2, 3], [14, 3], [14, 15], [8, 21], [2, 15]], STEEL[2]);
+    r.rect(2, 3, 13, 2, STEEL[4]);
+    for (const [x, y] of [[4, 7], [11, 7], [4, 13], [11, 13]]) r.rect(x, y, 2, 2, STEEL[0]);
   },
   lightTrigger(r) {
     gripBody(r, (x, y) => ((x * 2 - y) % 7 === 0 ? WOOD[2] : WOOD[3]));
@@ -471,6 +490,12 @@ Object.assign(AMMO, {
     casing(r);
     r.poly([[13, 12], [14, 5], [22, 5], [23, 12]], GOLD[1]);
     r.disc(18, 6, 2, RED[2]);
+  },
+  incendiary(r) {
+    casing(r);
+    r.poly([[13, 12], [14, 6], [18, 2], [22, 6], [23, 12]], ORANGE[1]);
+    r.rect(17, 0, 2, 4, ORANGE[2]);
+    for (const [x, y] of [[9, 6], [26, 5]]) r.rect(x, y, 2, 5, ORANGE[1]);   // chamas dos lados
   },
   heavyLoad(r) {
     r.rect(12, 10, 12, 14, BRASS[1]);

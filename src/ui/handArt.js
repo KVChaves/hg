@@ -236,10 +236,10 @@ function paintLeftFist(s) {
   return left;
 }
 
-// Punho segurando munição acima dos dedos, para a recarga: 'round', 'shell', 'magazine', 'bolt' (flecha), 'grenade'
-// ou 'ammobox' (caixa da metralhadora, com a ponta da cinta para fora).
+// Punho segurando munição acima dos dedos, para a recarga: 'round', 'shell', 'magazine', 'bolt' (flecha), 'grenade',
+// 'ammobox' (caixa da metralhadora, com a ponta da cinta para fora), 'drum' (tambor da PPSh) ou 'clip' (clipe do Garand).
 function paintFistHolding(kind, s) {
-  const top = kind === 'magazine' ? 18 : kind === 'ammobox' ? 20 : kind === 'bolt' ? 14 : kind === 'grenade' ? 13 : 10;
+  const top = kind === 'magazine' ? 18 : kind === 'ammobox' ? 20 : kind === 'drum' ? 22 : kind === 'clip' ? 13 : kind === 'bolt' ? 14 : kind === 'grenade' ? 13 : 10;
   return paint(31, 36 + top, (r, g) => {
     if (kind === 'round') {
       r.rect(13, 0, 5, 7, 0xc08438);
@@ -266,6 +266,20 @@ function paintFistHolding(kind, s) {
       r.rect(6, 6, 19, 15, 0x4c5434);
       r.rect(6, 6, 19, 1, 0x667048);
       r.rect(8, 12, 15, 2, 0xd8b040);
+    } else if (kind === 'drum') {
+      r.rect(12, 0, 7, 5, 0x2a2a30);
+      r.disc(15.5, 14, 12, 0x141416);
+      r.disc(15.5, 14, 11, 0x34343a);
+      r.ring(15.5, 14, 8, 7, 0x4a4a52);
+      r.disc(15.5, 14, 2.5, 0x62626c);
+    } else if (kind === 'clip') {
+      for (let i = 0; i < 4; i++) {
+        r.rect(9 + i * 4, 0, 2, 4, 0xb87040);
+        r.rect(8 + i * 4, 4, 3, 9, 0xc89a40);
+        r.rect(8 + i * 4, 4, 1, 9, 0xf0d070);
+      }
+      r.rect(7, 8, 17, 5, 0x56585c);
+      r.rect(7, 8, 17, 1, 0xa8aaae);
     } else if (kind === 'shell') {
       r.rect(12, 0, 7, 9, 0xa02418);
       r.rect(12, 0, 1, 9, 0xd04830);
@@ -324,7 +338,7 @@ export function paintHandSet(styleId) {
   return {
     leftFist: paintLeftFist(s),
     rightFist: paintRightFist(s),
-    fists: Object.fromEntries(['round', 'shell', 'magazine', 'bolt', 'grenade', 'ammobox'].map(kind => [kind, paintFistHolding(kind, s)])),
+    fists: Object.fromEntries(['round', 'shell', 'magazine', 'bolt', 'grenade', 'ammobox', 'drum', 'clip'].map(kind => [kind, paintFistHolding(kind, s)])),
     gunHand: paintGunHand(false, s),
     gunHandFiring: paintGunHand(true, s),
     alpha: s.alpha ?? (() => 1),

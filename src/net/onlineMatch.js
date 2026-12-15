@@ -23,7 +23,7 @@ import { createHarpoonVisual } from '../world/harpoonVisual.js';
 const SNAPSHOT_INTERVAL = 1 / 15;
 const VOTE_TIME = 10, VOTE_RESULT_TIME = 1.8, VOTE_CHOICES = 3, VETO_TIME = 4;   // com alguém podendo excluir um mapa, a votação dura um pouco mais
 const DRAFT_SETTLE = 1.5, CURSOR_INTERVAL = 1 / 15;   // sorteio de armas: com todos apontando, espera antes de revelar; envio da mão
-const GARAGE_TIME = 45, GARAGE_GRACE = 1, RESULTS_TIME = 16, FINISH_GRACE = 30;
+const GARAGE_TIME = 45, GARAGE_GRACE = 1, RESULTS_TIME = 16, FINISH_GRACE = 30, PODIUM_TIME = 20;   // PODIUM_TIME: o pódio fecha sozinho, mesmo sem todos darem pronto
 const ARENA_END_TIME = 4;                            // do fim do combate no Coliseu até o pódio
 const HIT_FLASH_TIME = 0.3, HARPOON_HEIGHT = 0.62, NOSE_FORWARD = 2.3;
 const BOT_PREFIX = 'bot';
@@ -35,13 +35,14 @@ export function createOnlineMatch({ arena, onRopeTripped = () => {}, onPlayerKil
   let lead = { leader: null, time: new Map(), lost: new Map() };   // liderança da corrida (só o admin usa)
   const byId = new Map(), harpoonVisuals = new Map(), ready = new Set(), pool = [...opponents];
   let isHost = false, phase = 'idle', phaseTimer = 0, snapshotTimer = 0, finishGrace = 0;
+  let podiumEnd = 0;                                 // quando o pódio fecha sozinho (relógio local; vale igual para todos)
   let vote = null;                                   // votação em andamento: { candidates, played, timeLeft, votes, veto, double, excluded }
   let draft = null;                                  // sorteio de armas: { offer, players, priority, round, taken, picks, settle, result, resultTime }
   let cursor = null, cursorTimer = 0;               // onde está a minha mão no sorteio, ainda não enviada
   const draftOks = new Set();                        // quem já deu OK para começar o sorteio (todos guardam, para um admin novo continuar)
   let raceKills = new Map(), raceStartKills = 0;     // abates de cada humano na última corrida (só o admin junta) e o meu total na largada
 
-  const online = { active: false, watching: false, start, watch, update, markReady, castVote, castVeto, confirmDraft, pickWeapon, pointWeapon, readyRoster, returnToLobby, onRoomChange, sendKill, sendCaught, sendShot, sendTrap, sendTrapBoom, sendExtinguisher, sendPull, sendMine, sendNet, sendTrip, sendEmp, sendPullEnd, sendObstacle, sendObstacleBreak, sendNitroDrain };
+  const online = { podiumLeft: () => (phase === 'podium' ? Math.max(0, Math.ceil((podiumEnd - performance.now()) / 1000)) : null), active: false, watching: false, start, watch, update, markReady, castVote, castVeto, confirmDraft, pickWeapon, pointWeapon, readyRoster, returnToLobby, onRoomChange, sendKill, sendCaught, sendShot, sendTrap, sendTrapBoom, sendExtinguisher, sendPull, sendMine, sendNet, sendTrip, sendEmp, sendPullEnd, sendObstacle, sendObstacleBreak, sendNitroDrain };
   const me = () => race.field[0];                    // assistindo, é um carro fantasma: não corre nem aparece
   const humanIds = () => race.field.filter(racer => !isBotId(racer.netId)).map(racer => racer.netId);
   const ownerOf = racer => (isBotId(racer.netId) ? net.room.hostId : racer.netId);
@@ -262,7 +263,7 @@ export function createOnlineMatch({ arena, onRopeTripped = () => {}, onPlayerKil
       const match = getMatch();
       match.setRaceKills(match.racesDone - 1, killTable);   // os abates finais da corrida vão junto, para quem entra agora
       broadcast({ k: match.isOver ? 'podium' : 'inter', m: match.snapshot() });
-    } else if (phase === 'podium' && humanIds().every(id => ready.has(id))) {
+    } else if (phase === 'podium' && (humanIds().every(id => ready.has(id)) || performance.now() >= podiumEnd)) {
       phase = 'waiting';
       net.endMatch();
     }
@@ -715,6 +716,7 @@ export function createOnlineMatch({ arena, onRopeTripped = () => {}, onPlayerKil
       results.close();
       ready.clear();
       phase = 'podium';
+      podiumEnd = performance.now() + PODIUM_TIME * 1000;
       podium.open(getMatch());
     },
   };

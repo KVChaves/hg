@@ -64,7 +64,7 @@ export function createTrunkPanel({ getTrunk, canSet, setCount, funds, onClose = 
       drawHeading(ctx, 'BAGAGEIRO', BOX.x + 28, BOX.y + 10, { align: 'left' });
       drawSilhouette(ctx, 'consumable', BOX.x + 7, BOX.y + 8, 18, COLOR.selected);
       const balance = `SALDO R$ ${funds()}`;
-      ctxText(ctx, balance, BOX.x + BOX.width - 12 - textWidth(balance), BOX.y + 13, COLOR.selected);
+      ctxText(ctx, balance, BOX.x + BOX.width - 12 - textWidth(balance), BOX.y + 13, funds() < 0 ? COLOR.danger : COLOR.selected);
       const trunk = getTrunk();
       for (const candidate of tabs) {
         const units = ids.filter(id => TRAP_TYPES[id].category === candidate.id).reduce((sum, id) => sum + trunk[id], 0);

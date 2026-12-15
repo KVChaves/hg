@@ -1,13 +1,14 @@
 import { VIEW } from '../config.js';
 import { bayer, smooth } from '../art/shade.js';
 
-// Luneta (armas com `scope`, a AWP e a AUG): segurando o botão direito com ela na mão, a câmera fecha o campo de visão
+// Luneta (armas com `scope`, a Kar98k e a Gewehr 43): segurando o botão direito com ela na mão, a câmera fecha o campo de visão
 // até o `fov` da arma e a tela
-// vira a luneta. A mira balança com a respiração e muito mais com o carro andando, e o mouse fica mais lento.
+// vira a luneta. A mira balança com a respiração e mais com o carro andando, o coice mexe menos nela e o mouse fica mais lento.
 // Tinta no para-brisa impede de mirar (não dá para ver através dela).
 
 const ZOOM_SPEED = 14, SHOWN_FROM = 0.55;
-const SWAY_STILL = 0.0035, SWAY_MOVING = 0.012, SWAY_FULL_SPEED = 40;     // radianos; m/s em que o balanço é máximo
+const SWAY_STILL = 0.0025, SWAY_MOVING = 0.0085, SWAY_FULL_SPEED = 40;   // radianos; m/s em que o balanço é máximo
+const KICK_STEADY = 0.35;                                                 // com a luneta fechada, o coice do tiro mexe 35% menos na mira
 const RADIUS = 168, EDGE = 10;                                            // pixels da tela
 const CX = VIEW.width / 2, CY = VIEW.height / 2;
 
@@ -50,6 +51,8 @@ export function createScope({ camera, weapon, hands, car, isAiming, canAim }) {
 
   const scope = {
     get active() { return amount >= SHOWN_FROM; },
+    // fator do coice na mira: 1 sem luneta, 0,65 com ela toda fechada
+    kickScale: () => 1 - KICK_STEADY * smooth(amount),
     // fator da sensibilidade do mouse: com zoom, o mesmo movimento gira menos
     sensitivity: () => 1 + (scopeFov / VIEW.fov - 1) * smooth(amount),
     update(dt) {

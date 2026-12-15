@@ -10,6 +10,10 @@ export const WEAPON_PATTERNS = {
   worn: { name: 'Desgastado' },
 };
 
+const SLING = { none: { name: 'Nenhum' }, sling: { name: 'Bandoleira' } };
+const SHOTGUN_GEAR = { none: { name: 'Nenhum' }, shells: { name: 'Porta-cartuchos' }, wrap: { name: 'Fita no cabo' } };
+const SIDEARM_GEAR = { none: { name: 'Nenhum' }, lanyard: { name: 'Cordao' }, wrap: { name: 'Fita no cabo' } };
+const RIFLE_GEAR = { ...SLING, bayonet: { name: 'Baioneta' } };
 export const WEAPON_ACCESSORIES = {
   revolver: { none: { name: 'Nenhum' }, compensator: { name: 'Compensador' }, laser: { name: 'Mira laser' } },
   shotgun: { none: { name: 'Nenhum' }, shells: { name: 'Porta-cartuchos' }, strap: { name: 'Fita no cabo' } },
@@ -23,6 +27,11 @@ export const WEAPON_ACCESSORIES = {
   gatling: { none: { name: 'Nenhum' }, shield: { name: 'Escudo' }, bipod: { name: 'Bipe' } },
   pistol: { none: { name: 'Nenhum' }, compensator: { name: 'Compensador' }, laser: { name: 'Mira laser' } },
   assault: { none: { name: 'Nenhum' }, suppressor: { name: 'Silenciador' }, sling: { name: 'Bandoleira' } },
+  // Armas da Segunda Guerra (ui/guns/gunArtWar.js).
+  m1897: SHOTGUN_GEAR, lupara: SHOTGUN_GEAR, auto5: SHOTGUN_GEAR,
+  ppsh41: { ...SLING, wrap: { name: 'Fita no cabo' } }, thompson: { ...SLING, wrap: { name: 'Fita no cabo' } }, mg42: { ...SLING, bipod: { name: 'Bipe aberto' } },
+  m1911: SIDEARM_GEAR, webley: SIDEARM_GEAR, luger: SIDEARM_GEAR,
+  stg44: RIFLE_GEAR, garand: RIFLE_GEAR, m1carbine: RIFLE_GEAR, kar98k: RIFLE_GEAR, mosin: RIFLE_GEAR, g43: RIFLE_GEAR,
 };
 // Pelo id da arma, depois pelo desenho que ela usa, depois pela família.
 export const accessoriesOf = id => WEAPON_ACCESSORIES[id] ?? WEAPON_ACCESSORIES[artOf(id)] ?? WEAPON_ACCESSORIES[familyOf(id)];

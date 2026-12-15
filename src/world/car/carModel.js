@@ -116,6 +116,14 @@ function flameGeometry(radius, length) {
   geometry.rotateX(Math.PI / 2);
   return geometry;
 }
+// Peças novas que reaproveitam o desenho de peças que saíram do jogo.
+EXHAUSTS.purge = EXHAUSTS.converter;
+EXHAUST_DECOS.purge = EXHAUST_DECOS.converter;
+EXHAUSTS.overdrive = EXHAUSTS.combat;
+EXHAUSTS.pounce = EXHAUSTS.living;
+EXHAUST_DECOS.overdrive = EXHAUST_DECOS.combat;
+EXHAUST_DECOS.pounce = EXHAUST_DECOS.living;
+
 const FLAME_FLICKER = [0.7, 1.25];
 
 function createExhaust(kind, color) {
@@ -163,7 +171,7 @@ const DEFAULT_SPEC = {
   model: 'coupe', headlightShape: 'rect', primary: 0xc4c0b8, secondary: 0x98161e, glyph: 0xe8e4dc, pattern: 'digital', decal: 'crosses',
   spoiler: 'wing', hood: 'none', hoodColor: 0xd8d4cc, height: 0, tire: { width: 1, radius: 1 }, rim: 'spokes', rimColor: 0xb01820,
   headlight: 0xf8f4d8, glass: { color: 0x3a3c44, level: 0 }, tireColor: 0x0a0a0c, bumper: 'stock', bumperColor: 0x34343a, bumperTrimColor: 0xd8b840, tireKind: 'street', exhaustKind: 'stock', exhaustColor: 0x2a2a2e, heightKind: 'stock', glassKind: 'clear', coreKind: 'none', coreColor: 0x3a3e46,
-  finish: 'gloss', champCrown: 0, champStripe: 0, front: 'none', side: 'none', louver: 'none', roof: 'none', roofColor: 0x26282e, neon: 'none', neonColor: 0x30e0ff,
+  finish: 'gloss', champCrown: 0, champStars: 0, champStripe: 0, front: 'none', side: 'none', louver: 'none', roof: 'none', roofColor: 0x26282e, neon: 'none', neonColor: 0x30e0ff,
 };
 
 export function createCarModel(initialSpec, seed = 0) {
@@ -300,11 +308,11 @@ export function createCarModel(initialSpec, seed = 0) {
       });
     }
 
-    const nextChampion = `${spec.champCrown}|${spec.model}|${spec.roof}`;
+    const nextChampion = `${spec.champCrown}|${spec.champStars}|${spec.model}|${spec.roof}|${roofKey}`;
     if (nextChampion !== championKey) {
       championKey = nextChampion;
       if (champion) { lifted.remove(champion.group); champion.dispose(); }
-      champion = spec.champCrown ? createChampionCrown(spec.champCrown, spec.model, body.geometry, spec.roof !== 'none') : null;
+      champion = spec.champCrown ? createChampionCrown(spec.champCrown, spec.model, body.geometry, roof.group, spec.champStars) : null;
       if (champion) lifted.add(champion.group);
     }
 

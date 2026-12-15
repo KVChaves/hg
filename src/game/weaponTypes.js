@@ -5,87 +5,115 @@
 //   recover por segundo, quão rápido volta a parte do salto que volta sozinha (o resto o piloto corrige com o mouse)
 // `bloom`: abertura das automáticas, em frações da tela (as balas se espalham em volta da mira).
 // O recuo segue a arma de verdade: a força do disparo faz o salto, e peso e coronha seguram. Do maior para o menor:
-//   escopetas        chumbo grosso numa arma curta: o maior coice (a MAG-7 mais que a Nova)
-//   Desert Eagle     o cartucho mais forte numa arma de mão, sem apoio
-//   AWP              disparo enorme, mas arma pesada com freio de boca: sobe reto, quase sem sair para o lado
-//   R8               revólver pesado: salta e volta
-//   AK-47            fuzil forte e solto: sobe e espalha a rajada
-//   M4A4 e AUG       fuzis mais contidos (a AUG tem luneta)
-//   CZ75 e P90       munição leve: pouco por tiro, soma na rajada
-//   M249             o peso quase não deixa subir, mas a rajada longa faz tremer para os lados
-// Armas de fogo disponíveis (inspiradas no arsenal clássico de tiro tático). A arma começa descarregada, então
-// `reserve` é toda a munição da corrida: dano × reserva fica perto de 850 para todas.
-// O preço (`price`, em reais) depende de quão fácil é aproveitar esse dano numa corrida.
-// `art`: o desenho reaproveitado (ui/guns/gunArt.js), que também escolhe som, munição do painel e peças desenhadas
-// quando a arma não tem os seus. `style`: o jeito de mover (ui/guns/gunAnimator.js). `family`: o último recurso.
-// `range`: alcance em metros, de 70 (escopetas) a 230 (AWP). Nas escopetas o dano já some antes (`falloff`).
+//   escopetas            chumbo grosso: a Lupara serrada é o maior coice do jogo, a Auto-5 o menor das três
+//   Webley e M1911       cartucho .45 numa arma de mão, sem apoio
+//   Kar98k e Mosin       disparo enorme numa arma comprida: sobe reto, quase sem sair para o lado
+//   Garand e G43         cartucho de fuzil inteiro, um tiro por clique
+//   StG 44               fuzil automático: sobe e espalha a rajada
+//   Thompson, M1 Carbine e PPSh   munição leve em armas pesadas: pouco por tiro, soma na rajada
+//   MG42                 o peso quase não deixa subir, mas a rajada longa faz tremer para os lados
+// Armas da Segunda Guerra. A arma começa descarregada, então `reserve` é toda a munição da corrida: dano × reserva fica
+// perto de 850 para todas. O preço (`price`, em reais) depende de quão fácil é aproveitar esse dano numa corrida; os
+// fuzis custam mais de propósito, porque servem para tudo.
+// `art`: desenho (ui/guns/), sons e peças desenhadas de outro nome, quando a arma não usa os do próprio id.
+// `style`: o jeito de mover (ui/guns/gunAnimator.js). `family`: o último recurso.
+// `range`: alcance em metros. `falloff` (escopetas): dano cheio até `full`; depois, a cada `step` metros, perde `loss` do
+// dano cheio, em degraus, até zerar em `zero`.
 // `scope`: o botão direito fecha o campo de visão até `fov` graus (ui/scope.js).
+// `ping`: o clipe vazio salta com um estalo no último tiro (Garand).
+
+const SHOTGUN_FALLOFF = { full: 50, zero: 80, step: 10, loss: 0.25 };
 
 export const WEAPON_TYPES = {
-  cz75: {
-    id: 'cz75', family: 'revolver', art: 'pistol', style: 'smg', label: 'CZ75-AUTO', price: 230, summary: 'PISTOLA AUTOMATICA: CURTA E FURIOSA',
-    damage: 11, interval: 0.075, range: 90, magazine: 12, reserve: 78, roundTime: 1.5, recoil: 0.45, kick: { up: 0.009, side: 0.01, recover: 5 },
-    automatic: true, reloadsWholeMagazine: true, bloom: { perShot: 0.004, max: 0.03, decay: 0.14 },
+  // Escopetas
+  m1897: {
+    id: 'm1897', family: 'shotgun', style: 'pump', label: 'WINCHESTER M1897', price: 220, summary: 'ESCOPETA DE TRINCHEIRA, DE BOMBA',
+    damage: 100, falloff: SHOTGUN_FALLOFF, shake: 1.2, interval: 0.95, range: 90,
+    magazine: 5, reserve: 8, roundTime: 0.5, recoil: 1.9, kick: { up: 0.072, side: 0.017, recover: 3.5 },
   },
-  deagle: {
-    id: 'deagle', family: 'revolver', art: 'pistol', style: 'smg', label: 'DESERT EAGLE', price: 220, summary: 'PISTOLA PESADA: ACERTE O PRIMEIRO',
-    damage: 64, interval: 0.55, range: 160, magazine: 7, reserve: 13, roundTime: 1.3, recoil: 2, kick: { up: 0.07, side: 0.02, recover: 3.5 },
+  lupara: {
+    id: 'lupara', family: 'shotgun', style: 'shotgun', label: 'LUPARA', price: 200, summary: 'DOIS CANOS SERRADOS, DOIS TIROS BRUTOS',
+    damage: 150, falloff: SHOTGUN_FALLOFF, shake: 1.7, interval: 0.35, range: 80,
+    magazine: 2, reserve: 5, roundTime: 2.6, reloadsWholeMagazine: true, recoil: 2.4, kick: { up: 0.085, side: 0.022, recover: 3.2 },
+  },
+  auto5: {
+    id: 'auto5', family: 'shotgun', style: 'autoshotgun', label: 'BROWNING AUTO-5', price: 250, summary: 'ESCOPETA SEMIAUTOMATICA DE RITMO',
+    damage: 70, falloff: SHOTGUN_FALLOFF, shake: 0.9, interval: 0.5, range: 85,
+    magazine: 5, reserve: 11, roundTime: 0.35, recoil: 1.5, kick: { up: 0.055, side: 0.015, recover: 3.8 },
+  },
+  // Rajada. `botBurst`: quantos tiros os bots dão por rajada.
+  ppsh41: {
+    id: 'ppsh41', family: 'smg', style: 'smg', label: 'PPSH-41', price: 230, summary: 'TAMBOR DE 71 BALAS, CURTA E FURIOSA',
+    damage: 9, interval: 0.055, range: 100, magazine: 71, reserve: 95, roundTime: 2.8, recoil: 0.32, kick: { up: 0.006, side: 0.008, recover: 5 },
+    automatic: true, reloadsWholeMagazine: true, botBurst: [8, 16], bloom: { perShot: 0.002, max: 0.03, decay: 0.12 },
+  },
+  thompson: {
+    id: 'thompson', family: 'smg', style: 'smg', label: 'THOMPSON M1A1', price: 250, summary: 'PESADA E FIRME: BOA NA MEDIA',
+    damage: 14, interval: 0.085, range: 120, magazine: 30, reserve: 60, roundTime: 2, recoil: 0.4, kick: { up: 0.008, side: 0.005, recover: 5 },
+    automatic: true, reloadsWholeMagazine: true, botBurst: [5, 10], bloom: { perShot: 0.0022, max: 0.02, decay: 0.13 },
+  },
+  mg42: {
+    id: 'mg42', family: 'smg', style: 'gatling', label: 'MG42', price: 260, summary: 'A MAIS RAPIDA, COM RECARGA LENTA',
+    damage: 8, interval: 0.045, range: 140, magazine: 120, reserve: 105, roundTime: 4.2, recoil: 0.28, kick: { up: 0.0045, side: 0.01, recover: 4.5 },
+    automatic: true, reloadsWholeMagazine: true, botBurst: [16, 32], bloom: { perShot: 0.0014, max: 0.042, decay: 0.08 },
+  },
+  // Pesadas
+  m1911: {
+    id: 'm1911', family: 'revolver', style: 'smg', label: 'COLT M1911', price: 210, summary: 'PISTOLA .45: ACERTE O PRIMEIRO',
+    damage: 58, interval: 0.52, range: 150, magazine: 7, reserve: 15, roundTime: 1.3, recoil: 1.7, kick: { up: 0.058, side: 0.018, recover: 3.8 },
     reloadsWholeMagazine: true,
   },
-  r8: {
-    id: 'r8', family: 'revolver', art: 'revolver', style: 'revolver', label: 'R8 REVOLVER', price: 170, summary: 'REVOLVER PESADO DE OITO TIROS',
-    damage: 46, interval: 0.6, range: 150, magazine: 8, reserve: 18, roundTime: 0.36, recoil: 1.5, kick: { up: 0.045, side: 0.012, recover: 4.5 },
+  webley: {
+    id: 'webley', family: 'revolver', style: 'topbreak', label: 'WEBLEY MK VI', price: 180, summary: 'REVOLVER DE QUEBRAR, SEIS TIROS FORTES',
+    damage: 62, interval: 0.7, range: 140, magazine: 6, reserve: 14, roundTime: 0.3, recoil: 1.7, kick: { up: 0.06, side: 0.014, recover: 4 },
   },
-  nova: {
-    id: 'nova', family: 'shotgun', art: 'pump', style: 'pump', label: 'NOVA', price: 220, summary: 'ESCOPETA DE BOMBA: OITO CARTUCHOS',
-    damage: 90, falloff: { full: 30, zero: 70, min: 5 }, shake: 1.2, interval: 0.9, range: 80,
-    magazine: 8, reserve: 11, roundTime: 0.5, recoil: 1.9, kick: { up: 0.072, side: 0.017, recover: 3.5 },
+  luger: {
+    id: 'luger', family: 'revolver', style: 'smg', label: 'LUGER P08', price: 200, summary: 'PISTOLA LEVE E RAPIDA, FACIL DE ACERTAR',
+    damage: 28, interval: 0.2, range: 120, magazine: 8, reserve: 30, roundTime: 1.4, recoil: 0.8, kick: { up: 0.022, side: 0.009, recover: 5 },
+    reloadsWholeMagazine: true,
   },
-  mag7: {
-    id: 'mag7', family: 'shotgun', art: 'autoshotgun', style: 'autoshotgun', label: 'MAG-7', price: 260, summary: 'ESCOPETA BRUTA DE MUITO PERTO',
-    damage: 110, falloff: { full: 22, zero: 58, min: 6 }, shake: 1.6, interval: 0.8, range: 70,
-    magazine: 5, reserve: 9, roundTime: 0.55, recoil: 2.3, kick: { up: 0.08, side: 0.02, recover: 3.2 },
-  },
-  // `botBurst`: quantos tiros os bots dão por rajada.
-  m249: {
-    id: 'm249', family: 'smg', art: 'gatling', style: 'gatling', label: 'M249', price: 250, summary: 'CEM BALAS NA CAIXA, RECARGA LENTA',
-    damage: 9, interval: 0.075, range: 140, magazine: 100, reserve: 100, roundTime: 3.4, recoil: 0.3, kick: { up: 0.005, side: 0.012, recover: 4.5 },
-    automatic: true, reloadsWholeMagazine: true, botBurst: [14, 28], bloom: { perShot: 0.0014, max: 0.035, decay: 0.08 },
-  },
-  p90: {
-    id: 'p90', family: 'smg', art: 'smg', style: 'smg', label: 'P90', price: 270, summary: 'CINQUENTA BALAS: SEGURE O CLIQUE',
-    damage: 10, interval: 0.07, range: 110, magazine: 50, reserve: 80, roundTime: 1.9, recoil: 0.35, kick: { up: 0.007, side: 0.007, recover: 5 },
-    automatic: true, reloadsWholeMagazine: true, bloom: { perShot: 0.0022, max: 0.025, decay: 0.12 },
-  },
-  ak47: {
-    id: 'ak47', family: 'rifle', art: 'assault', style: 'smg', label: 'AK-47', price: 340, summary: 'FORTE E LONGE, MAS PULA MUITO',
-    damage: 22, interval: 0.12, range: 190, magazine: 30, reserve: 38, roundTime: 2.2, recoil: 0.85, kick: { up: 0.02, side: 0.01, recover: 4 },
+  // Fuzis
+  stg44: {
+    id: 'stg44', family: 'rifle', style: 'smg', label: 'STG 44', price: 400, summary: 'FUZIL DE ASSALTO: FORTE, MAS PULA MUITO',
+    damage: 21, interval: 0.11, range: 170, magazine: 30, reserve: 40, roundTime: 2.3, recoil: 0.85, kick: { up: 0.022, side: 0.011, recover: 4 },
     automatic: true, reloadsWholeMagazine: true, bloom: { perShot: 0.004, max: 0.03, decay: 0.1 },
   },
-  m4a4: {
-    id: 'm4a4', family: 'rifle', art: 'assault', style: 'smg', label: 'M4A4', price: 330, summary: 'RAJADA PRECISA E CONTROLADA',
-    damage: 18, interval: 0.1, range: 180, magazine: 30, reserve: 46, roundTime: 2, recoil: 0.55, kick: { up: 0.013, side: 0.006, recover: 4.5 },
-    automatic: true, reloadsWholeMagazine: true, bloom: { perShot: 0.003, max: 0.022, decay: 0.12 },
+  garand: {
+    id: 'garand', family: 'rifle', style: 'smg', label: 'M1 GARAND', price: 380, summary: 'OITO TIROS FORTES, UM POR CLIQUE',
+    damage: 40, interval: 0.3, range: 190, magazine: 8, reserve: 21, roundTime: 1.8, recoil: 1.2, kick: { up: 0.034, side: 0.01, recover: 4.2 },
+    reloadsWholeMagazine: true, ping: true,
   },
-  aug: {
-    id: 'aug', family: 'rifle', art: 'assault', style: 'smg', label: 'AUG', price: 360, summary: 'FUZIL COM LUNETA NO BOTAO DIREITO',
-    damage: 19, interval: 0.11, range: 210, magazine: 30, reserve: 44, roundTime: 2.3, recoil: 0.5, kick: { up: 0.012, side: 0.006, recover: 4.5 },
-    automatic: true, reloadsWholeMagazine: true, bloom: { perShot: 0.0025, max: 0.02, decay: 0.12 }, scope: { fov: 38 },
+  m1carbine: {
+    id: 'm1carbine', family: 'rifle', style: 'smg', label: 'M1 CARBINE', price: 360, summary: 'LEVE E CONTROLADA, DANO BAIXO',
+    damage: 14, interval: 0.09, range: 150, magazine: 30, reserve: 60, roundTime: 1.8, recoil: 0.45, kick: { up: 0.01, side: 0.005, recover: 5 },
+    automatic: true, reloadsWholeMagazine: true, bloom: { perShot: 0.0025, max: 0.02, decay: 0.13 },
   },
-  awp: {
-    id: 'awp', family: 'rifle', art: 'sniper', style: 'bolt', label: 'AWP', price: 320, summary: 'UM TIRO, ALCANCE ENORME',
-    damage: 120, interval: 1.5, range: 230, magazine: 5, reserve: 7, roundTime: 0.9, recoil: 2.1, kick: { up: 0.065, side: 0.006, recover: 3 },
+  // Precisão
+  kar98k: {
+    id: 'kar98k', family: 'rifle', style: 'bolt', label: 'KAR98K', price: 300, summary: 'FERROLHO COM LUNETA: UM TIRO DE LONGE',
+    damage: 125, interval: 1.4, range: 230, magazine: 5, reserve: 7, roundTime: 0.9, recoil: 2.1, kick: { up: 0.065, side: 0.006, recover: 3 },
     scope: { fov: 20 },
+  },
+  mosin: {
+    id: 'mosin', family: 'rifle', style: 'bolt', label: 'MOSIN-NAGANT', price: 230, summary: 'FERROLHO BARATO, SEM LUNETA',
+    damage: 110, interval: 1.2, range: 210, magazine: 5, reserve: 8, roundTime: 0.8, recoil: 2, kick: { up: 0.062, side: 0.008, recover: 3.2 },
+  },
+  g43: {
+    id: 'g43', family: 'rifle', style: 'smg', label: 'GEWEHR 43', price: 330, summary: 'SEMIAUTOMATICO COM LUNETA',
+    damage: 55, interval: 0.55, range: 200, magazine: 10, reserve: 15, roundTime: 2.2, recoil: 1.4, kick: { up: 0.042, side: 0.009, recover: 3.8 },
+    reloadsWholeMagazine: true, scope: { fov: 28 },
   },
 };
 
-export const DEFAULT_WEAPON = 'r8';
-// Armas que saíram do jogo e a que ficou no lugar delas, para não perder o que estava salvo.
+export const DEFAULT_WEAPON = 'webley';
+// Armas que saíram do jogo e a que ficou no lugar delas, para não perder o que estava salvo nem as estatísticas antigas.
 const RETIRED = {
-  revolver: 'r8', magnum: 'deagle', smg: 'p90', heavymg: 'm249', shotgun: 'nova', autoshotgun: 'mag7',
-  grenade: 'nova', rifle: 'ak47', sniper: 'awp', crossbow: 'awp',
+  cz75: 'luger', deagle: 'm1911', r8: 'webley', nova: 'm1897', mag7: 'lupara', m249: 'mg42', p90: 'ppsh41', ak47: 'stg44', m4a4: 'm1carbine', aug: 'g43', awp: 'kar98k',
+  revolver: 'webley', magnum: 'm1911', smg: 'ppsh41', heavymg: 'mg42', shotgun: 'm1897', autoshotgun: 'auto5',
+  grenade: 'm1897', rifle: 'stg44', sniper: 'kar98k', crossbow: 'mosin',
 };
-export const currentWeaponId = id => (WEAPON_TYPES[id] ? id : RETIRED[id] ?? DEFAULT_WEAPON);
+export const knownWeaponId = id => (WEAPON_TYPES[id] ? id : RETIRED[id] ?? null);
+export const currentWeaponId = id => knownWeaponId(id) ?? DEFAULT_WEAPON;
 
 // Desenho que a arma usa (o próprio id quando ela tem desenho próprio).
 export const artOf = id => WEAPON_TYPES[id]?.art ?? id;
@@ -93,11 +121,12 @@ export const artOf = id => WEAPON_TYPES[id]?.art ?? id;
 // Família da arma (revolver, shotgun, smg ou rifle): o que não tem pelo id nem pelo desenho segue a família.
 export const familyOf = id => WEAPON_TYPES[id]?.family ?? id;
 
+// Escopetas: o dano cai em degraus (`falloff`), e as peças da arma podem garantir um mínimo (`min`).
 export function damageAtDistance(type, distance) {
   if (!type.falloff) return type.damage;
-  const { full, zero, min } = type.falloff;
-  const t = Math.max(0, Math.min(1, (distance - full) / (zero - full)));
-  return type.damage + (min - type.damage) * t;
+  const { full, step, loss, min = 0 } = type.falloff;
+  const steps = distance < full ? 0 : Math.floor((distance - full) / step) + 1;
+  return Math.max(min, type.damage * Math.max(0, 1 - steps * loss));
 }
 
 // Força do balanço no carro atingido a `distance` metros: a mesma queda do dano, com um mínimo para o tiro longe ainda sacudir.

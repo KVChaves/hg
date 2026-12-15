@@ -115,15 +115,22 @@ const MAG_OUT = (volume, rate) => sound('smg/mag-out', volume, rate);
 const MAG_IN = (volume, rate) => sound('smg/mag-in', volume, rate);
 const CHARGE = (volume, rate) => sound('sniper/bolt-close', volume, rate);       // puxar a alavanca de armar no fim da recarga
 
-S.cz75 = { fire: sound('smg/fire', 0.42, 1.3), dry: DRY_FIRE, reloadStart: MAG_OUT(0.45, 1.25), magazineIn: MAG_IN(0.45, 1.25), reloadEnd: CHARGE(0.3, 1.5), casing: CASING };
-S.deagle = { fire: S.magnum.fire, dry: DRY_FIRE, reloadStart: MAG_OUT(0.55, 0.95), magazineIn: MAG_IN(0.6, 0.9), reloadEnd: CHARGE(0.4, 1.3), casing: CASING };
-S.r8 = { ...S.revolver, fire: sound('revolver/fire', 0.38, 0.85) };
-S.nova = { ...S.pump, fire: S.shotgun.fire, roundIn: ROUND_IN };
-S.mag7 = { ...S.autoshotgun, fire: sound('shotgun/fire', 1.3, 0.88) };
-S.m249 = { ...S.gatling, fire: sound('smg/fire', 0.6, 0.78) };
-delete S.m249.spinUp;
-S.p90 = { ...S.smg, fire: sound('smg/fire', 0.48, 1.08) };
-S.ak47 = { fire: sound('rifle/fire', 0.42, 1.08), dry: DRY_FIRE, reloadStart: MAG_OUT(0.55, 0.85), magazineIn: MAG_IN(0.6, 0.82), reloadEnd: CHARGE(0.45, 1), casing: CASING };
-S.m4a4 = { fire: sound('smg/fire', 0.55, 0.82), dry: DRY_FIRE, reloadStart: MAG_OUT(0.5, 0.95), magazineIn: MAG_IN(0.55, 0.92), reloadEnd: CHARGE(0.4, 1.15), casing: CASING };
-S.aug = { fire: sound('rifle/fire', 0.38, 1.2), dry: DRY_FIRE, reloadStart: MAG_OUT(0.5, 0.9), magazineIn: MAG_IN(0.55, 0.88), reloadEnd: CHARGE(0.4, 1.1), casing: CASING };
-S.awp = S.sniper;
+const swap = (fire, out, into, charge) => ({ fire, dry: DRY_FIRE, reloadStart: out, magazineIn: into, reloadEnd: charge, casing: CASING });   // armas de pente
+const pitched = (base, rate, volume = base.volume) => ({ ...base, volume, rate });
+
+S.m1897 = { ...S.pump, fire: S.shotgun.fire, roundIn: ROUND_IN };
+S.lupara = { ...S.shotgun, fire: sound('shotgun/fire', 1.35, 0.82) };
+S.auto5 = { ...S.autoshotgun, fire: sound('shotgun/fire', 1.2, 1.1) };
+S.ppsh41 = swap(sound('smg/fire', 0.42, 1.22), MAG_OUT(0.55, 0.8), MAG_IN(0.6, 0.75), CHARGE(0.35, 1.2));
+S.thompson = swap(sound('smg/fire', 0.55, 0.88), MAG_OUT(0.5, 0.95), MAG_IN(0.55, 0.95), CHARGE(0.4, 1.1));
+S.mg42 = { ...S.gatling, fire: sound('smg/fire', 0.42, 1.04) };
+delete S.mg42.spinUp;
+S.m1911 = swap(S.magnum.fire, MAG_OUT(0.5, 1.05), MAG_IN(0.55, 1), CHARGE(0.4, 1.35));
+S.webley = { ...S.magnum, fire: sound('revolver/fire', 0.38, 0.85) };
+S.luger = swap(sound('revolver/fire', 0.28, 1.3), MAG_OUT(0.45, 1.25), MAG_IN(0.45, 1.25), CHARGE(0.3, 1.55));
+S.stg44 = swap(sound('rifle/fire', 0.42, 1.08), MAG_OUT(0.55, 0.85), MAG_IN(0.6, 0.82), CHARGE(0.45, 1));
+S.garand = { ...swap(sound('rifle/fire', 0.5, 0.92), LEVER_OPEN, MAG_IN(0.5, 1.1), CHARGE(0.5, 0.95)), ping: sound('casing', 0.9, 1.9) };
+S.m1carbine = swap(sound('smg/fire', 0.5, 1), MAG_OUT(0.5, 1.05), MAG_IN(0.5, 1.02), CHARGE(0.4, 1.2));
+S.kar98k = S.sniper;
+S.mosin = { ...S.sniper, fire: pitched(S.sniper.fire, 0.88), boltOpen: pitched(S.sniper.boltOpen, 0.9), boltClose: pitched(S.sniper.boltClose, 0.9) };
+S.g43 = swap(sound('rifle/fire', 0.48, 0.82), MAG_OUT(0.5, 0.9), MAG_IN(0.55, 0.88), CHARGE(0.45, 0.9));

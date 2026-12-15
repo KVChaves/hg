@@ -5,7 +5,7 @@ import { accessoriesOf, saveWeaponCustoms, WEAPON_PATTERNS } from '../game/weapo
 import { familyOf, fireInterval, stepSpin, WEAPON_TYPES } from '../game/weaponTypes.js';
 import { saveEquipment } from '../game/equipment.js';
 import { saveSettings } from '../game/settings.js';
-import { BUDGET, fitsBudget, loadoutCost } from '../game/shop.js';
+import { BUDGET, loadoutCost, pactBlocked } from '../game/shop.js';
 import { buildWeapon, partSummary, variantsFor, WEAPON_PART_KEYS, WEAPON_PARTS } from '../game/weaponParts.js';
 import { CROSSHAIR_STYLES, crosshairThumb, drawCrosshair, ORIGINAL_CROSSHAIR_COLOR, paintCrosshairBackdrop } from './crosshair.js';
 import { createGunAnimator } from './guns/gunAnimator.js';
@@ -23,7 +23,7 @@ import { COLOR, drawButton, drawSlotTile, drawTooltip, inside, panelBox, pointer
 
 const TILE = { width: 46, height: 42, gapX: 48, gapY: 44 };
 // As armas usam botões mais baixos, para a lista inteira e a ficha caberem na coluna da esquerda.
-const WEAPON_TILE = { ...TILE, height: 34, gapY: 36 };
+const WEAPON_TILE = { ...TILE, height: 25, gapY: 27 };
 const LEFT = { x: 6, y: 40, width: 106, height: 16 + Math.ceil(Object.keys(WEAPON_TYPES).length / 2) * WEAPON_TILE.gapY + 4, columns: 2 };
 const RIGHT = { x: 528, y: 40, width: 106, height: 156, columns: 2 };
 const COMBAT = { x: 528, y: 200, width: 106, height: 16 + 2 * 44 + 4, columns: 2 };
@@ -34,7 +34,10 @@ const PREVIEW = { x: 320, y: 150, maxWidth: 400, maxScale: 3 };
 const DEMO = { pause: 0.9, shotsPerRound: 3, minInterval: 0.55, burstInterval: 0.09, burstShots: 8, spinShots: 36 };
 // Tiros de cada rodada da demonstração: a metralhadora precisa de uma rajada longa para os canos chegarem no máximo.
 const burstOf = type => (type.spinUp ? DEMO.spinShots : type.automatic ? DEMO.burstShots : DEMO.shotsPerRound);
-export const WEAPON_SHORT = { cz75: 'CZ75', deagle: 'DEAGLE', r8: 'R8', nova: 'NOVA', mag7: 'MAG-7', m249: 'M249', p90: 'P90', ak47: 'AK-47', m4a4: 'M4A4', aug: 'AUG', awp: 'AWP' };
+export const WEAPON_SHORT = {
+  m1897: 'M1897', lupara: 'LUPARA', auto5: 'AUTO-5', ppsh41: 'PPSH-41', thompson: 'TOMMY', mg42: 'MG42', m1911: 'M1911', webley: 'WEBLEY', luger: 'LUGER',
+  stg44: 'STG 44', garand: 'GARAND', m1carbine: 'CARBINE', kar98k: 'KAR98K', mosin: 'MOSIN', g43: 'GEW 43',
+};
 
 const SLOT_DEFS = [
   { key: 'metal', short: 'METAL', label: 'Cor do metal', hasColor: true },
@@ -136,7 +139,7 @@ export function createWeaponWorkshop({ stage, customs, equipment, settings, onCh
 
   function chooseCombatPart(slot, id) {
     const next = withCombatPart(slot.key, id);
-    if (!fitsBudget(next)) { noFunds = NO_FUNDS_TIME; return; }
+    if (pactBlocked(next)) { noFunds = NO_FUNDS_TIME; return; }
     if (loadoutCost(next) > loadoutCost({ ...equipment, weaponId })) onPurchase();
     equipment.weaponParts = next.weaponParts;
     saveEquipment(equipment);
@@ -186,7 +189,7 @@ export function createWeaponWorkshop({ stage, customs, equipment, settings, onCh
     placement: () => 'bottom',
     getSlot: () => active, currentId, currentColor,
     priceOf: (slot, id) => (slot.combat ? WEAPON_PARTS[slot.key].variants[id].price : null),
-    isLocked: (slot, id) => slot.combat && !fitsBudget(withCombatPart(slot.key, id)),
+    isLocked: (slot, id) => slot.combat && pactBlocked(withCombatPart(slot.key, id)),
     originalSwatch: slot => (slot.cross ? ORIGINAL_CROSSHAIR_COLOR : ORIGINAL_SWATCH[slot.key]),
     onChoose: (slot, id) => {
       if (slot.cross) { crosshair()[slot.field] = valueOf(slot, id); saveCrosshair(); return; }
@@ -367,8 +370,9 @@ export function createWeaponWorkshop({ stage, customs, equipment, settings, onCh
 
     panelBox(ctx, { x: 6, y: 6, width: 106, height: 26 });
     ctxText(ctx, 'OFICINA', 6 + Math.floor((106 - textWidth('OFICINA')) / 2), 10, COLOR.text);
-    const funds = noFunds > 0 ? 'SEM SALDO' : `SALDO R$ ${BUDGET - loadoutCost(equipment)}`;
-    ctxText(ctx, funds, 6 + Math.floor((106 - textWidth(funds)) / 2), 20, noFunds > 0 ? COLOR.danger : COLOR.selected);
+    const balance = BUDGET - loadoutCost(equipment);
+    const funds = noFunds > 0 ? 'PACTO: SEM DEFESA' : `SALDO R$ ${balance}`;
+    ctxText(ctx, funds, 6 + Math.floor((106 - textWidth(funds)) / 2), 20, noFunds > 0 || balance < 0 ? COLOR.danger : COLOR.selected);
     drawButton(ctx, BACK_BUTTON, '< VOLTAR', inside(BACK_BUTTON, pointer.x, pointer.y));
     panelBox(ctx, { x: 528, y: 6, width: 106, height: 26 });
     for (const [key, tab] of Object.entries(MODE_TABS)) drawButton(ctx, tab, tab.label, inside(tab, pointer.x, pointer.y), { style: 'tab', active: mode === key });

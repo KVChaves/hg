@@ -105,6 +105,25 @@ function mountHeight(model) {
   return (back.floor + back.belt) / 2 + 0.06;
 }
 
+// Peças novas que reaproveitam o desenho de peças que saíram do jogo.
+DESIGNS.trapper = DESIGNS.parasite;
+DESIGNS.closer = DESIGNS.regen;
+
+// Armadilheiro: caixa de ferramentas com pontas de espinho saindo para trás.
+DESIGNS.trapsmith = ({ box, cone }, { y, main }) => {
+  box(0.5, 0.22, 0.12, main, [0, y, BACK + 0.06]);
+  box(0.5, 0.04, 0.13, ORANGE, [0, y + 0.09, BACK + 0.065]);
+  for (const x of [-0.16, 0, 0.16]) cone(0.05, 0.16, STEEL, [x, y - 0.02, BACK + 0.2], [HALF_PI, 0, 0], 5);
+};
+
+// Corpo a corpo: placa com uma mira laranja.
+DESIGNS.closeQuarters = ({ box, add }, { y, main }) => {
+  box(0.5, 0.28, 0.08, main, [0, y, BACK + 0.04]);
+  add(new THREE.TorusGeometry(0.1, 0.018, 4, 12), ORANGE, { position: [0, y, BACK + 0.1] });
+  box(0.32, 0.02, 0.02, ORANGE, [0, y, BACK + 0.11]);
+  box(0.02, 0.32, 0.02, ORANGE, [0, y, BACK + 0.11]);
+};
+
 export function createCore(kind, mainColor, accentColor, model) {
   const parts = createPartSet();
   (DESIGNS[kind] ?? DESIGNS.none)(parts, { y: mountHeight(model), main: mainColor, accent: accentColor });

@@ -60,6 +60,26 @@ function plotAmmoBox(r, x, y) {
   r.rect(x + 2, y + 9, 10, 2, 0xd8b040);
 }
 
+// Tambor da PPSh: disco com a mola no centro e a boca em cima.
+function plotDrum(r, x, y) {
+  r.rect(x + 6, y, 7, 4, 0x2a2a30);
+  r.disc(x + 9.5, y + 11, 9, 0x1a1a1e);
+  r.disc(x + 9.5, y + 11, 8, 0x34343a);
+  r.ring(x + 9.5, y + 11, 6, 5, 0x4a4a52);
+  r.disc(x + 9.5, y + 11, 2, 0x5e5e68);
+}
+
+// Clipe do Garand: quatro balas à vista, presas numa lâmina de aço.
+function plotClip(r, x, y) {
+  for (let i = 0; i < 4; i++) {
+    r.rect(x + i * 3, y, 1, 3, 0xc08438);
+    r.rect(x + i * 3, y + 3, 2, 8, 0xb88048);
+    r.rect(x + i * 3, y + 3, 1, 8, 0xe0a858);
+  }
+  r.rect(x, y + 6, 11, 4, 0x56585c);
+  r.rect(x, y + 6, 11, 1, 0xa8aaae);
+}
+
 const MAX_RACK_WIDTH = 60;                           // munição extra aperta o suporte em vez de sair do painel
 
 const RACKS = {
@@ -74,8 +94,10 @@ const RACKS = {
 // Armas de agora: as de pente guardam pentes cheios (do tamanho do delas); as outras, balas soltas como a família.
 const magazinesOf = rounds => ({ ...RACKS.smg, roundsPerItem: rounds });
 Object.assign(RACKS, {
-  cz75: magazinesOf(12), deagle: magazinesOf(7), p90: magazinesOf(50), ak47: magazinesOf(30), m4a4: magazinesOf(30), aug: magazinesOf(30),
-  m249: { ...RACKS.heavymg, roundsPerItem: 100 }, awp: RACKS.rifle, r8: RACKS.revolver, nova: RACKS.shotgun, mag7: RACKS.shotgun,
+  ppsh41: { roundsPerItem: 71, perRow: 2, stepX: 22, gapY: 22, itemW: 19, itemH: 20, tray: false, plot: plotDrum }, thompson: magazinesOf(30),
+  mg42: { ...RACKS.heavymg, roundsPerItem: 120 }, m1911: magazinesOf(7), luger: magazinesOf(8), webley: RACKS.revolver,
+  stg44: magazinesOf(30), m1carbine: magazinesOf(30), g43: magazinesOf(10), garand: { roundsPerItem: 8, perRow: 3, stepX: 14, gapY: 13, itemW: 11, itemH: 11, tray: true, plot: plotClip },
+  kar98k: RACKS.rifle, mosin: RACKS.rifle, m1897: RACKS.shotgun, lupara: RACKS.shotgun, auto5: RACKS.shotgun,
 });
 
 export function createAmmoRack(parent) {

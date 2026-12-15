@@ -1,5 +1,5 @@
 import { ctxText } from '../../art/font.js';
-import { fitsBudget, maxUpgradeLevel, UPGRADES, upgradeFactor, upgradePrice } from '../../game/shop.js';
+import { maxUpgradeLevel, UPGRADES, upgradeFactor, upgradePrice } from '../../game/shop.js';
 import { COLOR, inside, markClickable, panelBox } from '../panelKit.js';
 
 // Painel das melhorias, com um menos e um mais por linha. Vale para a garagem e para a tela de ajustes entre as corridas.
@@ -38,14 +38,14 @@ export function createUpgradesPanel({ x, y, width, equipment, onChange }) {
       panelBox(ctx, box);
       ctxText(ctx, 'MELHORIAS', x + 6, y + 3, COLOR.selected);
       for (const row of rows) {
-        const level = equipment.upgrades[row.id], next = { ...equipment, upgrades: { ...equipment.upgrades, [row.id]: level + 1 } };
+        const level = equipment.upgrades[row.id];
         ctxText(ctx, UPGRADES[row.id].label, x + 6, row.y, COLOR.text);
         for (let dash = 0; dash < maxUpgradeLevel(row.id); dash++) {
           ctx.fillStyle = dash < level ? COLOR.selected : COLOR.tileDark;
           ctx.fillRect(x + 6 + dash * (DASH.width + DASH.gap), row.y + DASH.below, DASH.width, DASH.height);
         }
         stepper(ctx, row.minus, '-', level > 0, pointer);
-        stepper(ctx, row.plus, '+', level < maxUpgradeLevel(row.id) && fitsBudget(next), pointer);
+        stepper(ctx, row.plus, '+', level < maxUpgradeLevel(row.id), pointer);
       }
     },
     hoverInfo(pointer) {

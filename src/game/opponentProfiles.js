@@ -5,20 +5,20 @@
 
 export const OPPONENT_PROFILES = [
   // Caçadora: vai atrás de quem lidera, fecha com nitro e arpoa e prende na rede; o escudo segura a troca de tiros.
-  { name: 'ShadowFox', style: 'hunter', weapon: 'deagle', weaponParts: { barrel: 'duel' }, traps: ['net', 'shield', 'harpoon'], upgrades: { life: 3, nitro: 2, ammo: 2, extinguisher: 1 } },
-  // Carrapato: cola na traseira de quem está logo à frente e não solta o gatilho da M249; tinta cega quem vem
+  { name: 'ShadowFox', style: 'hunter', weapon: 'm1911', weaponParts: { barrel: 'duel' }, traps: ['net', 'shield', 'harpoon'], upgrades: { nitro: 2, ammo: 2, extinguisher: 1 } },
+  // Carrapato: cola na traseira de quem está logo à frente e não solta o gatilho da MG42; tinta cega quem vem
   // atrás, fumaça esconde a pista e EMP corta o revide.
-  { name: 'Pwnz0r', style: 'tick', weapon: 'm249', weaponParts: { barrel: 'suppressor', magazine: 'armoredBox' }, traps: ['paint', 'emp', 'smoke'], upgrades: { life: 2, nitro: 2, ammo: 2, extinguisher: 2 } },
-  // Brutamontes: encosta, joga o carro em cima e descarrega a Nova de perto; escudo aguenta a troca e arpão puxa quem tenta fugir.
-  { name: 'xXReaperXx', style: 'brawler', weapon: 'nova', weaponParts: { ammo: 'buck' }, traps: ['dynamite', 'shield', 'harpoon'], upgrades: { life: 2, nitro: 3, ammo: 0, extinguisher: 2 } },
+  { name: 'Pwnz0r', style: 'tick', weapon: 'mg42', weaponParts: { barrel: 'suppressor', magazine: 'double' }, traps: ['paint', 'emp', 'smoke'], upgrades: { nitro: 2, ammo: 2, extinguisher: 2 } },
+  // Brutamontes: encosta, joga o carro em cima e descarrega a escopeta de trincheira de perto; escudo aguenta a troca e arpão puxa quem tenta fugir.
+  { name: 'xXReaperXx', style: 'brawler', weapon: 'm1897', weaponParts: { ammo: 'buck' }, traps: ['dynamite', 'shield', 'harpoon'], upgrades: { nitro: 3, ammo: 0, extinguisher: 2 } },
   // Atiradora: segura distância e mira com calma; óleo nas curvas, mina em quem foge, camuflagem se a caçarem.
-  { name: 'NoScope', style: 'marksman', weapon: 'awp', weaponParts: { barrel: 'long' }, traps: ['oil', 'mine', 'cloak'], upgrades: { life: 3, nitro: 2, ammo: 0, extinguisher: 1 } },
-  // Muralha: fecha a faixa de quem vem atrás, dinamite, espinhos e barreira inflável na cara dele, MAG-7 em quem emparelha.
-  { name: 'TankMode', style: 'blocker', weapon: 'mag7', weaponParts: { ammo: 'ember' }, traps: ['dynamite', 'barrier', 'spikes'], upgrades: { life: 3, nitro: 0, ammo: 2, extinguisher: 2 } },
+  { name: 'NoScope', style: 'marksman', weapon: 'kar98k', weaponParts: { barrel: 'long' }, traps: ['oil', 'mine', 'cloak'], upgrades: { nitro: 2, ammo: 0, extinguisher: 1 } },
+  // Muralha: fecha a faixa de quem vem atrás, dinamite, espinhos e barreira inflável na cara dele, Lupara em quem emparelha.
+  { name: 'TankMode', style: 'blocker', weapon: 'lupara', weaponParts: { ammo: 'ember' }, traps: ['dynamite', 'barrier', 'spikes'], upgrades: { nitro: 0, ammo: 2, extinguisher: 2 } },
   // Abutre: escolhe quem está ferido, pegando fogo ou sem itens; mina e arpão para terminar o serviço.
-  { name: 'Vulture99', style: 'vulture', weapon: 'p90', weaponParts: { barrel: 'assault' }, traps: ['mine', 'net', 'harpoon'], upgrades: { life: 2, nitro: 2, ammo: 0, extinguisher: 1 } },
-  // Trapaceiro: arma a pista na entrada das curvas fechadas e na faixa de quem o segue; o R8 faz o resto.
-  { name: 'TrapLord', style: 'trapper', weapon: 'r8', weaponParts: { ammo: 'heavyLoad' }, traps: ['oil', 'dynamite', 'harpoon'], upgrades: { life: 3, nitro: 2, ammo: 0, extinguisher: 1 } },
+  { name: 'Vulture99', style: 'vulture', weapon: 'ppsh41', weaponParts: { barrel: 'assault' }, traps: ['mine', 'net', 'harpoon'], upgrades: { nitro: 2, ammo: 0, extinguisher: 1 } },
+  // Trapaceiro: arma a pista na entrada das curvas fechadas e na faixa de quem o segue; o Webley faz o resto.
+  { name: 'TrapLord', style: 'trapper', weapon: 'webley', weaponParts: { ammo: 'heavyLoad' }, traps: ['oil', 'dynamite', 'harpoon'], upgrades: { nitro: 2, ammo: 0, extinguisher: 1 } },
 ];
 
 // Nomes dos bots: nicks comuns de jogo online em inglês, sorteados a cada partida, sem repetir e sem pegar nome de quem

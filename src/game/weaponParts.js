@@ -20,18 +20,19 @@ import { damageAtDistance, WEAPON_TYPES } from './weaponTypes.js';
 // os aplica é a arma do jogador (game/weapon.js); os bots só levam os efeitos fixos.
 // `tags`: DEF marca peça de defesa (o núcleo Pacto de Sangue não deixa equipar).
 
-// Faixas de distância (m): curta até `short`, longa a partir de `long`, média entre as duas.
-export const RANGE_BANDS = { short: 50, long: 105 };
+// Faixas de distância (m): curta até `short`, longa a partir de `long`, média entre as duas. Os pilotos só se enxergam
+// até uns 120 m, então a longa começa cedo para as peças dela valerem.
+export const RANGE_BANDS = { short: 50, long: 80 };
 export const bandOf = distance => (distance < RANGE_BANDS.short ? 'short' : distance > RANGE_BANDS.long ? 'long' : 'mid');
 export const BAND_LABELS = { short: 'CURTA', mid: 'MEDIA', long: 'LONGA' };
 
 // Classes de arma: cada uma tem peças próprias.
 export const WEAPON_CLASSES = {
-  shotgun: { label: 'ESCOPETAS', band: 'CURTA', ids: ['nova', 'mag7'] },
-  burst: { label: 'RAJADA', band: 'CURTA A MEDIA', ids: ['cz75', 'p90', 'm249'] },
-  heavy: { label: 'PESADAS', band: 'MEDIA', ids: ['deagle', 'r8'] },
-  rifle: { label: 'FUZIS', band: 'MEDIA A LONGA', ids: ['ak47', 'm4a4', 'aug'] },
-  precision: { label: 'PRECISAO', band: 'LONGA', ids: ['awp'] },
+  shotgun: { label: 'ESCOPETAS', band: 'CURTA', ids: ['m1897', 'lupara', 'auto5'] },
+  burst: { label: 'RAJADA', band: 'CURTA A MEDIA', ids: ['ppsh41', 'thompson', 'mg42'] },
+  heavy: { label: 'PESADAS', band: 'MEDIA', ids: ['m1911', 'webley', 'luger'] },
+  rifle: { label: 'FUZIS', band: 'MEDIA A LONGA', ids: ['stg44', 'garand', 'm1carbine'] },
+  precision: { label: 'PRECISAO', band: 'LONGA', ids: ['kar98k', 'mosin', 'g43'] },
 };
 export const classOf = weaponId => Object.keys(WEAPON_CLASSES).find(id => WEAPON_CLASSES[id].ids.includes(weaponId)) ?? null;
 const of = id => WEAPON_CLASSES[id].ids;
@@ -43,10 +44,11 @@ const STOCK = { name: 'Original', price: 0, summary: 'SEM EFEITO', stats: {}, on
 
 // Valores dos efeitos que dependem do momento (lidos por game/weapon.js e pelo núcleo do carro).
 export const POWER_VALUES = {
-  heatStep: 0.01, heatMax: 0.15,                     // gatilho aquecido: intervalo cai 1% por tiro seguido, até 15%
-  corrodeStep: 0.04, corrodeStacks: 5, corrodeTime: 3,   // corrosiva: +4% de dano por acerto no mesmo alvo, até 5
-  focusRate: 0.05, focusMax: 0.25,                   // punho de foco: +5% por segundo no mesmo alvo, até 25%
-  rushTime: 2, still: 20 / 3.6,                      // gatilho defensivo; abaixo disso (m/s) o carro conta como parado (bipé)
+  heatStep: 0.01, heatMax: 0.1,                      // gatilho aquecido: intervalo cai 1% por tiro seguido, até 10%
+  corrodeStep: 0.02, corrodeStacks: 5, corrodeTime: 3,   // corrosiva: +2% de dano por acerto no mesmo alvo, até 5
+  focusRate: 0.1, focusMax: 0.25,                    // punho de foco: +10% por segundo no mesmo alvo, até 25%
+  rushTime: 2,                                       // gatilho defensivo
+  calmTime: 2,                                       // tiro calmo: segundos sem atirar para o próximo tiro sair mais forte
   burstShots: 3, burstInterval: 0.75, burstKick: 0.7,   // seletor no modo rajada
 };
 
@@ -60,8 +62,8 @@ export const WEAPON_PARTS = {
       conic: { name: 'Conico', price: 50, summary: 'O DANO CAI MAIS DEVAGAR: NA MEDIA MANTEM 20% DO DANO. DANO DE PERTO -15%', stats: { reach: 1.3, floor: 0.2, damage: 0.85 }, only: of('shotgun') },
       assault: { name: 'Assalto', price: 45, summary: 'DANO +12% NA CURTA, -10% NA MEDIA', stats: { bandShort: 1.12, bandMid: 0.9 }, only: of('burst') },
       stabilized: { name: 'Estabilizado', price: 40, summary: 'ABERTURA DA MIRA -30%, DANO -5%', stats: { bloom: 0.7, damage: 0.95 }, only: of('burst') },
-      suppressor: { name: 'Supressao', price: 50, summary: 'DANO +15% NA MEDIA, -15% NA CURTA', stats: { bandMid: 1.15, bandShort: 0.85 }, only: ['m249'] },
-      handSawed: { name: 'Serrado de mao', price: 45, summary: 'DANO +20% NA CURTA, -10% NA MEDIA', stats: { bandShort: 1.2, bandMid: 0.9 }, only: of('heavy') },
+      suppressor: { name: 'Supressao', price: 50, summary: 'DANO +15% NA MEDIA, -15% NA CURTA', stats: { bandMid: 1.15, bandShort: 0.85 }, only: ['mg42'] },
+      handSawed: { name: 'Serrado de mao', price: 45, summary: 'DANO +12% NA CURTA, -10% NA MEDIA', stats: { bandShort: 1.12, bandMid: 0.9 }, only: of('heavy') },
       duel: { name: 'Duelo', price: 55, summary: 'DANO +18% NA MEDIA, -15% NA CURTA E NA LONGA', stats: { bandMid: 1.18, bandShort: 0.85, bandLong: 0.85 }, only: of('heavy') },
       hunt: { name: 'Caca', price: 50, summary: 'DANO +10% ACIMA DE 50 M, RECUO +10%', stats: { bandMid: 1.1, bandLong: 1.1, kick: 1.1 }, only: of('heavy') },
       longRifle: { name: 'Longo de fuzil', price: 50, summary: 'DANO +12% NA LONGA, -10% NA CURTA', stats: { bandLong: 1.12, bandShort: 0.9 }, only: of('rifle') },
@@ -78,16 +80,16 @@ export const WEAPON_PARTS = {
       stock: STOCK,
       shoulder: { name: 'Coronha de ombro', price: 35, summary: 'RECUO -35%, RECARGA +15%', stats: { kick: 0.65, roundTime: 1.15 }, only: of('shotgun') },
       pump: { name: 'Gatilho de bomba', price: 50, summary: 'DEPOIS DE UM ABATE O PROXIMO TIRO SAI SEM INTERVALO. INTERVALO +10%', stats: { interval: 1.1, killReady: 1 }, only: of('shotgun') },
-      brawl: { name: 'Alca de combate', price: 45, summary: 'DEPOIS DE LEVAR UMA BATIDA, O PROXIMO TIRO CAUSA +30%', stats: { brawl: 0.3 }, only: of('shotgun') },
-      heated: { name: 'Gatilho aquecido', price: 50, summary: 'O INTERVALO CAI 1% POR TIRO SEGUIDO (ATE -15%). RECUO +20%', stats: { heat: 1, kick: 1.2 }, only: of('burst') },
+      heatGlove: { name: 'Luva termica', price: 45, summary: 'O FOGO NO SEU CARRO DURA 50% MENOS', stats: { heatGlove: 0.5 }, only: of('shotgun'), tags: ['DEF'] },
+      heated: { name: 'Gatilho aquecido', price: 50, summary: 'O INTERVALO CAI 1% POR TIRO SEGUIDO (ATE -10%). RECUO +20%', stats: { heat: 1, kick: 1.2 }, only: of('burst') },
       cushioned: { name: 'Punho amortecido', price: 35, summary: 'O BALANCO DOS TIROS RECEBIDOS MEXE 50% MENOS NA SUA MIRA. RECARGA +10%', stats: { steady: 0.5, roundTime: 1.1 }, only: of('burst'), tags: ['DEF'] },
       bloodTrigger: { name: 'Gatilho de sangue', price: 60, summary: 'ABATER RECARREGA A ARMA NA HORA. INTERVALO +10%', stats: { bloodReload: 1, interval: 1.1 }, only: of('heavy') },
       quickDraw: { name: 'Saque rapido', price: 40, summary: 'O PRIMEIRO TIRO DEPOIS DE RECARREGAR DEIXA O SEGUINTE PRONTO 65% MAIS CEDO', stats: { quickDraw: 0.35 }, only: of('heavy') },
       defensive: { name: 'Gatilho defensivo', price: 45, summary: 'AO LEVAR DANO, ATIRA 20% MAIS RAPIDO POR 2 S. RECUO +15%', stats: { rush: 0.2, kick: 1.15 }, only: of('heavy'), tags: ['DEF'] },
-      focus: { name: 'Punho de foco', price: 60, summary: '+5% DE DANO POR SEGUNDO ACERTANDO O MESMO ALVO (ATE +25%). TROCOU DE ALVO, ZERA', stats: { focus: 1 }, only: of('rifle') },
+      focus: { name: 'Punho de foco', price: 60, summary: '+10% DE DANO POR SEGUNDO ACERTANDO O MESMO ALVO (ATE +25%). TROCOU DE ALVO, ZERA', stats: { focus: 1 }, only: of('rifle') },
       telescopic: { name: 'Coronha telescopica', price: 35, summary: 'RECUO -30%, ABERTURA DA MIRA +20%', stats: { kick: 0.7, bloom: 1.2 }, only: of('rifle') },
-      bipod: { name: 'Bipe', price: 50, summary: 'COM O CARRO QUASE PARADO (ABAIXO DE 20 KM/H), DANO +30%', stats: { bipod: 0.3 }, only: of('precision') },
-      armoredBipod: { name: 'Bipe blindado', price: 50, summary: 'COM O CARRO QUASE PARADO (ABAIXO DE 20 KM/H), -30% DE DANO RECEBIDO', stats: { bipodArmor: 0.7 }, only: of('precision'), tags: ['DEF'] },
+      calmShot: { name: 'Tiro calmo', price: 50, summary: 'DEPOIS DE 2 S SEM ATIRAR, O PROXIMO TIRO CAUSA +15%', stats: { calmShot: 0.15 }, only: of('precision') },
+      reloadPlate: { name: 'Placa de recarga', price: 50, summary: 'ENQUANTO RECARREGA, -25% DE DANO RECEBIDO', stats: { reloadGuard: 0.75 }, only: of('precision'), tags: ['DEF'] },
       lightTrigger: { name: 'Gatilho leve', price: 45, summary: 'ATIRA 15% MAIS RAPIDO, DANO -10%', stats: { interval: 0.85, damage: 0.9 }, only: of('precision') },
     },
   },
@@ -95,15 +97,15 @@ export const WEAPON_PARTS = {
     label: 'Carregador', short: 'PENTE',
     variants: {
       stock: STOCK,
-      tube: { name: 'Tubo estendido', price: 45, summary: '+3 CARTUCHOS, RECARGA +25%', stats: { rounds: 3, roundTime: 1.25 }, only: of('shotgun') },
-      single: { name: 'Cartucho unico', price: 60, summary: '-3 CARTUCHOS, DANO +25% NA CURTA', stats: { rounds: -3, bandShort: 1.25 }, only: of('shotgun') },
+      tube: { name: 'Tubo estendido', price: 45, summary: '+3 CARTUCHOS, RECARGA +25%', stats: { rounds: 3, roundTime: 1.25 }, only: ['m1897', 'auto5'] },
+      single: { name: 'Cartucho unico', price: 60, summary: '-3 CARTUCHOS (A LUPARA FICA COM 1), DANO +25% NA CURTA', stats: { rounds: -3, bandShort: 1.25 }, only: of('shotgun') },
       bandolier: { name: 'Bandoleira', price: 35, summary: 'RECARGA -25%, RESERVA -25%', stats: { roundTime: 0.75, reserve: 0.75 }, only: of('shotgun') },
       double: { name: 'Pente duplo', price: 45, summary: 'RECARGA -40%, PENTE -30%', stats: { roundTime: 0.6, magazineScale: 0.7 }, only: of('burst') },
-      armoredBox: { name: 'Caixa blindada', price: 50, summary: 'PENTE +40%, RECARGA +50%, RECUO -15%', stats: { magazineScale: 1.4, roundTime: 1.5, kick: 0.85 }, only: of('burst') },
+      armoredBox: { name: 'Caixa blindada', price: 50, summary: 'PENTE +40%, RECARGA +50%, RECUO -15%', stats: { magazineScale: 1.4, roundTime: 1.5, kick: 0.85 }, only: ['ppsh41', 'thompson'] },
       finalDrum: { name: 'Tambor final', price: 55, summary: 'A ULTIMA BALA DO PENTE CAUSA O DOBRO DE DANO', stats: { finalRound: 2 }, only: of('heavy') },
       speedloader: { name: 'Speedloader', price: 40, summary: 'RECARGA -30%, RESERVA -15%', stats: { roundTime: 0.7, reserve: 0.85 }, only: of('heavy') },
       cartridge: { name: 'Cartucheira', price: 35, summary: 'RESERVA +30%, RECARGA +20%', stats: { reserve: 1.3, roundTime: 1.2 }, only: of('heavy') },
-      selector: { name: 'Seletor', price: 45, summary: 'TECLA B ALTERNA ENTRE AUTOMATICO E RAJADA DE 3 (MAIS RAPIDA E COM 30% MENOS RECUO)', stats: { selector: 1 }, only: of('rifle') },
+      selector: { name: 'Seletor', price: 45, summary: 'TECLA B ALTERNA ENTRE AUTOMATICO E RAJADA DE 3 (MAIS RAPIDA E COM 30% MENOS RECUO)', stats: { selector: 1 }, only: ['stg44', 'm1carbine'] },
       tape: { name: 'Fita', price: 40, summary: 'RECARGA -30%, RESERVA -15%', stats: { roundTime: 0.7, reserve: 0.85 }, only: of('rifle') },
       mixed: { name: 'Misto', price: 55, summary: 'CADA 5o TIRO IGNORA TODO O ESCUDO E A BLINDAGEM DO ALVO', stats: { mixed: 5 }, only: of('rifle') },
       firstShot: { name: 'Primeiro tiro', price: 45, summary: 'O PRIMEIRO TIRO DEPOIS DE RECARREGAR CAUSA +20%', stats: { firstShot: 0.2 }, only: of('precision') },
@@ -118,9 +120,9 @@ export const WEAPON_PARTS = {
       buck: { name: 'Chumbo grosso', price: 40, summary: 'O ACERTO EMPURRA O CARRO ATINGIDO 80% MAIS FORTE', stats: { shake: 1.8 }, only: of('shotgun') },
       ember: { name: 'Brasa', price: 70, summary: 'O ALVO PEGA FOGO POR 3 S. DANO -10%', stats: { ignite: 3, damage: 0.9 }, only: of('shotgun') },
       leech: { name: 'Sanguessuga', price: 90, summary: 'CADA TIRO QUE ACERTA CURA 1 DE VIDA. DANO -15%', stats: { leech: 1, damage: 0.85 }, only: of('burst') },
-      corrosive: { name: 'Corrosiva', price: 60, summary: 'CADA ACERTO NO MESMO ALVO SOMA +4% DE DANO NELE (ATE 5 VEZES, SOME EM 3 S SEM ACERTAR)', stats: { corrode: 1 }, only: of('burst') },
-      marker: { name: 'Marcadora', price: 50, summary: 'O ACERTO MARCA O ALVO POR 5 S: SUA BATIDA NELE CAUSA +40%', stats: { mark: 5 }, only: of('heavy') },
-      heavyLoad: { name: 'Carga pesada', price: 55, summary: 'DANO +15%, RESERVA -25%', stats: { damage: 1.15, reserve: 0.75 }, only: of('heavy') },
+      corrosive: { name: 'Corrosiva', price: 60, summary: 'CADA ACERTO NO MESMO ALVO SOMA +2% DE DANO NELE (ATE 5 VEZES, SOME EM 3 S SEM ACERTAR)', stats: { corrode: 1 }, only: of('burst') },
+      incendiary: { name: 'Incendiaria', price: 50, summary: 'O ALVO PEGA FOGO POR 1,5 S. DANO -8%', stats: { ignite: 1.5, damage: 0.92 }, only: of('heavy') },
+      heavyLoad: { name: 'Carga pesada', price: 55, summary: 'DANO +10%, RESERVA -25%', stats: { damage: 1.1, reserve: 0.75 }, only: of('heavy') },
       smoke: { name: 'Fumigena', price: 50, summary: 'O ACERTO SOLTA FUMACA: POR 1,5 S NINGUEM A MAIS DE 50 M TRAVA EM VOCE', stats: { veil: 1.5 }, only: of('rifle'), tags: ['DEF'] },
       through: { name: 'Atravessa', price: 60, summary: 'A BALA ATRAVESSA O ALVO E ACERTA QUEM ESTIVER ATRAS. DANO -12%', stats: { through: 1, damage: 0.88 }, only: of('precision') },
       tungsten: { name: 'Tungstenio', price: 55, summary: 'IGNORA 70% DO ESCUDO E DA BLINDAGEM. DANO -15%', stats: { ammo: 'tungsten', damage: 0.85 }, only: of('precision') },
@@ -129,7 +131,7 @@ export const WEAPON_PARTS = {
 };
 
 // Efeitos que não são multiplicadores da arma: vão para `type.powers`.
-const POWER_KEYS = new Set(['killReady', 'brawl', 'heat', 'steady', 'bloodReload', 'quickDraw', 'rush', 'focus', 'bipod', 'bipodArmor', 'finalRound', 'selector', 'mixed', 'firstShot', 'leech', 'corrode', 'mark', 'veil', 'through']);
+const POWER_KEYS = new Set(['killReady', 'heatGlove', 'heat', 'steady', 'bloodReload', 'quickDraw', 'rush', 'focus', 'calmShot', 'reloadGuard', 'finalRound', 'selector', 'mixed', 'firstShot', 'leech', 'corrode', 'veil', 'through']);
 const SUM_KEYS = new Set(['rounds', 'floor', 'ignite']);
 
 export const fitsWeapon = (key, variantId, weaponId) => Boolean(WEAPON_PARTS[key].variants[variantId]?.only.includes(weaponId));
@@ -181,8 +183,8 @@ export function buildWeapon(weaponId, parts) {
   if (base.bloom) type.bloom = { ...base.bloom, perShot: base.bloom.perShot * m.bloom, max: base.bloom.max * m.bloom };
   if (base.spinUp) type.spinUp = { ...base.spinUp, startInterval: base.spinUp.startInterval * m.interval };
   if (base.falloff) {
-    const min = Math.max(base.falloff.min * m.damage, type.damage * m.floor);
-    type.falloff = { full: base.falloff.full * m.reach, zero: base.falloff.zero * m.reach, min };
+    const { full, zero, step, loss } = base.falloff;
+    type.falloff = { full: full * m.reach, zero: zero * m.reach, step: step * m.reach, loss, min: type.damage * m.floor };
     type.range = Math.max(base.range, Math.ceil(type.falloff.zero));
   }
   if (base.shake) type.shake = base.shake * m.shake;

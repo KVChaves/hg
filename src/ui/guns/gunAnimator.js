@@ -244,6 +244,7 @@ export function createGunAnimator(weaponId) {
     updateReload(dt, state, events);
     updateBolt(dt, state);
     if ((id === 'smg' || id === 'autoshotgun' || id === 'gatling') && sinceFire === dt) events.push({ eject: 1 });
+    if (type.ping && sinceFire === dt && state.ammo === 0) events.push({ sound: 'ping' });
     lastAmmo = state.ammo;
     return events;
   }

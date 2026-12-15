@@ -35,7 +35,7 @@ function wheelLine(canvas) {
 }
 
 // `portraits` são três desenhadores de retrato, um para cada tamanho de PODIUM_PORTRAITS.
-export function createPodiumScreen({ stage, localName, getRoster, onReady, onKick, getCarSpec = () => null, portraits = [], getMatchKills = () => 0, getTitles = () => [], getArenaStats = () => null }) {
+export function createPodiumScreen({ stage, localName, getRoster, getTimeLeft = () => null, onReady, onKick, getCarSpec = () => null, portraits = [], getMatchKills = () => 0, getTitles = () => [], getArenaStats = () => null }) {
   const screen = { isOpen: false };
   const readyPanel = createReadyPanel({ getRoster, onKick });
   let match = null, confirmed = false, pointer = { x: -1, y: -1 }, openedAt = 0, cars = [];
@@ -167,7 +167,9 @@ export function createPodiumScreen({ stage, localName, getRoster, onReady, onKic
     standings.slice(3, 8).forEach((entry, i) => drawRest(ctx, entry, i));
 
     readyPanel.draw(ctx, pointer, READY_PANEL.top, READY_PANEL.x);
+    const left = roster ? getTimeLeft() : null;
     const label = confirmed ? 'AGUARDANDO...' : roster ? 'PRONTO' : 'VOLTAR AO MENU';
+    if (left !== null) centeredAt(ctx, `A SALA FECHA EM ${left}S`, BUTTON.x + BUTTON.width / 2, BUTTON.y - 10, COLOR.muted);
     drawButton(ctx, BUTTON, label, inside(BUTTON, pointer.x, pointer.y), { style: confirmed ? 'normal' : 'primary', scale: 2 });
   };
   return screen;

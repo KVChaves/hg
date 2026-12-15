@@ -1,12 +1,12 @@
 import { ctxText, textWidth } from '../../art/font.js';
 import { PARTS } from '../../cabin/parts/index.js';
-import { PART_KEYS, partsCost } from '../../game/carUpgrades.js';
+import { DEFAULT_PARTS, PART_KEYS, partsCost } from '../../game/carUpgrades.js';
 import { arenaProfile } from '../../game/arenaRules.js';
-import { equipForcedWeapon, releaseForcedWeapon, saveEquipment, savedParts, savedTrunk } from '../../game/equipment.js';
+import { equipForcedWeapon, releaseForcedWeapon, saveEquipment, settleDebt, savedParts, savedTrunk } from '../../game/equipment.js';
 import { loadSavedCars, SAVED_CAR_SLOTS, storeSavedCars } from '../../game/savedCars.js';
-import { BUDGET, fitsBudget, loadoutCost, maxUpgradeLevel, pactBlocked, trunkUnits } from '../../game/shop.js';
+import { BUDGET, isOverBudget, loadoutCost, maxUpgradeLevel, NO_UPGRADES, pactBlocked, trunkUnits } from '../../game/shop.js';
 import { TRAP_TYPES } from '../../game/trapTypes.js';
-import { WEAPON_TYPES } from '../../game/weaponTypes.js';
+import { DEFAULT_WEAPON, WEAPON_TYPES } from '../../game/weaponTypes.js';
 import { partSummary, savedWeaponParts, variantsFor, WEAPON_PART_KEYS, WEAPON_PARTS, weaponPartsCost } from '../../game/weaponParts.js';
 import { partIcon } from '../guns/partIcons.js';
 import { Raster } from '../../art/raster.js';
@@ -41,12 +41,12 @@ const CHIPS = { x: 6, y: 52, width: 58, gapX: 60, columns: 2, space: 270, talles
 const STRIP = { x: 130, width: 380, bottom: 320, top: 36 };
 const CAPTION_HEIGHT = 13;
 const CAR_LIFT = 60;                                 // quanto o carro sobe na tela para não ficar atrás da faixa
-const NO_FUNDS_TIME = 1.2, NOTICE_TIME = 4;
+const NO_FUNDS_TIME = 1.2, NOTICE_TIME = 4, RESET_CONFIRM_TIME = 3000;   // ms para confirmar o ZERAR CARRO
 
 const SIDE_X = 516, SIDE_WIDTH = 118;
 const sideButton = i => ({ x: SIDE_X, y: 40 + i * 22, width: SIDE_WIDTH, height: 19 });
-const SAVED_CARS_BUTTON = sideButton(0), STATS_BUTTON = sideButton(1), WORKSHOP_BUTTON = sideButton(2), MENU_BUTTON = sideButton(3);
-const STATS_TOP = 134, STAT_ROW = 25;
+const SAVED_CARS_BUTTON = sideButton(0), STATS_BUTTON = sideButton(1), WORKSHOP_BUTTON = sideButton(2), RESET_BUTTON = sideButton(3), MENU_BUTTON = sideButton(4);
+const STATS_TOP = 156, STAT_ROW = 25;
 const NAME_BOX = { x: 6, y: 20, width: 118, height: 28 };
 const NEXT_BUTTON = { x: 450, y: 322, width: 184, height: 32 };
 const categoryTab = i => ({ x: 6 + i * 63, y: 328, width: 63, height: 24 });
@@ -179,7 +179,7 @@ export function createGarageScreen({ stage, cabin, customs, equipment, getName, 
     const savedEquipment = { ...structuredClone(saved.equipment), trunk: savedTrunk(saved.equipment), parts: savedParts(saved.equipment.parts), weaponParts: savedWeaponParts(saved.equipment.weaponParts) };
     delete savedEquipment.ownWeaponId;
     if (lockedWeapon) Object.assign(savedEquipment, { weaponId: lockedWeapon, ownWeaponId: equipment.ownWeaponId });   // com arma sorteada, o carro salvo vem com ela
-    if (fitsBudget(savedEquipment)) {
+    if (!pactBlocked(savedEquipment)) {
       Object.assign(equipment, savedEquipment);
       saveEquipment(equipment);
     } else {
@@ -245,7 +245,6 @@ export function createGarageScreen({ stage, cabin, customs, equipment, getName, 
 
   function purchase(next) {
     if (pactBlocked(next)) { showNotice('PACTO: SEM DEFESA'); return false; }
-    if (!fitsBudget(next)) { noFunds = NO_FUNDS_TIME; return false; }
     if (loadoutCost(next) > loadoutCost(equipment)) onPurchase();      // só gastar faz barulho de compra; devolver não
     Object.assign(equipment, next);
     saveEquipment(equipment);
@@ -276,7 +275,7 @@ export function createGarageScreen({ stage, cabin, customs, equipment, getName, 
   }
   const trunkPanel = createTrunkPanel({
     getTrunk: () => equipment.trunk,
-    canSet: (id, count) => fitsBudget(withTrunk(id, count)),
+    canSet: (id, count) => !pactBlocked(withTrunk(id, count)),
     setCount: setTrunkCount,
     funds: () => BUDGET - loadoutCost(equipment),
   });
@@ -334,9 +333,9 @@ export function createGarageScreen({ stage, cabin, customs, equipment, getName, 
   const stripTop = () => STRIP.top + CAPTION_HEIGHT + 2;
 
   const isLockedOption = (slot, id) => {
-    if (isPartSlot(slot)) return !fitsBudget(withPart(slot, id));
-    if (slot.group === 'gunpart') return !fitsBudget(withGunPart(slot, id));
-    return slot.group === 'equipment' && !arenaWeapon && ((lockedWeapon && id !== lockedWeapon) || !fitsBudget(withChoice(slot, id)));
+    if (isPartSlot(slot)) return pactBlocked(withPart(slot, id));
+    if (slot.group === 'gunpart') return pactBlocked(withGunPart(slot, id));
+    return slot.group === 'equipment' && !arenaWeapon && ((lockedWeapon && id !== lockedWeapon) || pactBlocked(withChoice(slot, id)));
   };
   const originalSwatch = slot => (slot.key === 'cabinColor' ? PARTS.cabinColor.options[cabin.loadout.cabinColor].swatch : ORIGINAL_SWATCH[slot.key]);
   const strip = createOptionStrip({
@@ -350,11 +349,27 @@ export function createGarageScreen({ stage, cabin, customs, equipment, getName, 
   });
 
   const canGoBack = () => !inMatch() && !browsing;
+
+  // Zerar o carro: tira as peças do carro e as da arma, zera as melhorias e volta a arma base. O bagageiro e o visual ficam.
+  // Pede um segundo clique em até RESET_CONFIRM_TIME para não apagar a compra sem querer.
+  let resetUntil = 0;
+  const resetArmed = () => performance.now() < resetUntil;
+  function resetCar() {
+    if (!resetArmed()) { resetUntil = performance.now() + RESET_CONFIRM_TIME; return; }
+    resetUntil = 0;
+    Object.assign(equipment, { weaponId: DEFAULT_WEAPON, upgrades: { ...NO_UPGRADES }, parts: { ...DEFAULT_PARTS }, weaponParts: savedWeaponParts({}) });
+    saveEquipment(equipment);
+    syncPartsToCar();
+    refreshCar();
+    showNotice('CARRO ZERADO');
+  }
+
   const sideButtons = () => [
     !inMatch() && { box: SAVED_CARS_BUTTON, label: 'MEUS CARROS', open: () => { savedCarsPanel.isOpen = true; } },
     !arenaWeapon && { box: STATS_BUTTON, label: 'FICHA DO CARRO', open: () => { statsPanel.isOpen = true; } },
     !inMatch() && { box: WORKSHOP_BUTTON, label: 'OFICINA >', open: () => { screen.isOpen = false; onOpenWorkshop(equipment.weaponId); } },
-    canGoBack() && { box: MENU_BUTTON, label: '< MENU', open: () => { screen.isOpen = false; onBack(); } },
+    !inMatch() && !arenaWeapon && { box: RESET_BUTTON, label: resetArmed() ? 'CONFIRMAR?' : 'ZERAR CARRO', open: resetCar },
+    canGoBack() && { box: MENU_BUTTON, label: '< MENU', open: () => { if (inDebt()) { refuseDebt(); return; } screen.isOpen = false; onBack(); } },
   ].filter(Boolean);
 
   const hasWindow = () => savedCarsPanel.isOpen || statsPanel.isOpen || trunkPanel.isOpen;
@@ -416,8 +431,9 @@ export function createGarageScreen({ stage, cabin, customs, equipment, getName, 
     slantRect(ctx, { x: -6, y: 0, width: textWidth(title, 2) + 26, height: 18 }, COLOR.selected, 6);
     ctxText(ctx, title, 7, 2, COLOR.ink, 2);
     if (arenaWeapon) return;                         // no Coliseu não há saldo
-    const warning = noFunds > 0 ? 'SEM SALDO' : noticeTime > 0 ? notice : null;
-    const value = `R$ ${BUDGET - loadoutCost(equipment)}`, scale = textWidth(value, 3) <= SIDE_WIDTH ? 3 : 2;
+    const balance = BUDGET - loadoutCost(equipment);
+    const warning = noticeTime > 0 ? notice : balance < 0 ? 'SALDO NEGATIVO' : null;
+    const value = `R$ ${balance}`, scale = textWidth(value, 3) <= SIDE_WIDTH ? 3 : 2;
     rightText(ctx, warning ?? 'SALDO', SIDE_X + SIDE_WIDTH, 4, warning ? COLOR.danger : COLOR.muted);
     rightText(ctx, value, SIDE_X + SIDE_WIDTH, 15, warning ? COLOR.danger : COLOR.text, scale);
   }
@@ -550,7 +566,23 @@ export function createGarageScreen({ stage, cabin, customs, equipment, getName, 
     refreshEquipmentThumbs();
     refreshGunParts();
   };
+  // Saldo negativo não sai da garagem: o jogador precisa cortar gastos; se o tempo acaba, o jogo corta por ele.
+  const inDebt = () => !arenaWeapon && isOverBudget(equipment);
+  screen.canLeave = () => !inDebt();
+  function refuseDebt() {
+    noFunds = NO_FUNDS_TIME;
+    showNotice('SALDO NEGATIVO');
+  }
+  function settleIfInDebt() {
+    if (arenaWeapon || !settleDebt(equipment)) return;
+    syncPartsToCar();
+    refreshCar();
+    refreshEquipmentThumbs();
+    refreshGunParts();
+    showNotice('ITENS RETIRADOS');
+  }
   function endBetweenRaces() {
+    settleIfInDebt();
     betweenRaces = 0;
     if (waitsForHost) waiting = true;
     else screen.isOpen = false;
@@ -559,6 +591,7 @@ export function createGarageScreen({ stage, cabin, customs, equipment, getName, 
 
   screen.proceed = () => {
     if (!screen.isOpen || waiting) return;
+    if (inDebt()) { refuseDebt(); return; }
     if (betweenRaces > 0) { endBetweenRaces(); return; }
     screen.isOpen = false;
     if (browsing) { browsing = false; (browseDone ?? onBack)(); return; }
@@ -588,6 +621,7 @@ export function createGarageScreen({ stage, cabin, customs, equipment, getName, 
   // Garagem aberta pela sala de multiplayer (fora de partida): é a única em que o ESC volta ao menu principal.
   screen.isBrowsingFromRoom = () => screen.isOpen && browsing && browseDone !== null;
   screen.closeBrowse = () => {
+    settleIfInDebt();
     screen.isOpen = false;
     browsing = false;
     browseDone = null;
@@ -598,6 +632,7 @@ export function createGarageScreen({ stage, cabin, customs, equipment, getName, 
     endBetweenRaces();
   };
   screen.closeAfterWait = () => {
+    settleIfInDebt();
     screen.isOpen = false;
     waiting = waitsForHost = false;
     betweenRaces = 0;

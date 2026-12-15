@@ -36,10 +36,10 @@ import { rigElevation } from './game/carRoll.js';
 import { createMatch } from './game/championship.js';
 import { createHarpoon, createPullReceiver } from './game/harpoon.js';
 import { loadPlayerName, savePlayerName } from './game/playerProfile.js';
-import { armoredHood, armoredTires, partStats } from './game/carUpgrades.js';
+import { armoredTires, partStats } from './game/carUpgrades.js';
 import { PART_DAMAGE } from './game/carParts.js';
 import { createPartPowers } from './game/partPowers.js';
-import { POWER_VALUES } from './game/weaponParts.js';
+import { createProfileSync } from './net/profileSync.js';
 import { loadEquipment, releaseForcedWeapon } from './game/equipment.js';
 import { upgradeFactor } from './game/shop.js';
 import { sprayExtinguisher } from './game/extinguisher.js';
@@ -190,6 +190,7 @@ function rewardKillFor(racer, victim, context = {}) {
 }
 
 function announceTrapCatch(racer, type) {
+  partPowers.onTrapCatch(racer);                          // núcleo Emboscador
   feats.trapCaught(`CAIU ${type.caughtText}`);
   featFeed.addCount(racer, 'Armadilha');
 }
@@ -242,19 +243,18 @@ const burning = createBurning({
     if (attacker?.isPlayer) featFeed.addCount(racer, 'Fogo');
   },
   onRemoteIgnite: (racer, seconds, attacker) => racer.onRemoteIgnite?.(seconds, attacker),
+  playerBurnTime: () => weapon.type.powers?.heatGlove ?? 1,
 });
 // Dano do meu tiro sobre o carro atingido (online, o valor vem de quem simula o carro).
 function showShotDamage(target, amount) { featFeed.addDamage(target, amount); }
-const weapon = createWeapon({ onRecoil: pushLook, scene: world, camera, targets: opponents, shooter: race.field[0], canReload: () => race.started, onFired: (id, from, end) => online.sendShot(id, from, end), onHit: () => feats.hit(), onDamage: showShotDamage, onKill: creditKill, extraTargets: () => obstacles.active, onObstacleHit: (ob, damage) => obstacles.shoot(ob, damage), onSplash: point => { combat.explodeAt(point.x, point.y, point.z); playAt('dynamite', point.x, point.z); },
+const weapon = createWeapon({ onRecoil: (pitch, yaw) => pushLook(pitch * scope.kickScale(), yaw * scope.kickScale()), scene: world, camera, targets: opponents, shooter: race.field[0], canReload: () => race.started, onFired: (id, from, end) => online.sendShot(id, from, end), onHit: () => feats.hit(), onDamage: showShotDamage, onKill: creditKill, extraTargets: () => obstacles.active, onObstacleHit: (ob, damage) => obstacles.shoot(ob, damage), onSplash: point => { combat.explodeAt(point.x, point.y, point.z); playAt('dynamite', point.x, point.z); },
   onIgnite: (target, seconds) => burning.ignite(target, race.field[0], seconds),
   onGroundFire: ground => traps.burnGround(ground.dist, ground.lane, null, race.field[0]),   // só recarrega depois do GO
   // Peças do carro e da arma que mudam o tiro (game/partPowers.js e weaponParts `powers`).
   damageScale: target => partPowers.bulletFactor(target),
-  // Pneu de aço e grade reforçada de outro jogador tiram o dano extra da parte.
-  partFactor: (part, target) => ((part === PART_DAMAGE.tire && armoredTires(target.tireKind)) || (part === PART_DAMAGE.hood && armoredHood(target.bumperKind)) ? 1 : part.multiplier),
-  isStill: () => Math.abs(car.speed) < POWER_VALUES.still,
+  // Pneu de aço de outro jogador tira o dano extra da parte.
+  partFactor: (part, target) => (part === PART_DAMAGE.tire && armoredTires(target.tireKind) ? 1 : part.multiplier),
   onLeech: hp => partPowers.heal(hp),
-  onMark: (target, seconds) => partPowers.markForRams(target, seconds),
   onVeil: seconds => partPowers.veil(seconds) });
 const combatStats = createCombatStats({ weapon, car });
 // Modo Coliseu (game/arena.js): placar, vidas e fim do combate.
@@ -311,7 +311,7 @@ function extinguisherPuff(racer, sound) {
 const traps = createTraps({ scene: world, car, race, harpoon, burning, mines, nets, emp, deployBarrier: (dist, lane, racer) => {
   const ob = obstacles.deployBarrier(dist, lane, racer);
   if (racer.isPlayer) combatStats.trapPlaced(ob.id);
-}, onCaught: onTrapCaught, onSound: playAt, onPlaced: (type, dist, lane, owner, id) => { if (owner?.isPlayer && !type.burns) combatStats.trapPlaced(id); online.sendTrap(type, dist, lane, owner, id); }, onDetonated: id => online.sendTrapBoom(id), onDestroyed: onRacerDestroyed });
+}, onCaught: onTrapCaught, onSound: playAt, onPlaced: (type, dist, lane, owner, id) => { if (owner?.isPlayer && !type.burns) { combatStats.trapPlaced(id); partPowers.onTrapPlaced(); } online.sendTrap(type, dist, lane, owner, id); }, onDetonated: id => online.sendTrapBoom(id), onDestroyed: onRacerDestroyed });
 // Poderes das peças do carro do jogador: o carro consulta por `car.guard` o dano que chega.
 const partPowers = createPartPowers({
   car, race, traps, getWeapon: () => weapon,
@@ -427,7 +427,7 @@ function applyEquipment({ weaponId, trunk, upgrades, parts, weaponParts }, arena
   weapon.setTracerColor(customs[weaponId].colors.flash);
   cabin.setWeapon(weapon.type, weapon.maxReserve);
   traps.setLoadout(Object.entries(trunk).flatMap(([id, count]) => (count > 0 ? [{ id, count }] : [])));
-  car.armor = upgradeFactor('life', upgrades.life) * CAR_TOUGHNESS;
+  car.armor = CAR_TOUGHNESS;
   car.parts = partStats(parts);
   car.shakeScale = car.parts.shakeTaken * (weapon.type.powers.steady ?? 1);   // contrapeso e punho amortecido
   car.nitroCapacity = upgradeFactor('nitro', upgrades.nitro) * car.parts.nitroTank;
@@ -465,7 +465,7 @@ const mainMenu = createMainMenu({
   onMultiplayer: () => multiplayer.open(),
   onGarage: () => garage.openFromMenu(),
   onSettingChange: (key, value) => SETTING_APPLIERS[key](value),
-  onEffectsPreview: () => audio.playWeaponSound('r8', 'fire'),
+  onEffectsPreview: () => audio.playWeaponSound('webley', 'fire'),
 });
 let playerName = loadPlayerName();
 const changePlayerName = name => {
@@ -533,6 +533,7 @@ const podium = createPodiumScreen({
   getArenaStats: name => (arena.active ? arena.statsOf(name) : null),
   localName: () => race.field[0].name,
   getRoster: () => online.readyRoster(),
+  getTimeLeft: () => online?.podiumLeft?.() ?? null,
   onKick: id => net.kick(id),
   onReady: () => {
     if (online.active) online.markReady();
@@ -672,7 +673,7 @@ document.addEventListener('pointerlockchange', () => { if (!isLocked() && inRace
 addEventListener('keydown', event => {
   if (event.code !== 'Escape' || event.repeat || isLocked()) return;
   if (garage.isBrowsingFromRoom()) {                 // na garagem da sala o ESC sai da sala e volta ao menu principal
-    if (!event.defaultPrevented && !garage.isTyping() && !workshop.isOpen) { garage.closeBrowse(); net.leave(); mainMenu.open(); }
+    if (!event.defaultPrevented && !garage.isTyping() && !workshop.isOpen && garage.canLeave()) { garage.closeBrowse(); net.leave(); mainMenu.open(); }
     return;
   }
   if (pause.isOpen) pause.resume();
@@ -848,6 +849,7 @@ function introduce() {
 net.onChampions = () => garage.refreshLook();
 net.onRecordsBroken = items => recordBanner.push(items);
 introduce();                                         // o chat é global: conecta já na abertura do jogo
+net.onProfile = createProfileSync({ net, getName: () => playerName }).onProfile;   // carros e compras do nome, vindos do servidor
 net.onChat = message => { if (message.name !== playerName && message.name !== race.field[0]?.name) audio.playMessage(); };   // mensagem dos outros
 net.onStarted = room => {
   multiplayer.close();

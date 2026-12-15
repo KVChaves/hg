@@ -7,20 +7,19 @@ import { weaponPartsCost, weaponPartsWithTag } from './weaponParts.js';
 // O preço de um nível é o total até ele, então descer um nível devolve a diferença.
 // Personalização visual é de graça.
 
-export const BUDGET = 1495;
+export const BUDGET = 1015;
 
-// Cada melhoria tem 5 níveis além do original. `factor` multiplica a vida, o tanque de nitro, a munição da corrida ou o
+// Cada melhoria tem 5 níveis além do original. `factor` multiplica o tanque de nitro, a munição da corrida ou o
 // tanque do extintor (game/extinguisher.js).
 const levels = (prices, factors) => [{ price: 0, factor: 1 }, ...prices.map((price, i) => ({ price, factor: factors[i] }))];
 
 export const UPGRADES = {
-  life: { label: 'VIDA', levels: levels([90, 180, 280, 380, 480], [1.13, 1.26, 1.39, 1.52, 1.65]) },
   nitro: { label: 'NITRO', levels: levels([45, 90, 135, 180, 230], [1.2, 1.4, 1.6, 1.8, 2]) },
   ammo: { label: 'MUNICAO', levels: levels([45, 95, 145, 195, 250], [1.16, 1.32, 1.48, 1.64, 1.8]) },
   extinguisher: { label: 'EXTINTOR', levels: levels([35, 75, 115, 155, 200], [1.2, 1.4, 1.6, 1.8, 2]) },
 };
 
-export const NO_UPGRADES = { life: 0, nitro: 0, ammo: 0, extinguisher: 0 };
+export const NO_UPGRADES = { nitro: 0, ammo: 0, extinguisher: 0 };
 export const maxUpgradeLevel = id => UPGRADES[id].levels.length - 1;
 export const upgradeFactor = (id, level) => UPGRADES[id].levels[level].factor;
 export const upgradePrice = (id, level) => UPGRADES[id].levels[level].price;
@@ -46,4 +45,6 @@ export function pactBlocked({ weaponId, trunk, parts, weaponParts }) {
 }
 
 // Cabe no saldo e respeita o Pacto de Sangue: tudo que dá para comprar passa por aqui.
+// Escolher não exige saldo: o saldo pode ficar negativo na garagem, mas ela só fecha com ele em dia (ou o jogo desfaz).
+export const isOverBudget = loadout => loadoutCost(loadout) > BUDGET;
 export const fitsBudget = loadout => loadoutCost(loadout) <= BUDGET && !pactBlocked(loadout);

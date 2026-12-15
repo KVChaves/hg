@@ -47,7 +47,7 @@ export function createRoomClient() {
     online: null,                                    // jogadores conectados ao servidor (contando este); nulo sem conexão
     ping: null,                                      // ida e volta até o servidor em ms; nulo sem conexão
     onStarted: () => {}, onEnded: () => {}, onGame: () => {}, onOffer: () => {}, onRecordsBroken: () => {}, onWatch: () => {}, onRoomChange: () => {}, onLeft: () => {},
-    connect, setName, create, join, watch, leave, kick, configure, start, endRace, endMatch, requestRanking, requestLiveRanking, requestHistory, requestMatch, requestStats, requestRecords, requestPlaystyles, sendCombat, requestMapBest, sendCar, sendLoadout, sendChat, relay, requestOffer,
+    connect, setName, requestProfile, saveProfile, create, join, watch, leave, kick, configure, start, endRace, endMatch, requestRanking, requestLiveRanking, requestHistory, requestMatch, requestStats, requestRecords, requestPlaystyles, sendCombat, requestMapBest, sendCar, sendLoadout, sendChat, relay, requestOffer,
     get isAdmin() { return client.room?.hostId === client.id; },
   };
 
@@ -102,6 +102,7 @@ export function createRoomClient() {
     stats(message) { client.statsPlayers = message.players; client.stats = message.stats; },
     records(message) { client.records = message; },
     playstyles(message) { client.playstyles = message.styles; },
+    profile(message) { client.onProfile?.(message); },     // dados de garagem do nome (net/profileSync.js)
     mapbest(message) { client.mapBest = message; },
     room(message) {
       const created = client.room === null && message.room.hostId === client.id;
@@ -191,6 +192,8 @@ export function createRoomClient() {
   }
 
   function setName(name) { send({ t: 'name', name }); }
+  function requestProfile(name) { send({ t: 'profile', name }); }
+  function saveProfile(name, data) { send({ t: 'profile_save', name, data }); }
   // Sem nome, o servidor chama a sala de "Sala de <admin>".
   // `mode`: 'race' (corrida) ou 'arena' (Coliseu); não muda depois.
   function create(name = '', mode = 'race') { client.notice = ''; send({ t: 'create', name, mode }); }

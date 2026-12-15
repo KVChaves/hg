@@ -17,16 +17,16 @@ export const ITEM_CATEGORIES = [
 export const TRAP_TYPES = {
   spikes: { id: 'spikes', category: 'control', label: 'ESPINHOS', caughtText: 'NOS ESPINHOS', price: 30, maxCharges: 5, summary: 'FURA O PNEU', charges: 3, halfLength: 1.9, halfWidth: 2.95, life: 20, effect: 'puncture', duration: 5 },
   oil: { id: 'oil', category: 'control', label: 'OLEO', caughtText: 'NO OLEO', price: 30, maxCharges: 5, summary: 'CARRO PERDE ADERENCIA', charges: 3, halfLength: 2.85, halfWidth: 2.8, life: 20, effect: 'oil', duration: 2.8 },
-  paint: { id: 'paint', category: 'control', label: 'TINTA', caughtText: 'NA TINTA', price: 40, maxCharges: 3, summary: 'COBRE O PARA-BRISA', charges: 1, halfLength: 1.6, halfWidth: 2.4, life: 20, effect: 'paint', duration: 7 },
+  paint: { id: 'paint', category: 'control', label: 'TINTA', caughtText: 'NA TINTA', price: 10, maxCharges: 3, summary: 'COBRE O PARA-BRISA', charges: 1, halfLength: 1.6, halfWidth: 2.4, life: 20, effect: 'paint', duration: 7 },
   dynamite: { id: 'dynamite', category: 'attack', label: 'DINAMITE', caughtText: 'NA DINAMITE', price: 75, maxCharges: 4, summary: 'DANO 50 (20 NA BORDA) EM AREA', charges: 2, halfLength: 1.0, halfWidth: 1.3, life: 90, radius: 8, damage: 50 },
-  smoke: { id: 'smoke', category: 'control', label: 'FUMACA', caughtText: 'NA FUMACA', price: 50, maxCharges: 3, summary: 'ESCONDE A PISTA', charges: 1, halfLength: 8, halfWidth: 10, life: 12, effect: 'smoke', duration: 3 },
-  shield: { id: 'shield', category: 'defense', label: 'ESCUDO', price: 90, maxCharges: 2, summary: 'ABSORVE 80% DA VIDA POR 8 S', charges: 1, powerup: true },
+  smoke: { id: 'smoke', category: 'control', label: 'FUMACA', caughtText: 'NA FUMACA', price: 30, maxCharges: 3, summary: 'ESCONDE A PISTA', charges: 1, halfLength: 8, halfWidth: 10, life: 12, effect: 'smoke', duration: 3 },
+  shield: { id: 'shield', category: 'defense', label: 'ESCUDO', price: 75, maxCharges: 2, summary: 'ABSORVE 80% DA VIDA POR 8 S', charges: 1, powerup: true },
   emp: { id: 'emp', category: 'defense', label: 'PULSO EMP', price: 100, maxCharges: 3, summary: 'SEM NITRO, TIRO E ITENS POR 5 S, A 80 M', charges: 1, powerup: true },
-  mine: { id: 'mine', category: 'attack', label: 'MINA TELEGUIADA', price: 135, maxCharges: 3, summary: 'DANO 75. PERSEGUE, GRUDA', charges: 1, powerup: true },
-  net: { id: 'net', category: 'control', label: 'LANCA-REDES', price: 95, maxCharges: 3, summary: 'PERSEGUE O CARRO NA MIRA ATE 60 M E TRAVA A DIRECAO DELE POR 2,8 S', charges: 1, powerup: true },
-  barrier: { id: 'barrier', category: 'control', label: 'BARREIRA INFLAVEL', caughtText: 'NA BARREIRA', price: 60, maxCharges: 4, summary: 'FECHA METADE DA PISTA. QUEM BATE PERDE MUITA VELOCIDADE. O TIRO ESTOURA', charges: 2, halfWidth: 4.4, barrier: true },
-  cloak: { id: 'cloak', category: 'defense', label: 'CAMUFLAGEM', price: 120, maxCharges: 2, summary: 'O CARRO SOME POR 6 S: NINGUEM TRAVA A MIRA EM VOCE', charges: 1, powerup: true },
-  harpoon: { id: 'harpoon', category: 'attack', label: 'ARPAO', price: 60, maxCharges: 3, summary: 'DANO BAIXO. PERSEGUE O CARRO NA MIRA ATE 60 M E PRENDE POR 8 S. SO O EMP SOLTA. OUTROS CARROS BATEM NO CABO', charges: 1, powerup: true },
+  mine: { id: 'mine', category: 'attack', label: 'MINA TELEGUIADA', price: 100, maxCharges: 3, summary: 'DANO 75. PERSEGUE, GRUDA', charges: 1, powerup: true },
+  net: { id: 'net', category: 'control', label: 'LANCA-REDES', price: 75, maxCharges: 3, summary: 'PERSEGUE O CARRO NA MIRA ATE 60 M E TRAVA A DIRECAO DELE POR 2,8 S', charges: 1, powerup: true },
+  barrier: { id: 'barrier', category: 'control', label: 'BARREIRA INFLAVEL', caughtText: 'NA BARREIRA', price: 40, maxCharges: 4, summary: 'FECHA METADE DA PISTA. QUEM BATE PERDE MUITA VELOCIDADE. O TIRO ESTOURA', charges: 2, halfWidth: 4.4, barrier: true },
+  cloak: { id: 'cloak', category: 'defense', label: 'CAMUFLAGEM', price: 90, maxCharges: 2, summary: 'O CARRO SOME POR 6 S: NINGUEM TRAVA A MIRA EM VOCE', charges: 1, powerup: true },
+  harpoon: { id: 'harpoon', category: 'attack', label: 'ARPAO', price: 45, maxCharges: 3, summary: 'DANO BAIXO. PERSEGUE O CARRO NA MIRA ATE 60 M E PRENDE POR 8 S. SO O EMP SOLTA. OUTROS CARROS BATEM NO CABO', charges: 1, powerup: true },
 };
 
 // Chão queimando onde a flecha incendiária caiu. Não se compra: só a besta cria. Quem passa por cima pega fogo

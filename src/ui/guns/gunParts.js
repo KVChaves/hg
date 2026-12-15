@@ -13,16 +13,9 @@ import { artOf } from '../../game/weaponTypes.js';
 //   heavy    reforço do cano pesado, quando a boca não é um cano (a besta)
 //   pad      soleira de borracha do apoio, quando a mão não segura um cabo (a do rifle fica na alavanca)
 //   extend   desenho próprio do pente estendido
-// Os lugares seguem o desenho (`art` da arma); uma arma com lugares próprios (as pistolas, que mudam de tamanho, e os
-// fuzis, que mudam de corpo) tem a entrada pelo id.
-const pistolSpots = k => ({ tag: [Math.round(36 * k), Math.round(19 * k)], quick: [Math.round(46 * k), Math.round(46 * k)], extend: extendMagazine });
+// As armas de gunArtWar.js trazem os lugares no próprio desenho (`art.spots`), com `extend` pelo nome (EXTENDERS); os
+// outros desenhos têm a entrada aqui, pelo `art` da arma.
 const SPOTS = {
-  cz75: pistolSpots(1),
-  deagle: pistolSpots(1.22),
-  ak47: { belt: { x: 102, y: 17, count: 6, on: [104, 20], kind: 'rounds' }, tag: [58, 13], quick: [57, 44], extend: extendMagazine },
-  m4a4: { belt: { x: 116, y: 21, count: 4, on: [118, 23], kind: 'rounds' }, tag: [58, 19], quick: [64, 42], extend: extendMagazine },
-  aug: { belt: { x: 108, y: 19, count: 6, on: [110, 22], kind: 'rounds' }, tag: [86, 14], quick: [90, 42], extend: extendMagazine },
-  nova: { belt: { x: 36, y: 30, count: 5, on: [36, 27], kind: 'shells' }, tag: [74, 22], quick: [60, 26] },
   revolver: { belt: { x: 9, y: 23, count: 5, on: [12, 21], kind: 'rounds' }, tag: [46, 15] },
   shotgun: { belt: { x: 30, y: 29, count: 6, on: [32, 25], kind: 'shells' }, tag: [64, 18] },
   smg: { belt: { x: 70, y: 20, count: 4, on: [72, 24], kind: 'rounds' }, tag: [30, 11], quick: [64, 9], extend: extendSmg },   // P90
@@ -39,11 +32,11 @@ const BRASS = [0x6a4a18, 0xb08030, 0xe0b850];
 const SHELL = [0x6a1410, 0xa82418, 0xd04a30];
 const GRENADE = [0x3a4224, 0x5c6a38, 0x8a9a58];
 const BOLT = { shaft: 0x8a6a40, tip: 0xb8b8c0, fletch: 0xc02818 };
-const TIP = { stock: 0xb08030, pierce: 0x18181c, hollow: 0xc0602a, impact: 0x2a78d8, buck: 0x6a6e76, ember: 0xff6a18, leech: 0x8a0c10, corrosive: 0x58c030, marker: 0xf0c020, heavyLoad: 0x2a2a30, smoke: 0xb8b8b0, through: 0xd8dce4, tungsten: 0x3a4a5a };
+const TIP = { stock: 0xb08030, pierce: 0x18181c, hollow: 0xc0602a, impact: 0x2a78d8, buck: 0x6a6e76, ember: 0xff6a18, leech: 0x8a0c10, corrosive: 0x58c030, marker: 0xf0c020, incendiary: 0xff5010, heavyLoad: 0x2a2a30, smoke: 0xb8b8b0, through: 0xd8dce4, tungsten: 0x3a4a5a };
 // Etiqueta da munição (cor escura e clara). As primeiras são de peças que saíram do jogo e ficam guardadas.
 const TAG = {
   pierce: [0x101012, 0xd8d8dc], hollow: [0x8a3a14, 0xe08a4a], impact: [0x14408a, 0x5aa8ff], tar: [0x101010, 0xff7a20],
-  buck: [0x3a3e46, 0x9aa0aa], ember: [0x8a2008, 0xff8a20], leech: [0x4a0408, 0xd02424], corrosive: [0x205a10, 0x78e040], marker: [0x8a6a08, 0xf0c020],
+  buck: [0x3a3e46, 0x9aa0aa], ember: [0x8a2008, 0xff8a20], leech: [0x4a0408, 0xd02424], corrosive: [0x205a10, 0x78e040], marker: [0x8a6a08, 0xf0c020], incendiary: [0x6a1408, 0xff5010],
   heavyLoad: [0x101012, 0xb08030], smoke: [0x5a5a56, 0xd8d8d0], through: [0x6a6e76, 0xf0f4fa], tungsten: [0x1a2430, 0x7a9ab8],
   single: [0x6a1410, 0xd04a30], finalDrum: [0x6a4a18, 0xffe080], selector: [0x18181c, 0xff4030], firstShot: [0x8a6a20, 0xfff0c0], mixed: [0x101012, 0xffe080],
 };
@@ -280,6 +273,21 @@ function extendGatling(art) {
   };
 }
 
+// Tambor da PPSh: um aro a mais por fora, na camada dele.
+function extendDrum(art, m) {
+  const layer = art.layers.find(candidate => candidate.isMagazine), { x, y, r } = art.drum;
+  paintOn(layer, ctx => {
+    for (let dy = -r - 3; dy <= r + 3; dy++) {
+      for (let dx = -r - 3; dx <= r + 3; dx++) {
+        const d = Math.hypot(dx, dy);
+        if (d > r - 1 && d <= r + 2.5) fill(ctx, d > r + 1.5 ? m.metal[0] : dy < -r / 2 ? m.metal[4] : m.metal[3], x + dx, y + dy);
+      }
+    }
+  });
+}
+
+const EXTENDERS = { magazine: extendMagazine, box: extendGatling, drum: extendDrum };
+
 function quickMagazine(art, spot) {
   const [lx, ly] = spot ?? art.load;
   paintOn(layerAt(art, lx, ly, 10), ctx => {                                  // fita de puxar, para trocar rápido
@@ -492,7 +500,8 @@ const BARREL_LOOKS = {
 const GRIP_LOOKS = {
   shoulder: (art, m, spot) => (spot.pad ? buttPad(art, spot.pad) : gripTexture(art, (x, y) => (y % 3 === 0 ? RUBBER[0] : RUBBER[2]), true)),
   pump: art => gripTexture(art, (x, y) => ((x + y) % 3 === 0 ? 0x5a1010 : 0x2a0808)),
-  brawl: (art, m) => knuckleGuard(art, m),
+  brawl: (art, m) => knuckleGuard(art, m),           // esta, bipod e armoredBipod saíram do jogo e ficam guardadas
+  heatGlove: art => gripTexture(art, (x, y) => ((x + y) % 5 === 0 ? 0xd0d4da : y % 4 === 0 ? 0x70737c : 0x9ca0a8)),
   heated: art => gripTexture(art, (x, y) => (y % 3 === 0 ? 0xd06010 : RUBBER[0])),
   cushioned: art => firmGrip(art),
   bloodTrigger: art => gripTexture(art, (x, y) => ((x * 2 - y) % 5 === 0 ? 0x2a0406 : 0x6a0a0e)),
@@ -502,6 +511,8 @@ const GRIP_LOOKS = {
   telescopic: (art, m, spot) => (spot.pad ? buttPad(art, spot.pad) : gripTexture(art, (x, y) => (y % 2 ? m.metal[2] : m.metal[0]), true)),
   bipod: (art, m) => bipodLegs(art, m, false),
   armoredBipod: (art, m) => bipodLegs(art, m, true),
+  calmShot: (art, m, spot) => { gripTexture(art, (x, y) => (y % 4 === 0 ? 0x1c3a2c : 0x2c5a44), true); if (spot.pad) buttPad(art, spot.pad); },
+  reloadPlate: (art, m) => gripTexture(art, (x, y) => (x % 5 === 0 || y % 5 === 0 ? m.metal[0] : m.metal[3])),
   lightTrigger: art => { lightGrip(art); gripTexture(art, () => 0x8a6a20, true); },
 };
 
@@ -528,7 +539,7 @@ TIP.mixed = 0xffe080;
 // `parts` como em weaponParts.sanitizeWeaponParts; o que estiver no original não desenha nada.
 export function applyCombatParts(art, id, parts, m) {
   if (!parts) return art;
-  const spot = SPOTS[id] ?? SPOTS[artOf(id)] ?? {};
+  const spot = art.spots ? { ...art.spots, extend: EXTENDERS[art.spots.extend] } : SPOTS[artOf(id)] ?? {};
   // O carregador e a munição primeiro: o cano curto apaga a ponta depois deles, e a empunhadura pinta por cima do cabo.
   if (parts.magazine === 'extended') spot.extend?.(art, m);
   if (parts.magazine === 'quick') quickMagazine(art, spot.quick);

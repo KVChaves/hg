@@ -19,29 +19,38 @@ const PALETTES = [
   { metal: 0x28a8c0, light: 0xa0f0ff, gem: 0xf06090 },     // turquesa
   { metal: 0x2c2c36, light: 0x8a8a9a, gem: 0xf0c030 },     // ônix
 ];
-// `spikes` pontas de altura `tall`; `tip` é o que vai no alto de cada uma.
+// `spikes` pontas de altura `tall`; `tip` é o que vai no alto de cada uma; `velvet` põe uma almofada de veludo sob a faixa; `diamonds` engasta diamantes brancos; `arches` cruza dois arcos por cima, com uma joia no cruzamento.
 const CROWNS = [
-  { spikes: 5, tall: 0.28, tip: null },
-  { spikes: 4, tall: 0.38, tip: 'orb' },
+  { spikes: 5, tall: 0.42, tip: null, diamonds: true, velvet: true },     // season 1: ouro com diamantes na ponta de cada dente e na faixa
+  { spikes: 4, tall: 0.38, tip: 'orb', arches: true, gold: true },     // season 2: coroa imperial, com arcos cruzados e joia no alto
   { spikes: 8, tall: 0.18, tip: null },
   { spikes: 3, tall: 0.44, tip: 'gem' },
   { spikes: 6, tall: 0.24, tip: 'orb' },
 ];
 const STRIPES = ['checker', 'chevrons', 'diamonds', 'bars', 'zigzag', 'dots'];
 
-export const championStyle = season => ({
-  ...PALETTES[(season - 1) % PALETTES.length],
-  crown: CROWNS[(season - 1) % CROWNS.length],
-  stripe: STRIPES[(season - 1) % STRIPES.length],
-});
+const DIAMOND = 0xe8faff, VELVET = 0x8a1430, VELVET_LIGHT = 0xb83048;
+const GOLD = { metal: 0xf0c030, light: 0xffe890 };   // coroas `gold` são douradas, mas mantêm a joia da paleta da season
+
+export const championStyle = season => {
+  const crown = CROWNS[(season - 1) % CROWNS.length];
+  return {
+    ...PALETTES[(season - 1) % PALETTES.length],
+    stripe: STRIPES[(season - 1) % STRIPES.length],
+    crown,
+    crownColors: crown.gold ? GOLD : null,
+  };
+};
 
 // A mesma descrição só com os itens que o dono dela conquistou (`seasons`).
 export function titledSpec(spec, seasons) {
   const clean = { ...spec };
   for (const key of CHAMPION_KEYS) if (!seasons.includes(clean[key])) clean[key] = 0;
+  clean.champStars = clean.champCrown ? Math.min(seasons.length, MAX_STARS) : 0;   // uma estrela por season vencida
   return clean;
 }
 
+export const MAX_STARS = 5;
 const STORAGE_KEY = 'halfgrip.champions';
 let champions = null;                                // [{ season, name }] como o servidor mandou da última vez
 
@@ -60,7 +69,7 @@ export function ownedSeasons(name) {
 }
 
 // Coroa comemorativa: bem menor que a do líder e grudada no teto, sem girar nem flutuar.
-const RADIUS = 0.2, BAND = 0.11, SPIKE_SCALE = 0.65, SUNK = 0.03;
+const RADIUS = 0.2, BAND = 0.11, BASE = 0.05, VELVET_BASE = 0.08, SPIKE_SCALE = 0.65, SUNK = 0.03;
 
 // Altura da lataria em (0, z). A coroa assenta no ponto mais baixo da base dela, para não sobrar vão onde o teto é curvo.
 function roofHeight(geometry, z) {
@@ -71,8 +80,36 @@ function roofHeight(geometry, z) {
   return Math.min(...heights.filter(y => y !== undefined));
 }
 
-export function createChampionCrown(season, model, body, roofTaken) {
-  const { metal, light, gem, crown } = championStyle(season);
+// Estrela de cinco pontas no plano XY, virada para a frente.
+function starGeometry(size) {
+  const shape = new THREE.Shape();
+  for (let i = 0; i < 10; i++) {
+    const a = Math.PI / 2 + i * Math.PI / 5, r = i % 2 ? size * 0.45 : size;
+    shape[i ? 'lineTo' : 'moveTo'](Math.cos(a) * r, Math.sin(a) * r);
+  }
+  return new THREE.ShapeGeometry(shape);
+}
+
+// Topo do acessório de teto sob a coroa (em z, com a pegada dela), no mesmo espaço do carro; undefined se não há nada ali.
+function accessoryTop(accessory, z) {
+  if (!accessory) return undefined;
+  let top;
+  const chain = new THREE.Matrix4(), box = new THREE.Box3();
+  accessory.traverse(object => {
+    if (!object.geometry) return;
+    chain.identity();
+    for (let node = object; node && node !== accessory.parent; node = node.parent) { node.updateMatrix(); chain.premultiply(node.matrix); }
+    object.geometry.computeBoundingBox();
+    box.copy(object.geometry.boundingBox).applyMatrix4(chain);
+    const under = box.max.x >= -RADIUS && box.min.x <= RADIUS && box.max.z >= z - RADIUS && box.min.z <= z + RADIUS;
+    if (under && (top === undefined || box.max.y > top)) top = box.max.y;
+  });
+  return top;
+}
+
+export function createChampionCrown(season, model, body, roof, stars = 0) {
+  const style = championStyle(season), { gem, crown } = style;
+  const { metal, light } = style.crownColors ?? style;
   const group = new THREE.Group(), geometries = [], materials = new Map();
   group.name = 'champCrown';                         // a coroa do líder esconde esta (world/leaderFlair.js)
   const material = color => {
@@ -87,18 +124,50 @@ export function createChampionCrown(season, model, body, roofTaken) {
     group.add(mesh);
   };
   add(new THREE.CylinderGeometry(RADIUS, RADIUS * 0.9, BAND, 10, 1, true), metal, 0, BAND / 2, 0);
+  const base = crown.velvet ? VELVET_BASE : BASE;
+  if (crown.velvet) {                                // almofada de veludo: abaulada, com friso dourado embaixo e em cima
+    add(new THREE.CylinderGeometry(RADIUS * 1.02, RADIUS * 1.2, base, 12), VELVET, 0, -base / 2, 0);
+    add(new THREE.CylinderGeometry(RADIUS * 1.14, RADIUS * 1.14, 0.014, 12), VELVET_LIGHT, 0, -base * 0.55, 0);     // o brilho do tecido, saindo da curva
+    add(new THREE.CylinderGeometry(RADIUS * 1.22, RADIUS * 1.22, 0.012, 12), metal, 0, -base + 0.004, 0);
+  } else add(new THREE.CylinderGeometry(RADIUS * 1.0, RADIUS * 1.22, BASE, 10), metal, 0, -BASE / 2, 0);   // base alargada sob a coroa
+  add(new THREE.CylinderGeometry(RADIUS * 1.04, RADIUS * 1.04, 0.012, 10), light, 0, 0.004, 0);   // friso claro entre a base e a faixa
   const tall = crown.tall * SPIKE_SCALE;
   for (let i = 0; i < crown.spikes; i++) {
     const a = Math.PI / 2 + i / crown.spikes * Math.PI * 2, x = Math.cos(a) * RADIUS * 0.92, z = Math.sin(a) * RADIUS * 0.92;
     add(new THREE.ConeGeometry(0.055, tall, 4), i % 2 ? light : metal, x, BAND + tall / 2, z);
     if (crown.tip) add(new THREE.BoxGeometry(0.055, 0.055, 0.055), crown.tip === 'gem' ? gem : light, x, BAND + tall, z);
   }
+  if (crown.diamonds) {
+    for (let i = 0; i < crown.spikes; i++) {
+      const a = Math.PI / 2 + i / crown.spikes * Math.PI * 2, between = a + Math.PI / crown.spikes;
+      const front = Math.abs(Math.cos(between)) < 0.01 && Math.sin(between) < 0;    // a frente é das estrelas
+      add(new THREE.OctahedronGeometry(0.05), DIAMOND, Math.cos(a) * RADIUS * 0.92, BAND + tall + 0.045, Math.sin(a) * RADIUS * 0.92);
+      const stone = new THREE.OctahedronGeometry(0.04);
+      stone.scale(1, 1.3, 0.6);                      // lapidado, achatado contra a faixa
+      stone.rotateY(-between);
+      if (!(front && stars)) add(stone, DIAMOND, Math.cos(between) * RADIUS * 0.96, BAND / 2, Math.sin(between) * RADIUS * 0.96);
+    }
+  }
+  for (let i = 0; i < stars; i++) {                  // as conquistas do dono, lado a lado na frente da faixa
+    add(starGeometry(0.045), gem, (i - (stars - 1) / 2) * 0.1, BAND / 2, -RADIUS * 0.97);
+  }
+  if (crown.arches) {
+    const archR = RADIUS * 0.92;
+    for (const turn of [0, Math.PI / 2]) {
+      const arch = new THREE.TorusGeometry(archR, 0.022, 4, 10, Math.PI);
+      arch.rotateY(turn);
+      add(arch, light, 0, BAND, 0);
+    }
+    add(new THREE.OctahedronGeometry(0.06), gem, 0, BAND + archR + 0.05, 0);
+    add(new THREE.BoxGeometry(0.03, 0.05, 0.03), metal, 0, BAND + archR + 0.12, 0);
+  }
   add(new THREE.BoxGeometry(0.07, 0.07, 0.04), gem, 0, BAND / 2, RADIUS * 0.95);    // joia virada para trás
 
   const { open, greenhouse: { roofFront, roofRear, rear } } = CAR_SHAPES[model];
-  // Conversível não tem teto: vai na tampa traseira. Com acessório no teto, na beirada da frente, que costuma ficar livre.
-  const z = open ? rear.z + 0.35 : roofTaken ? roofFront.z + RADIUS : (roofFront.z + roofRear.z) / 2;
-  group.position.set(0, roofHeight(body, z) - SUNK, z);
+  // Conversível não tem teto: vai na tampa traseira. Com acessório no teto, a coroa sobe e assenta por cima dele.
+  const z = open ? rear.z + 0.35 : (roofFront.z + roofRear.z) / 2;
+  const floor = Math.max(roofHeight(body, z), accessoryTop(roof, z) ?? -Infinity);
+  group.position.set(0, floor - SUNK + base, z);   // a base assenta no teto e a coroa sobe junto
   return { group, dispose: () => { geometries.forEach(g => g.dispose()); materials.forEach(m => m.dispose()); } };
 }
 

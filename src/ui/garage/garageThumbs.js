@@ -72,6 +72,9 @@ const EXHAUST_THUMB = {
   armored: { xs: [14, 26], size: 2, flame: [0x5070ff, 5], mark: 0x8a9098 },
   combat: { xs: [9, 13, 27, 31], size: 1, flame: [0xff4020, 6], mark: 0xb02020 },
 };
+EXHAUST_THUMB.purge = EXHAUST_THUMB.converter;
+EXHAUST_THUMB.overdrive = EXHAUST_THUMB.combat;
+EXHAUST_THUMB.pounce = EXHAUST_THUMB.living;
 function exhaustThumb(option) {
   const r = new Raster(W, H);
   const { xs, size, flame } = EXHAUST_THUMB[option.value] ?? EXHAUST_THUMB.stock;
@@ -138,7 +141,7 @@ function bumperThumb(id) {
     r.rect(4, 18, 2, 1, 0xc02424);
     r.rect(34, 18, 2, 1, 0xc02424);
   }
-  BUMPER_THUMBS[id]?.(r, { dark, gold, steel });
+  BUMPER_THUMBS[{ slipBlade: 'flankPlate', salvage: 'static', huntMirror: 'ballisticPlate' }[id] ?? id]?.(r, { dark, gold, steel });
   return r.commit();
 }
 
@@ -211,7 +214,8 @@ const BUMPER_THUMBS = {
 };
 
 // Vidro de frente, no tom da película, com o detalhe da variante.
-function glassThumb({ id, value }) {
+function glassThumb({ id: option, value }) {
+  const id = { scope: 'rearGuard', closeGlass: 'butcher' }[option] ?? option;   // peças novas com o desenho de peças que saíram
   const r = new Raster(W, H);
   const pane = mix(0x6c8aa6, 0, value);
   r.poly([[6, 24], [11, 5], [29, 5], [34, 24]], 0x6a6a72);
@@ -229,11 +233,13 @@ function glassThumb({ id, value }) {
   if (id === 'rearGuard') { r.rect(1, 12, 4, 6, 0x1a1a1e); r.rect(2, 13, 2, 4, 0xb8d0e0); r.rect(35, 12, 4, 6, 0x1a1a1e); r.rect(36, 13, 2, 4, 0xb8d0e0); }
   if (id === 'laminated') { for (const k of [0, 3]) { r.line(9 + k, 22 - k, 13 + k / 2, 7 + k, 0x9ac8d8); r.line(31 - k, 22 - k, 27 - k / 2, 7 + k, 0x9ac8d8); r.rect(13, 7 + k, 14, 1, 0x9ac8d8); } }
   if (id === 'impactGlass') { for (const x of [10, 15, 20]) { r.line(x, 22, x + 10, 7, 0xa8a8b0); r.line(x + 10, 22, x, 7, 0xa8a8b0); } }
+  if (option === 'markGlass') { r.disc(20, 14, 5, 0xc82020); r.disc(20, 14, 3, pane); r.rect(13, 14, 14, 1, 0xc82020); r.rect(20, 7, 1, 14, 0xc82020); }
   if (id === 'podium') { r.rect(12, 4, 16, 2, 0xd8b040); for (const x of [13, 17, 20, 23, 26]) r.rect(x, x === 20 ? 0 : 2, 1, x === 20 ? 4 : 2, 0xd8b040); }
   return r.commit();
 }
 
-function heightThumb(option) {
+function heightThumb(picked) {
+  const option = { ...picked, id: { longTravel: 'hydraulic', gyro: 'pendulum', ambush: 'counterweight' }[picked.id] ?? picked.id };
   const r = new Raster(W, H);
   const offset = Math.round(-option.value * 30);
   wheels(r);
@@ -264,7 +270,8 @@ const HEIGHT_THUMBS = {
   wake(r, y) { for (const x of [33, 35, 37]) r.rect(x, 18 + y, 1, 4, 0x26262c); for (const x of [20, 23, 26]) r.rect(x, 6 + y, 1, 2, 0xd8b840); },
 };
 
-function tireThumb({ id, value: { width, radius } }) {
+function tireThumb({ id: option, value: { width, radius } }) {
+  const id = option === 'chaser' ? 'studded' : option;
   const r = new Raster(W, H);
   const outer = 10 * radius + 2, wide = outer * (0.75 + width * 0.25);
   if (id === 'offroad') {                            // garras em volta do pneu
@@ -570,6 +577,10 @@ const CORE_THUMBS = {
   carapace(r) { r.ellipse(20, 16, 10, 7, 0x5a6a3a); for (const [x, y] of [[20, 12], [15, 17], [25, 17]]) r.disc(x, y, 2, 0x8a9a5a); r.rect(9, 20, 22, 2, 0x3a3e46); },
   regen(r) { r.rect(10, 9, 20, 10, 0xd8e0d8); r.disc(10, 14, 5, 0x3a3e46); r.disc(30, 14, 5, 0x3a3e46); r.rect(17, 13, 6, 2, 0x30e060); r.rect(19, 11, 2, 6, 0x30e060); },
 };
+CORE_THUMBS.trapper = CORE_THUMBS.parasite;
+CORE_THUMBS.closer = CORE_THUMBS.regen;
+CORE_THUMBS.trapsmith = r => { r.rect(10, 11, 20, 10, 0x8a909c); r.rect(10, 11, 20, 2, 0xff8a20); for (const x of [14, 20, 26]) r.poly([[x - 2, 11], [x + 2, 11], [x, 4]], 0xc8ccd4); };
+CORE_THUMBS.closeQuarters = r => { r.rect(10, 7, 20, 14, 0x1a1a1e); r.disc(20, 14, 6, 0xff8a20); r.disc(20, 14, 4, 0x1a1a1e); r.rect(12, 14, 16, 1, 0xff8a20); r.rect(20, 8, 1, 12, 0xff8a20); };
 function coreThumb(id) {
   const r = new Raster(W, H);
   r.rect(4, 2, 32, 24, 0x3a3e46);
@@ -614,15 +625,41 @@ function champCrownThumb(season) {
   const r = new Raster(W, H);
   r.rect(0, 0, W, H, 0x2a2420);
   if (!season) return r.commit();
-  const { metal, light, gem, crown } = championStyle(season);
+  const style = championStyle(season), { gem, crown } = style;
+  const { metal, light } = style.crownColors ?? style;
   const tall = Math.round(crown.tall * 34);
   for (let i = 0; i < crown.spikes; i++) {
     const x = 9 + Math.round((i + 0.5) * 22 / crown.spikes);
     r.poly([[x - 3, 17], [x, 17 - tall], [x + 3, 17]], i % 2 ? light : metal);
     if (crown.tip) r.rect(x - 1, 16 - tall, 3, 3, crown.tip === 'gem' ? gem : light);
   }
+  if (crown.diamonds) {
+    for (let i = 0; i < crown.spikes; i++) {
+      const x = 9 + Math.round((i + 0.5) * 22 / crown.spikes), bx = x + Math.round(11 / crown.spikes), top = Math.max(16 - tall, 4);      // a ponta alta não sai do quadro
+      r.poly([[x - 3, top], [x, top - 4], [x + 3, top], [x, top + 3]], 0xe8faff);
+    }
+  }
+  if (crown.arches) {
+    for (let x = 10; x <= 30; x++) {
+      const y = 17 - Math.round(Math.sqrt(Math.max(0, 1 - ((x - 20) / 10.5) ** 2)) * 13);
+      r.rect(x, y, 1, 2, light);
+    }
+    r.poly([[17, 3], [20, 0], [23, 3], [20, 6]], gem);
+  }
   r.rect(9, 17, 22, 6, metal);
+  if (crown.velvet) {                                // almofada de veludo com friso dourado
+    r.rect(7, 23, 26, 4, 0x8a1430);
+    r.rect(9, 24, 22, 1, 0xb83048);
+    r.rect(7, 26, 26, 1, metal);
+  } else r.rect(7, 23, 26, 3, metal);                // base
+  r.rect(8, 23, 24, 1, light);
   r.rect(18, 18, 4, 4, gem);
+  if (crown.diamonds) {
+    for (let i = 0; i < crown.spikes; i++) {
+      const bx = 9 + Math.round((i + 1) * 22 / crown.spikes);
+      if (bx < 16 || bx > 24) r.poly([[bx - 2, 20], [bx, 18], [bx + 2, 20], [bx, 22]], 0xe8faff);
+    }
+  }
   return r.commit();
 }
 

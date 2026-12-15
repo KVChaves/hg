@@ -1,5 +1,5 @@
-import { DEFAULT_PARTS, isPartId, PART_KEYS } from './carUpgrades.js';
-import { fitsBudget, maxUpgradeLevel, NO_UPGRADES, UPGRADES } from './shop.js';
+import { DEFAULT_PARTS, isPartId, PART_KEYS, partPrice } from './carUpgrades.js';
+import { fitsBudget, isOverBudget, maxUpgradeLevel, NO_UPGRADES, UPGRADES, upgradePrice } from './shop.js';
 import { TRAP_TYPES } from './trapTypes.js';
 import { currentWeaponId, DEFAULT_WEAPON, WEAPON_TYPES } from './weaponTypes.js';
 import { DEFAULT_WEAPON_PARTS, savedWeaponParts } from './weaponParts.js';
@@ -70,11 +70,18 @@ export function loadEquipment() {
 }
 
 // Arma imposta pelo sorteio do multiplayer (game/weaponDraft.js). Guarda a arma que o jogador tinha escolhido em
-// `ownWeaponId`, equipa a sorteada e, se o saldo não fechar, desfaz o mínimo nesta ordem: itens do bagageiro (o mais
-// caro primeiro), níveis de melhoria, peças de combate da arma sorteada e peças do carro. Devolve se precisou desfazer.
+// `ownWeaponId`, equipa a sorteada e desfaz o que não couber no saldo. Devolve se precisou desfazer.
 export function equipForcedWeapon(equipment, weaponId) {
-  const next = { ...equipment, weaponId, trunk: { ...equipment.trunk }, upgrades: { ...equipment.upgrades }, weaponParts: { ...equipment.weaponParts } };
-  next.ownWeaponId = equipment.ownWeaponId ?? equipment.weaponId;
+  const { loadout, trimmed } = trimToBudget({ ...equipment, weaponId });
+  Object.assign(equipment, loadout, { ownWeaponId: equipment.ownWeaponId ?? equipment.weaponId });
+  saveEquipment(equipment);
+  return trimmed;
+}
+
+// Cópia da compra que cabe no saldo, desfazendo o mínimo nesta ordem: itens do bagageiro (o mais caro primeiro), níveis
+// de melhoria, peças de combate da arma e peças do carro.
+export function trimToBudget(loadout) {
+  const { weaponId } = loadout, next = { ...loadout, trunk: { ...loadout.trunk }, upgrades: { ...loadout.upgrades }, weaponParts: { ...loadout.weaponParts } };
   const trunkByPrice = Object.keys(next.trunk).filter(id => TRAP_TYPES[id]).sort((a, b) => TRAP_TYPES[b].price - TRAP_TYPES[a].price);
   let trimmed = false;
   while (!fitsBudget(next)) {
@@ -87,9 +94,29 @@ export function equipForcedWeapon(equipment, weaponId) {
     next.parts = { ...DEFAULT_PARTS };
     break;
   }
-  Object.assign(equipment, next);
-  saveEquipment(equipment);
-  return trimmed;
+  return { loadout: next, trimmed };
+}
+
+// Tempo esgotado com o saldo negativo: tira peças do carro (a mais cara primeiro), depois peças de combate da arma e
+// por fim reduz as melhorias (o nível mais caro primeiro) até o saldo voltar a ser positivo. Itens do bagageiro só
+// saem se ainda faltar. Altera `equipment` e o salva; devolve se algo mudou.
+export function settleDebt(equipment) {
+  let changed = false;
+  const weaponParts = () => equipment.weaponParts[equipment.weaponId];
+  const dearest = (entries, price) => entries.reduce((best, entry) => (!best || price(entry) > price(best) ? entry : best), null);
+  while (isOverBudget(equipment)) {
+    const carPart = dearest(PART_KEYS.filter(key => partPrice(key, equipment.parts[key]) > 0), key => partPrice(key, equipment.parts[key]));
+    if (carPart) { equipment.parts = { ...equipment.parts, [carPart]: DEFAULT_PARTS[carPart] }; changed = true; continue; }
+    if (Object.values(weaponParts() ?? {}).some(id => id !== 'stock')) { equipment.weaponParts = { ...equipment.weaponParts, [equipment.weaponId]: { ...DEFAULT_WEAPON_PARTS } }; changed = true; continue; }
+    const upgrade = dearest(Object.keys(UPGRADES).filter(id => equipment.upgrades[id] > 0), id => upgradePrice(id, equipment.upgrades[id]) - upgradePrice(id, equipment.upgrades[id] - 1));
+    if (upgrade) { equipment.upgrades = { ...equipment.upgrades, [upgrade]: equipment.upgrades[upgrade] - 1 }; changed = true; continue; }
+    const { loadout } = trimToBudget(equipment);     // só sobrou o bagageiro e a arma
+    Object.assign(equipment, loadout);
+    changed = true;
+    break;
+  }
+  if (changed) saveEquipment(equipment);
+  return changed;
 }
 
 // Fim da partida: volta a arma que o jogador tinha, se ela couber no saldo de agora.

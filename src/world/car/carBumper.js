@@ -226,6 +226,11 @@ DESIGNS.thief = ({ box, add, bar, cone }, { main, accent }) => {
   box(1.7, 0.18, 0.2, main, [0, 0.38, 2.34]);
 };
 
+// Peças novas que reaproveitam o desenho de peças que saíram do jogo.
+DESIGNS.slipBlade = DESIGNS.flankPlate;
+DESIGNS.salvage = DESIGNS.static;
+DESIGNS.huntMirror = DESIGNS.ballisticPlate;
+
 export function createBumper(kind, mainColor, accentColor = 0xd8b840) {
   const parts = createPartSet();
   (DESIGNS[kind] ?? DESIGNS.stock)(parts, { main: mainColor, accent: accentColor });

@@ -4,6 +4,64 @@
 
 export const PATCH_NOTES = [
   {
+    title: 'SEU CARRO EM QUALQUER LUGAR',
+    items: [
+      'O servidor guarda o carro, a arma, as peças, as melhorias, o bagageiro, a oficina e os carros salvos de cada nome.',
+      'Entre em outro computador com o mesmo nome e tudo volta sozinho. Se o servidor já tem dados do seu nome, eles valem no lugar dos do navegador.',
+      'Com o nome padrão (Piloto) nada é guardado: escolha um nome seu.',
+    ],
+  },
+  {
+    title: 'ZERAR CARRO',
+    items: [
+      'Novo botão ZERAR CARRO na garagem (fora da partida): tira as peças do carro e da arma, zera as melhorias e volta para a arma base. Pede um segundo clique para confirmar.',
+      'O bagageiro e o visual do carro não mudam.',
+    ],
+  },
+  {
+    title: 'PECAS DO CARRO: NOVAS BUILDS',
+    items: [
+      'Saíram 26 peças que quase ninguém usava: serra, carga estática, placas de flanco e balística, carga reativa, marcador, ladrão de nitro, sanguessuga, cravejados, drift carregado, pneus de aço, impulso de drift, vidros carniceiro e retrovisor, pêndulo, contrapeso, direção hidráulica, chassi pesado, suspensão ativa, esteira, combustão viva, injeção, nitro de combate, conversor, parasita e regeneração.',
+      'Quem tinha uma delas volta para a peça de fábrica.',
+      'Para-choque: LAMINA DE VACUO (+15% de dano de tiro dentro do vácuo) e SUCATA (cada abate recarrega 40% do pente da reserva).',
+      'Pneus: CINETICOS (derrapando recarrega 12% do nitro por segundo) e CACADA (vácuo mais longo, nitro +8% e +10% de bala na curta).',
+      'Vidros: MIRA (+18% de dano acima de 80 m, -10% abaixo de 50 m) e DUELO (o contrário).',
+      'Suspensão: CURSO LONGO (-12% de bala acima de 50 m) e GIROSCOPIO (+15% de dano de tiro derrapando).',
+      'Escapamento: DESCARGA DE PENTE (fechar o nitro recarrega 30% do pente da reserva) e SOBREALIMENTACAO (nitro gasta 20% menos).',
+      'Para-choque: ESPELHO DE CACADA (+20% de dano de tiro em quem está atrás de você a menos de 40 m).',
+      'Pneus: ARRANCADA (ao sair de um drift, velocidade de nitro sem gastar, pelo tempo do drift, até 1,2 s).',
+      'Vidro: ALVO MARCADO (carro que cai numa armadilha sua fica marcado por 6 s: +25% de dano de tiro nele).',
+      'Suspensão: FREIO DE EMBOSCADA (quem te ultrapassa a menos de 40 m fica marcado por 4 s: +25% de dano de tiro nele; nitro -8%).',
+      'Escapamento: BOTE (primeiros 1,5 s de nitro com +40% de aceleração; o nitro gasta 25% mais).',
+      'Núcleos: ARMADILHEIRO (cada armadilha solta recarrega 1 tiro da reserva) e CORPO A CORPO (com rival a menos de 30 m: -15% de bala recebida e +12% de dano; sem ninguém perto: -10% de dano).',
+      'Núcleo: EMBOSCADOR (carro que cai numa armadilha sua dá 12% de nitro e 6 de vida, no máximo a cada 4 s) e CARRASCO (+15% de dano de tiro em quem tem menos de 25% de vida, -8% de dano nos demais).',
+    ],
+  },
+  {
+    title: 'ARSENAL DA SEGUNDA GUERRA',
+    items: [
+      'As 11 armas antigas saíram e entraram 15 da Segunda Guerra, três por classe. Cada uma tem desenho, mecanismo e recarga próprios.',
+      'ESCOPETAS: Winchester M1897, Lupara e Browning Auto-5. RAJADA: PPSh-41, Thompson M1A1 e MG42. PESADAS: Colt M1911, Webley Mk VI e Luger P08.',
+      'FUZIS: StG 44, M1 Garand e M1 Carbine. Custam mais de propósito. PRECISÃO: Kar98k, Mosin-Nagant e Gewehr 43 (a Kar98k e a Gewehr têm luneta).',
+      'Escopetas: dano cheio até 50 m; depois cai para 75%, 50% e 25% a cada 10 m, e some a partir de 80 m.',
+      'Quem tinha uma arma antiga equipada ou salva recebe a mais parecida. As peças e as cores das armas antigas não passam para as novas.',
+      'Todo carro tem 470 de vida. A melhoria de VIDA saiu da garagem e o orçamento caiu de R$ 1495 para R$ 1015.',
+      'O tiro no capô não causa mais dano extra.',
+      'Peças de arma novas: LUVA TERMICA (escopetas: o fogo em você dura metade), INCENDIARIA (pesadas: o alvo queima por 1,5 s), TIRO CALMO (precisão: +15% depois de 2 s sem atirar) e PLACA DE RECARGA (precisão: -25% de dano recebido enquanto recarrega).',
+      'Saíram ALCA DE COMBATE, MARCADORA, BIPE e BIPE BLINDADO. A CAIXA BLINDADA não serve na MG42.',
+      'Peças mais fracas: CORROSIVA +2% por acerto (era 4%), GATILHO AQUECIDO até -10% (era 15%), SERRADO DE MAO +12% (era 20%) e CARGA PESADA +10% (era 15%). PUNHO DE FOCO mais forte: +10% por segundo (era 5%).',
+      'Luneta (Kar98k e Gewehr 43): a mira balança cerca de 30% menos e o coice do tiro mexe 35% menos nela.',
+      'A distância LONGA agora começa em 80 m (era 105 m), para as peças de arma e de carro.',
+    ],
+  },
+  {
+    title: 'PRECOS DOS ITENS',
+    items: [
+      'Itens pouco usados ficaram mais baratos: tinta 40 > 10, fumaça 50 > 30, barreira 60 > 40, arpão 60 > 45, lança-redes 95 > 75, mina 135 > 100, camuflagem 120 > 90 e escudo 90 > 75.',
+      'Espinhos, óleo, dinamite e EMP continuam com o mesmo preço.',
+    ],
+  },
+  {
     title: 'ABATES QUALIFICADOS',
     items: [
       'Nova linha na aba COMBATE: abates qualificados. Abater quem está bem colocado na season vale mais do que abater quem está no fim.',

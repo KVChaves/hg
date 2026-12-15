@@ -32,8 +32,13 @@ const SWAY_FROM_MOUSE = 7, SWAY_LIMIT = 14, SWAY_SPEED = 10, BREATHE_SPEED = 1.7
 const DRAW_TUMBLE = 0.6;                           // giro da arma ao sair do teto
 const BOLT_GRAB = 6;                               // o punho fechado segura o ferrolho (ou a bomba) pelos dedos
 
+const WHOLE_LOADS = new Set(['magazine', 'ammobox', 'drum', 'clip']);   // entram de uma vez: a mão volta vazia depois do encaixe
+
 const lerp = (a, b, t) => a + (b - a) * t;
 const ease = (current, target, speed, dt) => current + (target - current) * (1 - Math.exp(-speed * dt));
+
+// A cabine fica parada na tela (cabin.js): os pontos dela são os da cabeça centrada, qualquer que seja o olhar.
+const CENTERED = { yaw: 0, pitch: 0 };
 
 export function createHands({ weapon, traps, look, cabin, customs, isAiming, wantsFire, wantsNitro, wantsExtinguisher = () => false, isSpraying = () => false, onGunSound }) {
   // Estilo das mãos escolhido na garagem (peça `hands` da cabine); cada estilo é pintado uma vez só.
@@ -175,7 +180,7 @@ export function createHands({ weapon, traps, look, cabin, customs, isAiming, wan
   }
 
   function placeGun() {
-    const rest = projectCabinPixel(GUN_REST.x, GUN_REST.y, look);
+    const rest = projectCabinPixel(GUN_REST.x, GUN_REST.y, CENTERED);
     const pose = art().reload;
     const breathe = Math.sin(breatheClock * BREATHE_SPEED) * BREATHE_SIZE * aim;
     const { back, up, tilt, shake } = art().recoil;
@@ -197,26 +202,26 @@ export function createHands({ weapon, traps, look, cabin, customs, isAiming, wan
     const point = projectCabinPixel(
       grips.wheel.x + Math.cos(a) * grips.wheel.radius,
       grips.wheel.y + Math.sin(a) * grips.wheel.radius,
-      look,
+      CENTERED,
     );
     return { ...point, angle: (a + Math.PI / 2) * FIST_TILT };
   }
 
   function targetForState(grips) {
     switch (state) {
-      case 'shifter': return { ...projectCabinPixel(grips.knob.x, grips.knob.y, look), angle: 0 };
+      case 'shifter': return { ...projectCabinPixel(grips.knob.x, grips.knob.y, CENTERED), angle: 0 };
       case 'nitro': {
         const shake = Math.round(Math.sin(nitroClock * NITRO_SHAKE_SPEED));
-        return { ...projectCabinPixel(grips.nitro.x + shake, grips.nitro.y, look), angle: NITRO_HAND_TWIST };
+        return { ...projectCabinPixel(grips.nitro.x + shake, grips.nitro.y, CENTERED), angle: NITRO_HAND_TWIST };
       }
       case 'extinguisher': {
         const squeeze = isSpraying() ? EXTINGUISHER_SQUEEZE * (0.6 + 0.4 * Math.sin(nitroClock * EXTINGUISHER_SQUEEZE_SPEED)) : 0;
-        return { ...projectCabinPixel(grips.extinguisher.x, grips.extinguisher.y + EXTINGUISHER_REACH + Math.round(squeeze), look), angle: EXTINGUISHER_HAND_TWIST };
+        return { ...projectCabinPixel(grips.extinguisher.x, grips.extinguisher.y + EXTINGUISHER_REACH + Math.round(squeeze), CENTERED), angle: EXTINGUISHER_HAND_TWIST };
       }
       case 'trap': {
         // Os dedos ficam no topo da imagem do punho: desce o centro para eles tocarem o botão.
         const push = buttonPress > 0 ? BUTTON_PRESS_DEPTH : 0;
-        return { ...projectCabinPixel(grips.trapButton.x, grips.trapButton.y + BUTTON_REACH + push, look), angle: 0 };
+        return { ...projectCabinPixel(grips.trapButton.x, grips.trapButton.y + BUTTON_REACH + push, CENTERED), angle: 0 };
       }
       case 'gun': {
         // No rifle, a mão acompanha a alavanca a cada ciclo; na sniper, vai até o ferrolho e volta.
@@ -235,7 +240,7 @@ export function createHands({ weapon, traps, look, cabin, customs, isAiming, wan
         const [lx, ly] = art().load;
         const entry = gunPoint(lx, ly);
         const slot = cabin.ammoSlot(weapon.reserve, weapon.carryingRound);
-        const belt = projectCabinPixel(slot.x, slot.y, look);
+        const belt = projectCabinPixel(slot.x, slot.y, CENTERED);
         const p = weapon.roundProgress;
         const reach = smooth(p < 0.5 ? p * 2 : 2 - p * 2);
         return { x: lerp(entry.x + 6, belt.x, reach), y: lerp(entry.y + 20, belt.y, reach), angle: 0 };
@@ -252,7 +257,7 @@ export function createHands({ weapon, traps, look, cabin, customs, isAiming, wan
       return weapon.flash > 0 ? gunHandFiring : gunHand;
     }
     if (state === 'reload') {
-      const delivered = (art().carry === 'magazine' || art().carry === 'ammobox') && weapon.roundProgress >= MAGAZINE_SEAT_AT;
+      const delivered = WHOLE_LOADS.has(art().carry) && weapon.roundProgress >= MAGAZINE_SEAT_AT;
       return weapon.carryingRound && !delivered ? fists[art().carry] : rightFist;
     }
     return rightFist;

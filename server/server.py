@@ -27,7 +27,7 @@ import unicodedata
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
-from awards import LATE_TITLES, TITLE_IDS, RecordBook, career_records, race_records, season_titles, track_records
+from awards import LATE_TITLES, SINGLE_RACE, TITLE_IDS, RecordBook, career_records, race_records, season_titles, track_records
 from map_offer import choose_maps, map_ratings, season_counts
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -43,6 +43,10 @@ LOADOUTS_FILE = Path(__file__).resolve().parent / "loadouts.jsonl"   # o que cad
 VOTES_FILE = LOADOUTS_FILE.with_name("votes.jsonl")                 # votações de mapa e sorteios de armas; o jogo não lê
 LEADER_DAYS_FILE = Path(__file__).resolve().parent / "leader_days.json"   # contagem oculta: dia -> quem ficou em 1º do ranking
 RECORDS_FILE = Path(__file__).resolve().parent / "records.json"   # melhores marcas numa única corrida
+PROFILES_FILE = Path(__file__).resolve().parent / "profiles.json"   # carros, armas e compras de cada jogador, por nome (casefold)
+PROFILE_KEYS = frozenset({"halfgrip.equipment", "halfgrip.car", "halfgrip.loadout", "halfgrip.weapons", "halfgrip.savedCars"})   # o que o navegador guarda e o servidor devolve
+MAX_PROFILE_BYTES = 60_000                  # cabe no quadro de rede (MAX_FRAME_BYTES)
+PROFILE_SAVE_WAIT = 1.5                  # segundos mínimos entre dois salvamentos do mesmo cliente
 RANKING_LIMIT = 50
 COMBAT_COUNTS = ("kills", "backKills", "deaths", "shots", "hits", "trapsPlaced", "trapsScored", "caught")   # contadores da mensagem `combat`
 # Campos da página COMBATE no ranking; "kills" do combate vira "combatKills" e soma também no "kills" da aba GERAL.
@@ -53,6 +57,10 @@ COMBAT_RECORDS = ("killStreak", "longestKill")     # recordes de uma corrida: gu
 QUALITY_MIN_MATCHES = 10                           # partidas na season para a nota de um jogador pesar o abate dele; antes disso o abate vale 1
 QUALITY_WEIGHT_MIN, QUALITY_WEIGHT_SPAN = 0.5, 1.0   # peso do abate = 0,5 (nota 0) a 1,5 (nota 100); a nota média (50) pesa 1
 RECORD_LOWER_WINS = ("finishHealth", "closest")   # recordes em que a menor marca é a melhor; nos outros vale a maior
+# Recordes que valem um aviso: marcas feitas de uma vez (uma corrida, uma sequência, um dia, uma partida, uma chegada). Os da
+# season (abates, vitórias, mira...), o MVP, o desempenho e as seasons vencidas são totais que andam a cada corrida (o líder
+# "quebraria" a própria marca o tempo todo), então só aparecem na aba RECORDES.
+RECORD_ANNOUNCED = frozenset(record for record, _ in SINGLE_RACE) | {"winStreak", "podiumStreak", "dayWins", "matchWins", "closest", "widest"}
 RECORD_PRECISION = {"mvpScore": 1, "rating": 1, "seasonKd": 2, "drift": 2, "air": 2, "closest": 2, "widest": 2, "finishHealth": 2}   # casas que o jogo mostra: só passar disso não quebra recorde
 MAX_KILL_DISTANCE = 500                            # metros; folga sobre o maior alcance de arma
 RACE_MARKS = {"drift": 600, "air": 60, "topSpeed": 600, "finishHealth": 1}   # marcas só do livro dos recordes e o teto de cada
@@ -481,6 +489,45 @@ class Seasons:
         temporary.replace(self.path)
 
 
+class Profiles:
+    """Os dados de garagem de cada jogador, guardados pelo nome (sem diferenciar maiúsculas) para o carro aparecer de
+    qualquer computador que entrar com o mesmo nome. Cada valor é o texto JSON que o navegador tinha no localStorage."""
+
+    def __init__(self, path):
+        self.path = path
+        self.table = load_players(path)
+
+    def get(self, name):
+        entry = self.table.get(name.casefold())
+        return entry["data"] if isinstance(entry, dict) and isinstance(entry.get("data"), dict) else None
+
+    @staticmethod
+    def valid(data):
+        """Só as chaves conhecidas, cada uma com um texto JSON válido, e o total dentro do limite."""
+        if not isinstance(data, dict) or not data:
+            return None
+        clean, total = {}, 0
+        for key, value in data.items():
+            if key not in PROFILE_KEYS or not isinstance(value, str):
+                return None
+            try:
+                json.loads(value)
+            except ValueError:
+                return None
+            total += len(value)
+            clean[key] = value
+        return clean if total <= MAX_PROFILE_BYTES else None
+
+    def put(self, name, data):
+        self.table[name.casefold()] = {"name": name, "at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "data": data}
+        temporary = self.path.with_suffix(".tmp")
+        try:
+            temporary.write_text(json.dumps(self.table, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+            temporary.replace(self.path)
+        except OSError:
+            pass                              # falhar ao gravar não derruba a sala
+
+
 class Client:
     def __init__(self, writer):
         self.id = secrets.token_hex(4)
@@ -488,6 +535,7 @@ class Client:
         self.tab = None                         # identificação da aba; uma aba duplicada tem a mesma da original
         self.yaw = None                         # último rumo informado nos snapshots, para validar tiros
         self.last_chat = 0.0
+        self.last_profile = -PROFILE_SAVE_WAIT   # quando este cliente salvou os dados de garagem pela última vez
         self.name = DEFAULT_NAME
         self.writer = writer
         self.queue = asyncio.Queue(SEND_QUEUE_SIZE)
@@ -633,6 +681,7 @@ class Lobby:
         self.rooms = {}
         self.pending = {}                   # token -> cliente que caiu e ainda pode voltar
         self.seasons = Seasons(SEASONS_FILE, self.all_history())
+        self.profiles = Profiles(PROFILES_FILE)
         self.ranking = Ranking(ranking_file(self.seasons.number))
         self.leader_days = LeaderDays(LEADER_DAYS_FILE)
         self.record_book = RecordBook(RECORDS_FILE)
@@ -655,6 +704,8 @@ class Lobby:
         before, self.record_snapshot = self.record_snapshot, now
         broken = []
         for record, row in now.items():
+            if record not in RECORD_ANNOUNCED:
+                continue
             old = before.get(record)
             sign = -1 if record in RECORD_LOWER_WINS else 1
             digits = RECORD_PRECISION.get(record, 3)
@@ -1348,6 +1399,19 @@ class Lobby:
         if car:
             self.seasons.claim_car(client.name, car)
 
+    def on_profile(self, client, message):
+        """Quem entra com um nome recebe os dados de garagem que esse nome guardou (nulo se não há)."""
+        name = clean_name(message.get("name"))
+        client.send({"t": "profile", "name": name, "data": self.profiles.get(name)})
+
+    def on_profile_save(self, client, message):
+        name, data = clean_name(message.get("name")), Profiles.valid(message.get("data"))
+        now = time.monotonic()
+        if data is None or now - client.last_profile < PROFILE_SAVE_WAIT:
+            return
+        client.last_profile = now
+        self.profiles.put(name, data)
+
     def on_map_best(self, client, message):
         biome = clean_text(message.get("biome"), 20)
         if biome:
@@ -1443,7 +1507,7 @@ class Lobby:
     def on_ping(self, client, message):
         client.send({"t": "pong", "s": message.get("s")})   # o cliente mede o tempo de ida e volta
 
-    HANDLERS = {"ping": on_ping, "hello": on_hello, "create": on_create, "join": on_join, "watch": on_watch, "name": on_name, "leave": on_leave,
+    HANDLERS = {"ping": on_ping, "profile": on_profile, "profile_save": on_profile_save, "hello": on_hello, "create": on_create, "join": on_join, "watch": on_watch, "name": on_name, "leave": on_leave,
                 "kick": on_kick, "config": on_config, "start": on_start, "race": on_race, "offer": on_offer, "end": on_end_match, "ranking": on_ranking, "history": on_history, "legacy": on_legacy, "stats": on_stats, "records": on_records, "playstyles": on_playstyles, "combat": on_combat, "car": on_car, "mapbest": on_map_best, "loadout": on_loadout, "chat": on_chat, "resume": on_resume, "g": on_game}
 
     def handle(self, client, text):

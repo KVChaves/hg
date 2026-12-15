@@ -1,7 +1,8 @@
 import { BOT_STYLES } from './botStyles.js';
 import { OPPONENT_PROFILES } from './opponentProfiles.js';
-import { savedLoadout } from './equipment.js';
-import { WEAPON_TYPES } from './weaponTypes.js';
+import { savedLoadout, trimToBudget } from './equipment.js';
+import { classOf } from './weaponParts.js';
+import { currentWeaponId, knownWeaponId, WEAPON_TYPES } from './weaponTypes.js';
 
 // Bots que jogam como os jogadores do ranking. O servidor manda, sem os nomes, o que cada um fez na season
 // (`playstyles` em server/server.py): as montagens que levou (arma, peças da arma, bagageiro, melhorias e peças do carro,
@@ -20,9 +21,6 @@ const SNAPSHOT = [
   {"weapons":{"aug":28,"deagle":1,"nova":1,"p90":1,"m249":7},"builds":[{"parts":{"bumper":"thorns","core":"martyr","exhaust":"afterburn","glass":"clear","height":"damper","tire":"blaze"},"trunk":{"cloak":2,"spikes":3},"upgrades":{"ammo":3,"extinguisher":0,"life":0,"nitro":1},"weaponId":"aug","weaponParts":{"grip":"focus"},"count":2},{"parts":{"bumper":"thorns","core":"martyr","exhaust":"afterburn","glass":"clear","height":"damper","tire":"blaze"},"trunk":{"cloak":1,"emp":1,"net":1,"spikes":1},"upgrades":{"ammo":2,"extinguisher":0,"life":0,"nitro":5},"weaponId":"m249","weaponParts":{},"count":2},{"parts":{"bumper":"stock","core":"grudge","exhaust":"afterburn","glass":"clear","height":"damper","tire":"blaze"},"trunk":{"cloak":1,"dynamite":4,"spikes":1},"upgrades":{"ammo":4,"extinguisher":0,"life":0,"nitro":0},"weaponId":"aug","weaponParts":{"grip":"focus","magazine":"mixed"},"count":2},{"parts":{"bumper":"thorns","core":"martyr","exhaust":"afterburn","glass":"clear","height":"damper","tire":"blaze"},"trunk":{"cloak":2,"net":1},"upgrades":{"ammo":5,"extinguisher":0,"life":0,"nitro":1},"weaponId":"m249","weaponParts":{},"count":1}],"accuracy":0.522,"shots":78.7,"kills":1.27,"deaths":2.48,"back":0.412,"ram":0.02,"traps":11.82,"trapHit":0.512,"caught":4.58,"win":0.061,"lead":0.07,"reach":74,"score":0.391,"priority":false},
   {"weapons":{"deagle":2,"nova":10,"ak47":12,"m4a4":1,"mag7":4},"builds":[{"parts":{"bumper":"stock","core":"none","exhaust":"stock","glass":"hunter","height":"stock","tire":"street"},"trunk":{},"upgrades":{"ammo":5,"extinguisher":3,"life":5,"nitro":5},"weaponId":"ak47","weaponParts":{},"count":5},{"parts":{"bumper":"stock","core":"none","exhaust":"stock","glass":"chase","height":"stock","tire":"street"},"trunk":{"dynamite":2,"oil":3,"spikes":3},"upgrades":{"ammo":1,"extinguisher":0,"life":3,"nitro":5},"weaponId":"ak47","weaponParts":{},"count":2},{"parts":{"bumper":"stock","core":"none","exhaust":"stock","glass":"chase","height":"stock","tire":"street"},"trunk":{"dynamite":1,"emp":1,"oil":2,"shield":1,"spikes":1},"upgrades":{"ammo":1,"extinguisher":1,"life":4,"nitro":5},"weaponId":"ak47","weaponParts":{},"count":2},{"parts":{"bumper":"stock","core":"none","exhaust":"stock","glass":"podium","height":"stock","tire":"street"},"trunk":{},"upgrades":{"ammo":5,"extinguisher":3,"life":5,"nitro":5},"weaponId":"ak47","weaponParts":{},"count":2}],"accuracy":0.387,"shots":40.4,"kills":0.76,"deaths":1.66,"back":0.182,"ram":0.045,"traps":2.17,"trapHit":0.302,"caught":13.14,"win":0.0,"lead":0.026,"reach":76,"score":0.065,"priority":false},
 ];
-
-// Armas que saíram do jogo e ainda aparecem nas estatísticas antigas: a atual mais parecida.
-const LEGACY_WEAPONS = { rifle: 'ak47', smg: 'p90', magnum: 'r8', revolver: 'r8', heavymg: 'm249', sniper: 'awp', crossbow: 'awp', shotgun: 'nova', autoshotgun: 'mag7' };
 
 // Conversão dos números do jogador para o bot.
 const ACCURACY_SCALE = 0.4;                          // pontaria do jogador / isso = multiplicador da chance do bot (ver opponentCombat.js)
@@ -53,7 +51,7 @@ const playstyles = () => live ?? SNAPSHOT;
 function weaponsOf(playstyle) {
   const counts = new Map();
   for (const [id, count] of Object.entries(playstyle.weapons ?? {})) {
-    const current = WEAPON_TYPES[id] ? id : LEGACY_WEAPONS[id];
+    const current = knownWeaponId(id);                // arma que saiu do jogo conta como a que ficou no lugar
     if (current && count > 0) counts.set(current, (counts.get(current) ?? 0) + count);
   }
   return counts;
@@ -66,24 +64,24 @@ function pickWeighted(entries, random) {
   return null;
 }
 
-// Montagem gravada, trazida para o jogo de hoje (ids que saíram viram o padrão).
+// Montagem gravada, trazida para o jogo de hoje: ids que saíram viram os atuais e o que não cabe mais no saldo sai.
 function readBuild(build) {
-  const weaponParts = { [build.weaponId]: build.weaponParts };
-  const loadout = savedLoadout({ ...build, weaponParts });
+  const weaponParts = { [currentWeaponId(build.weaponId)]: build.weaponParts };
+  const { loadout } = trimToBudget(savedLoadout({ ...build, weaponParts }));
   return { ...loadout, weapon: loadout.weaponId, weaponParts: loadout.weaponParts[loadout.weaponId] };
 }
 
 // Uma montagem do jogador; sem nenhuma gravada, a arma que ele mais usa com o resto do perfil do estilo.
 function pickBuild(playstyle, random) {
   const build = pickWeighted((playstyle.builds ?? []).map(entry => [entry, entry.count ?? 1]), random);
-  return build ? readBuild(build) : { weapon: pickWeighted([...weaponsOf(playstyle)], random) ?? 'deagle' };
+  return build ? readBuild(build) : { weapon: pickWeighted([...weaponsOf(playstyle)], random) ?? 'm1911' };
 }
 
 // O estilo de botStyles.js que mais combina com a arma e com o que o jogador faz.
 function styleFor(weaponId, playstyle) {
   const type = WEAPON_TYPES[weaponId];
   if (type.falloff) return 'brawler';
-  if (weaponId === 'awp') return 'marksman';
+  if (classOf(weaponId) === 'precision') return 'marksman';
   if (type.automatic && type.magazine >= 50) return 'tick';
   return playstyle.kills >= playstyle.deaths * 0.85 ? 'hunter' : 'vulture';
 }
@@ -142,7 +140,7 @@ function profileFor(style, build, playstyle) {
 export function withWeapon(profile, weapon) {
   const playstyle = profile.playstyle;
   if (!playstyle) return { ...profile, weapon, weaponParts: {} };
-  const own = playstyle.builds?.find(build => build.weaponId === weapon);
+  const own = playstyle.builds?.find(build => currentWeaponId(build.weaponId) === weapon);
   const { trunk, upgrades, parts } = profile;
   return profileFor(styleFor(weapon, playstyle), own ? readBuild(own) : { trunk, upgrades, parts, weapon, weaponParts: {} }, playstyle);
 }

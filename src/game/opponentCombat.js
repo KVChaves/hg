@@ -11,7 +11,7 @@ import { countKill, dealtFactor, explodeMartyr, updateKit } from './botParts.js'
 import { shakeCar } from './shake.js';
 import { damageAtDistance, fireInterval, shakeAtDistance, stepSpin, WEAPON_TYPES } from './weaponTypes.js';
 import { PART_DAMAGE, rollPart } from './carParts.js';
-import { armoredHood, armoredTires, bulletArmorAt } from './carUpgrades.js';
+import { armoredTires, bulletArmorAt } from './carUpgrades.js';
 import { bulletHit, RANGE_BANDS, shotDamage } from './weaponParts.js';
 import { EMP_RADIUS } from './trapTypes.js';
 import { sprayExtinguisher } from './extinguisher.js';
@@ -247,10 +247,9 @@ export function createOpponentCombat({ scene, car, race, opponents, traps, mines
     onShot(type.id, Math.hypot(car.x - op.x, car.z - op.z), -Math.sin(bearing));
 
     if (hit) {
-      // Pneu de aço e grade reforçada tiram o dano extra da parte: no jogador daqui e nos humanos de outro navegador.
+      // Pneu de aço tira o dano extra da parte: no jogador daqui e nos humanos de outro navegador.
       const part = rollPart();
-      const guarded = part === PART_DAMAGE.tire ? (target.isPlayer ? car.parts.tireArmor : armoredTires(target.tireKind))
-        : part === PART_DAMAGE.hood && (target.isPlayer ? car.parts.hoodArmor : armoredHood(target.bumperKind));
+      const guarded = part === PART_DAMAGE.tire && (target.isPlayer ? car.parts.tireArmor : armoredTires(target.tireKind));
       hurt(target, op, shotDamage(type, distance) * (guarded ? 1 : part.multiplier), bearing, shakeAtDistance(type, distance), type.ammo, distance);
     }
     if (hit && target.isPlayer) onPlayerShot();       // bala batendo na lataria

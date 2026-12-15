@@ -61,7 +61,7 @@ function createArsenal(profile) {
 // quando resetOpponent monta o arsenal de novo.
 export function assignProfile(op, profile) {
   op.profile = profile;
-  op.maxHp = CAR_MAX_HP * CAR_TOUGHNESS * upgradeFactor('life', profile.upgrades.life);
+  op.maxHp = CAR_MAX_HP * CAR_TOUGHNESS;
   op.hp = Math.min(op.hp, op.maxHp);
   op.nitroCapacity = upgradeFactor('nitro', profile.upgrades.nitro);
   op.extinguisherCapacity = upgradeFactor('extinguisher', profile.upgrades.extinguisher);
@@ -107,7 +107,7 @@ function createOpponent(scene, index) {
 
   const skill = 0.92 + Math.random() * 0.14;
   const profile = OPPONENT_PROFILES[index % OPPONENT_PROFILES.length];   // a vaga a mais é de quem assiste a uma sala cheia
-  const maxHp = CAR_MAX_HP * CAR_TOUGHNESS * upgradeFactor('life', profile.upgrades.life);
+  const maxHp = CAR_MAX_HP * CAR_TOUGHNESS;
   const opponent = {
     livery, slipstream: 0, wx: 0, wy: 0, wz: 0, twist: 0, twistHeading: 0, twistYaw: 0, twistPitch: 0, y: 0, yaw: 0, vx: 0, vz: 0, remote: false, netId: `local${index}`, snapshot: null, onRemoteDamage: null, onRemoteIgnite: null, burnBy: null, group, model, name: profile.name, profile, arsenal: createArsenal(profile),
     dist: 0, v: 0, lane: 0, laneTarget: 0, preferredLane: 0, laneHold: 0, x: 0, z: 0,

@@ -5,6 +5,7 @@ import { DARK_STEEL, layerOf, materials, STEEL } from './gunPaint.js';
 import { applyCombatParts } from './gunParts.js';
 import { buildAutoShotgun, buildCrossbow, buildGatling, buildGrenadeLauncher, buildMagnum, buildSniper } from './gunArtNew.js';
 import { buildAssault, buildPistol } from './gunArtModern.js';
+import { WAR_BUILDERS } from './gunArtWar.js';
 
 // Armas desenhadas em partes móveis. Cada desenho tem um nome (o `art` de game/weaponTypes.js), e várias armas podem
 // usar o mesmo, com cores próprias (BASE_METAL e BASE_GRIP, pelo id da arma). Cada camada é uma imagem do
@@ -273,27 +274,28 @@ function buildRifle(custom, m) {
   };
 }
 
-// Desenhos sem arma no jogo agora (escopeta de dois canos, rifle de alavanca, revólver de quebrar e besta) ficam
-// aqui para uma arma nova apontar para eles.
+// As armas do jogo estão em WAR_BUILDERS (gunArtWar.js), pelo id. Os outros desenhos estão sem arma agora e ficam aqui
+// para uma arma nova apontar para eles com `art`.
 const BUILDERS = {
+  ...WAR_BUILDERS,
   revolver: buildRevolver, shotgun: buildShotgun, smg: buildSmg, rifle: buildRifle, pistol: buildPistol, assault: buildAssault,
   magnum: buildMagnum, sniper: buildSniper, autoshotgun: buildAutoShotgun, crossbow: buildCrossbow, pump: buildGrenadeLauncher, gatling: buildGatling,
 };
-const OLIVE_DRAB = colorRamp(0x5a6448), BLACK_POLYMER = [0x141416, 0x222226, 0x323238, 0x46464e, 0x5e5e68];
 const BASE_METAL = {
   revolver: STEEL, shotgun: STEEL, smg: DARK_STEEL, rifle: STEEL,
   magnum: [0x3c3e44, 0x6a6c74, 0x9a9ca4, 0xc4c6cc, 0xe8eaee], sniper: colorRamp(0x5a6448), autoshotgun: colorRamp(0x6a7480), crossbow: colorRamp(0x8c8478), pump: colorRamp(0x5c6250), gatling: colorRamp(0x5a5e62),
-  // Cores de cada arma, por cima das do desenho.
-  cz75: DARK_STEEL, deagle: [0x3c3e44, 0x6a6c74, 0x9a9ca4, 0xc4c6cc, 0xe8eaee], r8: colorRamp(0x6a6458), nova: colorRamp(0x4a4c50),
-  mag7: colorRamp(0x3a3c40), m249: colorRamp(0x3e4038), p90: colorRamp(0x4a4e44), ak47: colorRamp(0x3a3a3e), m4a4: BLACK_POLYMER,
-  aug: colorRamp(0x6a7458), awp: OLIVE_DRAB,
+  // Cores de cada arma: aço oxidado, fosfatizado ou azulado.
+  m1897: colorRamp(0x5a5e68), lupara: colorRamp(0x6c6a66), auto5: colorRamp(0x4a4e58), ppsh41: colorRamp(0x55585c), thompson: colorRamp(0x5c6068), mg42: colorRamp(0x5e6460),
+  m1911: colorRamp(0x74787a), webley: colorRamp(0x5a6070), luger: colorRamp(0x4c5468), stg44: colorRamp(0x5c5e60), garand: colorRamp(0x5c625a), m1carbine: colorRamp(0x585c60),
+  kar98k: colorRamp(0x4e525e), mosin: colorRamp(0x646872), g43: colorRamp(0x565a5e),
 };
 
-// Cabo próprio: madeira clara no R8, borracha preta nas pistolas, polímero na P90 e fuzis, madeira escura na AK.
+// Cabo e coronha: cada arma com a sua madeira (ébano na Webley, baquelite na MG42).
 const BASE_GRIP = {
   magnum: [0x5a5448, 0x8a8270, 0xb4ac98, 0xd8d0bc, 0xf0ead8], sniper: colorRamp(0x9a8a64), autoshotgun: colorRamp(0x5a4a3a), gatling: colorRamp(0x4a3a2c),
-  cz75: BLACK_POLYMER, deagle: BLACK_POLYMER, r8: colorRamp(0x8a5a30), nova: BLACK_POLYMER, mag7: colorRamp(0x2a2a2e), m249: BLACK_POLYMER,
-  p90: colorRamp(0x3a3e36), ak47: colorRamp(0x8a4a22), m4a4: BLACK_POLYMER, aug: colorRamp(0x5a6448), awp: colorRamp(0x6a7450),
+  m1897: colorRamp(0x84522c), lupara: colorRamp(0x6a3a20), auto5: colorRamp(0x944820), ppsh41: colorRamp(0xb06c34), thompson: colorRamp(0x7a4424), mg42: colorRamp(0x5a3824),
+  m1911: colorRamp(0x7a4020), webley: colorRamp(0x3c3632), luger: colorRamp(0xa06a3a), stg44: colorRamp(0x8a6038), garand: colorRamp(0x7c5430), m1carbine: colorRamp(0x986234),
+  kar98k: colorRamp(0x8e6038), mosin: colorRamp(0xa0602e), g43: colorRamp(0x7e5c3c),
 };
 
 // `parts`: peças de combate da arma (game/weaponParts.js), desenhadas por cima (gunParts.js).
