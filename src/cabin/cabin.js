@@ -48,26 +48,20 @@ export function createCabin({ camera, car, loadout }) {
   body.add(cockpit);
   scene.add(body);
 
-  // O interior (painel, volante, placa de vida, paredes) fica parado na tela: acompanha a rotação da câmera, então só o
-  // mundo gira quando o piloto olha para os lados, a arma dá coice ou o carro balança. O `cockpit` segue preso ao carro.
-  const interior = new THREE.Group();
-  interior.rotation.order = 'YXZ';
-  cockpit.add(interior);
-
   const head = new THREE.Group();          // só a cabeça gira com o mouse
   head.rotation.order = 'YXZ';
   head.add(camera);
   cockpit.add(head);
 
-  const shell = buildShell(interior);
+  const shell = buildShell(cockpit);
   let open = false;                        // carro sem teto: a cabine também é aberta
   const charmSpot = () => (open ? OPEN_LAYOUT.charm : LAYOUT.charm);
-  const dashboard = createDashboard(interior);
-  const updateWindshield = createWindshieldEffects(interior);
-  const updateCracks = createWindshieldCracks(interior);
-  const renderMirror = createMirror(interior, car, cockpit);
-  const updateScoreboard = createScoreboard(interior);
-  const handoff = createHandoff(interior, { arm: DEPTH.handoffArm, item: DEPTH.handoffItem });
+  const dashboard = createDashboard(cockpit);
+  const updateWindshield = createWindshieldEffects(cockpit);
+  const updateCracks = createWindshieldCracks(cockpit);
+  const renderMirror = createMirror(cockpit, car, cockpit);
+  const updateScoreboard = createScoreboard(cockpit);
+  const handoff = createHandoff(cockpit, { arm: DEPTH.handoffArm, item: DEPTH.handoffItem });
 
   const mounted = {};
   const options = {};
@@ -79,18 +73,18 @@ export function createCabin({ camera, car, loadout }) {
 
   const builders = {
     wheel(option, color) {
-      return new Sprite(interior, tinted(option.image, color), { ...LAYOUT.wheel, depth: DEPTH.wheel, anchor: 'center' });
+      return new Sprite(cockpit, tinted(option.image, color), { ...LAYOUT.wheel, depth: DEPTH.wheel, anchor: 'center' });
     },
     shifter(option, color) {
       const { columns, rows } = LAYOUT.gate;
-      return new Sprite(interior, tinted(option.image, color), {
+      return new Sprite(cockpit, tinted(option.image, color), {
         x: columns[1], y: rows[1], depth: DEPTH.shifter, anchor: option.anchor,
       });
     },
     charm(option, color) {
       if (option.none) return { dispose() {} };
       pendulum.nudge();
-      return new Sprite(interior, tinted(option.image, color), { ...charmSpot(), depth: DEPTH.charm, anchor: 'center' });
+      return new Sprite(cockpit, tinted(option.image, color), { ...charmSpot(), depth: DEPTH.charm, anchor: 'center' });
     },
     nitro(option, color) {
       dashboard.setNitroPalette(color === null ? option.palette : colorRamp(color), option.style);
@@ -112,7 +106,7 @@ export function createCabin({ camera, car, loadout }) {
     health(option, color) {
       const meter = option.create(color);
       meter.draw(1);
-      const sprite = new Sprite(interior, meter.canvas, { ...LAYOUT[option.layout ?? 'health'], depth: DEPTH.gauges });
+      const sprite = new Sprite(cockpit, meter.canvas, { ...LAYOUT[option.layout ?? 'health'], depth: DEPTH.gauges });
       sprite.draw = value => { meter.draw(value); sprite.refresh(); };
       meter.ready?.then(() => { lastHealth = -1; });   // quando as imagens chegam, desenha de novo
       return sprite;
@@ -140,7 +134,7 @@ export function createCabin({ camera, car, loadout }) {
     saveLoadout(loadout);
   }
 
-  const gatePlate = new Sprite(interior, 'assets/cabin/gate.png', { ...LAYOUT.gatePlate, depth: DEPTH.plate });
+  const gatePlate = new Sprite(cockpit, 'assets/cabin/gate.png', { ...LAYOUT.gatePlate, depth: DEPTH.plate });
   for (const kind in PARTS) mount(kind, loadout[kind]);
 
   function swingCharm(dt, frameTime) {
@@ -179,7 +173,6 @@ export function createCabin({ camera, car, loadout }) {
     else if (car.rig.active) poseRig(body, car.rig);
     alignToTwist(body, car);
     head.rotation.set(look.pitch + weapon.kick.pitch, look.yaw + weapon.kick.yaw, 0);   // o recuo da arma empurra a mira
-    interior.rotation.copy(head.rotation);             // a cabine vai junto da câmera: fica parada na tela
     scene.updateMatrixWorld(true);
 
     mounted.wheel.rotation = -wheelSteer() * STEER_VISUAL;
@@ -234,7 +227,7 @@ export function createCabin({ camera, car, loadout }) {
   // Ponto do mundo atrás do teto ou do painel, olhando para a frente.
   const pointInCockpit = new THREE.Vector3();
   function isBehindCabin(x, y, z) {
-    interior.worldToLocal(pointInCockpit.set(x, y, z));
+    cockpit.worldToLocal(pointInCockpit.set(x, y, z));
     if (pointInCockpit.z >= 0) return false;
     const screenY = (1 - pointInCockpit.y / -pointInCockpit.z / HALF_HEIGHT) / 2 * VIEW.height;
     return (!open && screenY < ROOF_LINE) || screenY > DASH_LINE;
