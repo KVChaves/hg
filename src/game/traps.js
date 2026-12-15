@@ -35,10 +35,20 @@ export function createTraps({ scene, car, race, harpoon, burning, mines, nets, e
     traps.selected = 0;
   };
 
+  // O próximo item com carga a partir do selecionado, no sentido `direction`; sem nenhum, o próprio selecionado.
+  function nextLoaded(direction) {
+    const count = traps.slots.length;
+    for (let i = 1; i < count; i++) {
+      const index = (traps.selected + i * direction + count * i) % count;
+      if (traps.slots[index].charges > 0) return index;
+    }
+    return traps.selected;
+  }
+
+  // A rolagem pula os itens zerados.
   traps.cycle = direction => {
     traps.aiming = false;
-    const count = traps.slots.length;
-    if (count) traps.selected = (traps.selected + direction + count) % count;
+    traps.selected = nextLoaded(Math.sign(direction) || 1);
   };
 
   traps.unlockIn = () => Math.max(0, TRAPS_UNLOCK_TIME - race.time);
@@ -330,6 +340,8 @@ export function createTraps({ scene, car, race, harpoon, burning, mines, nets, e
   }
 
   traps.update = dt => {
+    // Acabou o item selecionado: o painel passa para o próximo. Com o arpão ainda no cabo, espera, porque E o cancela.
+    if (traps.current?.charges <= 0 && !harpoon.busy) traps.selected = nextLoaded(1);
     if (traps.aiming && !traps.canDrop()) traps.aiming = false;
     traps.aimLock = traps.aiming && THROWN.has(traps.current?.type.id) ? aimTarget(traps.current.type.id, traps.aimYaw()) : null;
     traps.notice.time = Math.max(0, traps.notice.time - dt);

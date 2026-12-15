@@ -94,7 +94,7 @@ function opponentSupplies(op) {
     levels: () => ({
       ammo: (arsenal.ammo + arsenal.reserve) / (arsenal.type.magazine + arsenal.maxReserve),
       nitro: op.nitro,
-      trap: fill(arsenal.traps),
+      trap: arsenal.traps.length ? fill(arsenal.traps) : 1,   // sem bagageiro (há jogador que não leva item) não pede item
       extinguisher: extinguisherLevel(op, op.hp / lifeCap()),
     }),
     life: () => op.hp / lifeCap(),

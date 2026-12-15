@@ -2,6 +2,7 @@ import { CAR_MAX_HP } from '../config.js';
 import { track, wrapDistance } from '../world/track.js';
 import { crashDamage } from './car.js';
 import { massOf } from './carUpgrades.js';
+import { dealtFactor, kitOf } from './botParts.js';
 import { flipElevation } from './carFlip.js';
 import { applyHit, isOverturned, rigElevation, stepRig } from './carRoll.js';
 import { damageOpponent, poseOpponent } from './opponents.js';
@@ -117,7 +118,7 @@ export function createCollisions({ car, field, onCrash, onDestroyed, onContact =
 
     // Perto de uma roda a pancada calça o pneu e levanta aquele lado do carro.
     const alongForward = (cx - x) * fx + (cz - z) * fz, alongRight = (cx - x) * rx + (cz - z) * rz;
-    const tip = racer.isPlayer ? car.parts.tip : 1;   // suspensão alta tomba mais fácil
+    const tip = racer.isPlayer ? car.parts.tip : kitOf(racer)?.tip ?? 1;   // suspensão alta tomba mais fácil
     const lift = Math.hypot(dvx, dvz) * wheelCloseness(alongForward, alongRight) * WHEEL_LIFT * tip;
     applyHit(state.rig, { contactX: alongRight, sideChange: lateral * tip, lift });
   }
@@ -127,10 +128,10 @@ export function createCollisions({ car, field, onCrash, onDestroyed, onContact =
     let destroyed;
     if (racer.isPlayer) {
       const wasAlive = car.health > 0 && car.wrecked <= 0;
-      if (!other?.done) crashDamage(car, amount / CAR_MAX_HP);
+      if (!other?.done) crashDamage(car, amount * dealtFactor(other, racer) / CAR_MAX_HP);
       destroyed = wasAlive && car.health <= 0;
     } else {
-      destroyed = damageOpponent(racer, amount, other);
+      destroyed = damageOpponent(racer, amount * (kitOf(racer)?.crash ?? 1), other);
     }
     if (destroyed) onDestroyed(racer, other, 'ram');
   }
@@ -173,7 +174,8 @@ export function createCollisions({ car, field, onCrash, onDestroyed, onContact =
     if (playerStruck) {
       if (player === a) changeA *= 1 - car.parts.ramKeep;
       else changeB *= 1 - car.parts.ramKeep;
-    }
+    } else if (struck(a, b, nx, nz)) changeA *= 1 - (kitOf(a.racer)?.ramKeep ?? 0);
+    else changeB *= 1 - (kitOf(b.racer)?.ramKeep ?? 0);
     applyImpact(a, -nx * changeA, -nz * changeA, cx, cz);
     applyImpact(b, nx * changeB, nz * changeB, cx, cz);
     reportSound(a, b, nx, nz, impact, cx, cz);
@@ -182,11 +184,18 @@ export function createCollisions({ car, field, onCrash, onDestroyed, onContact =
     if (impact < DAMAGE_MIN_IMPACT) return;
     const damage = impact * DAMAGE_PER_SPEED + impact * impact * DAMAGE_PER_SPEED_SQUARED;
     if (!player || !powers()) {
-      hurt(a.racer, damage, b.racer);
-      hurt(b.racer, damage, a.racer);
+      hurtWithThorns(a.racer, b.racer, damage);
+      hurtWithThorns(b.racer, a.racer, damage);
       return;
     }
     ram(player.racer, other.racer, damage, { striker: playerStruck, front: spot.front });
+  }
+
+  // Espinhos reativos de um bot: parte do dano da batida volta para quem bateu nele.
+  function hurtWithThorns(racer, other, damage) {
+    const thorns = kitOf(racer)?.thorns ?? 0;
+    hurt(racer, damage * (1 - thorns), other);
+    if (thorns > 0) hurt(other, damage * thorns, racer);
   }
 
   // Batida do jogador com `other`: as peças mudam o que cada um leva. O outro carro calcula no navegador dele a batida
@@ -198,7 +207,7 @@ export function createCollisions({ car, field, onCrash, onDestroyed, onContact =
       const extra = damage * Math.max(0, factor - 1) + flat;
       if (extra > 0) powers().hit(other, extra);
     } else {
-      hurt(other, dealt, me);
+      hurtWithThorns(other, me, dealt);
     }
     const guard = powers().ramTaken(damage);
     const taken = damage * guard.factor;

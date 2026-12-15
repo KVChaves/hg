@@ -12,6 +12,8 @@ import { createRig, poseRig, resetRig, rigLean } from './carRoll.js';
 import { createEffects, tickEffects } from './effects.js';
 import { absorbShield } from './shield.js';
 import { OPPONENT_PROFILES } from './opponentProfiles.js';
+import { dealtFactor, fitParts, kitOf, newKitLife, newKitRace, settleHealth, takenDamage } from './botParts.js';
+import { bulletArmorAt } from './carUpgrades.js';
 import { styleOf } from './botStyles.js';
 import { createTactics, planTactics, steerByTactics } from './botTactics.js';
 import { avoidObstacles } from './botAvoidance.js';
@@ -40,13 +42,17 @@ const GUST_LANE_RATE = 1 / 4, JUMP_BOOST_SIGHT = 150, JUMP_BOOST_AIM = [0.2, 1.2
 
 const between = ([low, high]) => low + Math.random() * (high - low);
 
+// Itens que o bot leva: o bagageiro copiado de um jogador (`trunk`) ou a lista do perfil fixo (`traps`).
+const trunkOf = profile => (profile.trunk ? Object.entries(profile.trunk).filter(([id, count]) => TRAP_TYPES[id] && count > 0)
+  : profile.traps.map(id => [id, TRAP_TYPES[id].charges]));
+
 function createArsenal(profile) {
   const type = buildWeapon(profile.weapon, profile.weaponParts);
   const maxReserve = Math.ceil(type.reserve * upgradeFactor('ammo', profile.upgrades.ammo));
   return {
     type, ammo: 0, reserve: maxReserve, maxReserve, cooldown: 0, reloadLeft: 0, loading: 0,
     aimTime: 0, burstLeft: 0, spin: 0, kick: 0, target: null, aimingAt: null, retargetIn: 0,
-    traps: profile.traps.map(id => ({ type: TRAP_TYPES[id], charges: TRAP_TYPES[id].charges, capacity: TRAP_TYPES[id].charges })),
+    traps: trunkOf(profile).map(([id, charges]) => ({ type: TRAP_TYPES[id], charges, capacity: charges })),
     powerupTimer: 0, powerupCheck: 0, idle: 0, curveWait: 0, trapTimer: FIRST_TRAP_DELAY[0] + Math.random() * (FIRST_TRAP_DELAY[1] - FIRST_TRAP_DELAY[0]),
   };
 }
@@ -59,6 +65,7 @@ export function assignProfile(op, profile) {
   op.hp = Math.min(op.hp, op.maxHp);
   op.nitroCapacity = upgradeFactor('nitro', profile.upgrades.nitro);
   op.extinguisherCapacity = upgradeFactor('extinguisher', profile.upgrades.extinguisher);
+  fitParts(op, profile.parts);
 }
 
 // Volta o adversário ao estado de largada, para uma nova corrida.
@@ -72,6 +79,7 @@ export function resetOpponent(op) {
     weaponId: null,                                  // arma vista de um carro remoto: aprende de novo a cada corrida
   });
   resetRig(op.rig);
+  newKitRace(op);
   for (const name in op.effects) op.effects[name] = 0;
   Object.assign(op, { nitro: 0, nitroToFill: 1, nitroActive: false, nitroBurst: 0, nitroWait: between(NITRO_FIRST_WAIT), driftAngle: 0, blueNitro: 0 });
   Object.assign(op, { extinguisher: 1, spraying: false, puffIn: 0, soundIn: 0, extinguishing: false });
@@ -161,19 +169,26 @@ const HIT_FLASH = 0.08;                               // segundos que o carro pi
 // `ammo`: tipo de munição do tiro (weaponParts.bulletHit); nulo para o que não é bala ou para munição comum.
 // `fromShot`: é o tiro da arma do jogador; `op.shotDamage` fica com o dano que ele causou (0 se o carro é de outro
 // navegador: o valor volta pela rede).
-export function damageOpponent(op, amount, attacker, shake = 0, ammo = null, fromShot = false) {
+// `shotFrom`: distância do tiro de outro bot (as placas protegem por faixa); nulo para o que não é bala de bot.
+export function damageOpponent(op, amount, attacker, shake = 0, ammo = null, fromShot = false, shotFrom = null) {
   op.shotDamage = 0;
   if (op.done || attacker?.done) return false;       // cruzou a linha: não sofre nem causa dano
+  if (attacker && attacker !== op) amount *= dealtFactor(attacker, op);
   if (op.remote) {                                   // quem aplica o dano é o navegador que simula esse carro
     if (op.dead <= 0 && op.protectedFor <= 0) op.flash = HIT_FLASH;
     op.onRemoteDamage(amount, attacker, shake, ammo, fromShot);
     return false;
   }
   if (op.protectedFor > 0 || op.dead > 0) return false;
-  if (shake > 0) shakeOpponent(op, shake);           // escopeta: o carro balança
-  const hit = bulletHit(ammo, amount, 1, op.effects.shield > 0);   // os bots não têm peças de blindagem
+  const kit = kitOf(op), bullet = fromShot || shotFrom !== null;
+  if (shake > 0) shakeOpponent(op, shake * (kit?.shakeTaken ?? 1));           // escopeta: o carro balança
+  const distance = shotFrom ?? (fromShot && attacker ? Math.hypot(attacker.x - op.x, attacker.z - op.z) : null);
+  const armor = kit && bullet && distance !== null ? bulletArmorAt(kit, distance) : 1;
+  const hit = bulletHit(ammo, takenDamage(op, amount, bullet), armor, op.effects.shield > 0);
   op.shotDamage = hit.amount;                          // inclui o que o escudo segurou
+  const before = op.hp;
   op.hp -= absorbShield(op, hit.amount, hit.pierce);
+  settleHealth(op, before);
   if (attacker && attacker !== op) {
     op.grudge = GRUDGE_TIME;
     op.grudgeTarget = attacker;
@@ -338,7 +353,7 @@ function updateNitro(op, dt, field) {
   op.nitroActive = op.nitroBurst > 0 && op.nitro > 0 && op.effects.emp <= 0;
   if (!op.nitroActive) return;
   if (blue) op.blueNitro = Math.max(0, op.blueNitro - dt);
-  else op.nitro = Math.max(0, op.nitro - dt * NITRO_DRAIN / op.nitroCapacity);
+  else op.nitro = Math.max(0, op.nitro - dt * NITRO_DRAIN * (op.parts?.nitroDrain ?? 1) / op.nitroCapacity);
 }
 
 function updateDrift(op, dt) {
@@ -376,6 +391,7 @@ function revive(op) {
   op.flip = null;
   op.nose = op.spin = op.knock = 0;
   op.protectedFor = RESPAWN_PROTECTION;
+  newKitLife(op);
 }
 
 // Carro simulado em outro navegador: segue a última posição recebida, com um pouco de previsão entre os pacotes.
@@ -493,7 +509,7 @@ export function updateOpponent(op, dt, field, racing, activeTraps, time = 0, obs
     target = Math.min(target, avoidObstacles(op, obstacles, room));
     op.dodgeTime -= dt;
     shiftGear(op, op.v, !op.airborne && op.v < target, dt);
-    const accel = engineAccel(op, op.v, topSpeed) + (op.nitroActive ? NITRO_ACCEL * (op.blueNitro > 0 ? BLUE_NITRO.accel : 1) : 0);
+    const accel = engineAccel(op, op.v, topSpeed) + (op.nitroActive ? NITRO_ACCEL * (op.parts?.nitroAccel ?? 1) * (op.blueNitro > 0 ? BLUE_NITRO.accel : 1) : 0);
     if (!op.airborne) op.v = op.v < target ? Math.min(target, op.v + accel * dt) : Math.max(target, op.v - 30 * dt);   // no ar o pé no acelerador não muda nada
     const laneStep = (op.dodgeTime > 0 ? DODGE_LANE_SPEED : LANE_SPEED) * dt;
     if (op.effects.net > 0) driftInNet(op, dt);

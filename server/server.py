@@ -38,7 +38,7 @@ MAX_LOADOUT_BYTES = 8000
 LEGACY_RANKING_FILE = Path(__file__).resolve().parent / "ranking.json"    # ranking antigo (medalhas): congelado, só leitura
 OFFERS_FILE = Path(__file__).resolve().parent / "offered_maps.json"   # mapas já oferecidos em votação na rodada da season
 HISTORY_FILE = Path(__file__).resolve().parent / "history.jsonl"   # uma linha por corrida disputada, só acrescenta
-LOADOUTS_FILE = Path(__file__).resolve().parent / "loadouts.jsonl"   # o que cada piloto escolheu em cada corrida; o jogo não lê
+LOADOUTS_FILE = Path(__file__).resolve().parent / "loadouts.jsonl"   # o que cada piloto escolheu em cada corrida; os bots imitam
 VOTES_FILE = LOADOUTS_FILE.with_name("votes.jsonl")                 # votações de mapa e sorteios de armas; o jogo não lê
 LEADER_DAYS_FILE = Path(__file__).resolve().parent / "leader_days.json"   # contagem oculta: dia -> quem ficou em 1º do ranking
 RECORDS_FILE = Path(__file__).resolve().parent / "records.json"   # melhores marcas numa única corrida
@@ -216,17 +216,48 @@ def valid_car(spec):
 PLAYSTYLE_MIN_RACES = 5                            # corridas com combate para o jeito de jogar de alguém virar modelo de bot
 
 
-def playstyles(players):
+PLAYSTYLE_PRIORITY = 3                             # os melhores em desempenho: os bots imitam estes com mais frequência
+PLAYSTYLE_BUILDS = 8                               # montagens diferentes guardadas por jogador, das mais usadas
+
+
+def season_builds(path, season):
+    """O que cada piloto levou nas corridas da season (loadouts.jsonl): nome (casefold) -> montagens com quantas corridas
+    cada uma. Só o que muda o jogo (arma, peças da arma, bagageiro, melhorias e peças do carro); a aparência fica de fora."""
+    builds = {}
+    try:
+        with path.open(encoding="utf-8") as file:
+            for line in file:
+                try:
+                    row = json.loads(line)
+                    if season_of(row) != season:
+                        continue
+                    loadout = row["loadout"]
+                    build = {"weaponId": loadout["weaponId"], "weaponParts": loadout.get("weaponParts") or {},
+                             "trunk": {item: count for item, count in (loadout.get("trunk") or {}).items() if count},
+                             "upgrades": loadout.get("upgrades") or {}, "parts": loadout.get("parts") or {}}
+                    counts = builds.setdefault(row["player"].casefold(), {})
+                    key = json.dumps(build, sort_keys=True)
+                    counts[key] = counts.get(key, 0) + 1
+                except (ValueError, KeyError, TypeError, AttributeError):
+                    continue
+    except OSError:
+        pass
+    return {name: [{**json.loads(key), "count": count} for key, count in sorted(counts.items(), key=lambda item: -item[1])[:PLAYSTYLE_BUILDS]]
+            for name, counts in builds.items()}
+
+
+def playstyles(players, builds=None):
     """Como os jogadores do ranking jogam, sem os nomes: os bots imitam (src/game/rankedPlay.js). Um por jogador com
-    corridas de combate suficientes, do mais vitorioso ao menos."""
+    corridas de combate suficientes, do de melhor desempenho ao pior; os primeiros levam `priority`."""
     styles = []
-    for entry in merged(players).values():
+    for name, entry in merged(players).items():
         races = entry.get("combatRaces", 0)
         if races < PLAYSTYLE_MIN_RACES:
             continue
         kills, causes = max(1, entry.get("combatKills", 0)), entry.get("causes", {})
         styles.append({
             "weapons": entry.get("weapons", {}),
+            "builds": (builds or {}).get(name.casefold(), []),
             "accuracy": round(entry.get("hits", 0) / max(1, entry.get("shots", 0)), 3),
             "shots": round(entry.get("shots", 0) / races, 1),
             "kills": round(entry.get("combatKills", 0) / races, 2),
@@ -237,8 +268,13 @@ def playstyles(players):
             "trapHit": round(entry.get("trapsScored", 0) / max(1, entry.get("trapsPlaced", 0)), 3),
             "caught": round(entry.get("caught", 0) / races, 2),
             "win": round(entry.get("wins", 0) / max(1, entry.get("races", 0)), 3),
+            "lead": round(entry.get("leadTime", 0) / max(1, entry.get("leadRaceTime", 0)), 3),
+            "reach": entry.get("longestKill", 0),
+            "score": round(entry.get("score", 0) / max(1, entry.get("races", 0)), 3),
         })
-    styles.sort(key=lambda style: -style["win"])
+    styles.sort(key=lambda style: -style["score"])
+    for index, style in enumerate(styles):
+        style["priority"] = index < PLAYSTYLE_PRIORITY
     return styles
 
 
@@ -1192,7 +1228,11 @@ class Lobby:
     def on_playstyles(self, client, _message):
         """Jeito de jogar de quem está no ranking (todas as seasons somadas), para os bots imitarem."""
         self.roll_season()
-        client.send({"t": "playstyles", "styles": playstyles(self.ranking_for("all").players)})
+        season = self.seasons.number
+        styles = playstyles(self.ranking_for(season).players, season_builds(LOADOUTS_FILE, season))
+        if not styles:                            # season recém-aberta: vale a anterior até alguém ter corridas suficientes
+            styles = playstyles(self.ranking_for("all").players, season_builds(LOADOUTS_FILE, season - 1))
+        client.send({"t": "playstyles", "styles": styles})
 
     def on_history(self, client, message):
         player, match = clean_text(message.get("player"), NAME_LENGTH), clean_text(message.get("match"), 12)

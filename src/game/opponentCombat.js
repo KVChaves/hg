@@ -7,6 +7,7 @@ import { createHarpoonVisual } from '../world/harpoonVisual.js';
 import { bearingFrom, damagePlayer } from './car.js';
 import { createHarpoon } from './harpoon.js';
 import { damageOpponent } from './opponents.js';
+import { countKill, dealtFactor, explodeMartyr, updateKit } from './botParts.js';
 import { shakeCar } from './shake.js';
 import { damageAtDistance, fireInterval, shakeAtDistance, stepSpin, WEAPON_TYPES } from './weaponTypes.js';
 import { PART_DAMAGE, rollPart } from './carParts.js';
@@ -190,12 +191,12 @@ export function createOpponentCombat({ scene, car, race, opponents, traps, mines
   // tiro (as placas do para-choque do jogador protegem por faixa de distância).
   function hurt(target, op, amount, bearing, shake = 0, ammo = null, distance = 0) {
     if (!target.isPlayer) {
-      if (damageOpponent(target, amount, op, shake, ammo)) onKill(target, op);
+      if (damageOpponent(target, amount, op, shake, ammo, false, distance)) onKill(target, op);
       return;
     }
     const wasAlive = car.health > 0 && car.wrecked <= 0;
     if (ammo !== 'ap') amount = car.guard?.bulletTaken(amount) ?? amount;   // vidro de impacto
-    const hit = bulletHit(ammo, amount, bulletArmorAt(car.parts, distance), car.effects.shield > 0);
+    const hit = bulletHit(ammo, amount * dealtFactor(op, target), bulletArmorAt(car.parts, distance), car.effects.shield > 0);
     damagePlayer(car, hit.amount / CAR_MAX_HP, hit.pierce, op);
     if (shake > 0 && car.health > 0) shakeCar(car, shake * car.shakeScale);   // contrapeso e punho amortecido seguram o balanço
     if (wasAlive && car.health <= 0) onKill(target, op);
@@ -489,11 +490,15 @@ export function createOpponentCombat({ scene, car, race, opponents, traps, mines
     onDestroyed(x, z);
   }
 
+  // Dano dos poderes das peças de um bot (estouro e explosão).
+  const strikeBy = op => (target, amount, shake) => hurt(target, op, amount, bearingFrom(car, look, op.x, op.z), shake, 'power');
+
   function updateCondition() {
     for (const op of opponents) {
       if (op.dead > 0 && !op.exploded) {
         op.exploded = true;
         showDestruction(op.x, op.y, op.z);
+        if (race.started && !race.finished && !op.remote) explodeMartyr(op, field, traps, strikeBy(op));
       } else if (op.dead <= 0) {
         op.exploded = false;
       }
@@ -521,10 +526,12 @@ export function createOpponentCombat({ scene, car, race, opponents, traps, mines
     leader = track.arena ? field.find(racer => racer.name === race.order[0]?.name)   // arena: quem está na frente no placar
       : field.reduce((best, racer) => (!best || racer.dist > best.dist ? racer : best), null);
     const combatOpen = raceTime >= GRACE_AFTER_START;
+    for (const racer of field) racer.isLeader = racer === leader;
     for (const op of opponents) {
       if (op.dead > 0 || op.remote) continue;
       const style = styleOf(op);
       op.grudge -= dt;
+      updateKit(op, dt, field, traps, strikeBy(op));
       updateGun(op, dt, updateTarget(op, dt, style, combatOpen), style);
       updateTraps(op, dt, style);
       updateExtinguisher(op, dt, style);

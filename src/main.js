@@ -17,6 +17,7 @@ import { shockedByLightning } from './game/effects.js';
 import { readGearbox } from './game/gearbox.js';
 import { createOpponentCombat } from './game/opponentCombat.js';
 import { assignProfile, createOpponents, dressField } from './game/opponents.js';
+import { countKill } from './game/botParts.js';
 import { rankedProfiles, setRankedPlaystyles, withWeapon } from './game/rankedPlay.js';
 import { biomeById, createSoloRounds, ME as SOLO_ME } from './game/soloRounds.js';
 import { drawBotNames } from './game/opponentProfiles.js';
@@ -175,6 +176,7 @@ function creditKill(victim, cause, via) {
 // Abate rende pontos (ver game/killReward.js) convertidos em munição, nitro e extintor, mais um item. Bots só ganham os pontos de sequência/pancada/armadilha.
 // Só quem é simulado neste navegador recebe aqui; os outros recebem no navegador que os simula.
 function rewardKillFor(racer, victim, context = {}) {
+  countKill(victim, racer);                                     // peças dos bots: Sede de sangue e Rancor
   if (arena.active || !racer || racer.remote || !race.started || race.finished) return;   // na arena abate não rende suprimentos
   const supplies = roadsideHelp.suppliesFor(racer);
   if (!supplies) return;
