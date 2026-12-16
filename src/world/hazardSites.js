@@ -61,9 +61,9 @@ const textSign = (text, background, color) => signTexture(ctx => {
 });
 
 function addSign(group, dist, texture) {
-  const at = spot(dist, HALF + 3);
-  put(group, new THREE.BoxGeometry(0.15, 2.6, 0.15), solid(0x4a4a4a), { ...at, y: at.y + 1.3 });
-  put(group, new THREE.PlaneGeometry(1.8, 1.8), new THREE.MeshBasicMaterial({ map: texture, transparent: true, alphaTest: 0.5, side: THREE.DoubleSide }), { ...at, y: at.y + 2.9 });
+  const at = spot(dist, HALF + 3), lift = track.signLift;   // muro alto: a placa fica por cima dele
+  put(group, new THREE.BoxGeometry(0.15, 2.6 + lift, 0.15), solid(0x4a4a4a), { ...at, y: at.y + 1.3 + lift / 2 });
+  put(group, new THREE.PlaneGeometry(1.8, 1.8), new THREE.MeshBasicMaterial({ map: texture, transparent: true, alphaTest: 0.5, side: THREE.DoubleSide }), { ...at, y: at.y + 2.9 + lift });
 }
 
 // Trilha de chão diferente cruzando a pista de beira a beira.
@@ -560,6 +560,59 @@ const BUILDERS = {
     addSign(group, dist - SIGN_AHEAD, CLOWN_SIGN());
   },
   clownJuggler(group, { dist }) { addSign(group, dist - SIGN_AHEAD, CLOWN_SIGN()); },
+
+  // Segunda Guerra: campo minado cercado de arame, com placa e minas menores na beira.
+  mineField(group, { dist, side }) {
+    addSign(group, dist - SIGN_AHEAD, textSign('MINAS', '#b02018', '#ffffff'));
+    addSign(group, dist - SIGN_AHEAD + 20, diamondSign(ctx => { ctx.fillRect(11, 9, 10, 8); ctx.fillRect(13, 17, 6, 4); ctx.fillStyle = '#f0c020'; ctx.fillRect(13, 12, 2, 3); ctx.fillRect(17, 12, 2, 3); }));
+    const post = new THREE.BoxGeometry(0.14, 1.2, 0.14), wire = new THREE.BoxGeometry(0.06, 0.06, 3), tag = new THREE.BoxGeometry(0.06, 0.4, 0.6);
+    for (let along = -9; along <= 9; along += 3) {
+      const at = spot(dist + along, side * (HALF - 0.5), 0, true);
+      put(group, post, solid(0x5a4630), { ...at, y: at.y + 0.6 });
+      for (const up of [0.6, 1.05]) if (along < 9) put(group, wire, solid(0x6a6a6e), { ...spot(dist + along + 1.5, side * (HALF - 0.5), up, true) });
+      if (along % 6 === 0) put(group, tag, solid(0xc82a1a), { ...at, y: at.y + 0.85 });
+    }
+  },
+  // Trilha de esteiras cruzando a pista e placa de blindado.
+  tankCrossing(group, { dist }) {
+    for (const along of [-1.1, 1.1]) crossingTrail(group, dist + along, 0x6e5634, 0.7);
+    addSign(group, dist - SIGN_AHEAD, TANK_SIGN());
+  },
+  // Blindado destruído: mancha de queimado em volta dele, que é o obstáculo (e serve de cobertura).
+  tankWreck(group, { dist, side }) {
+    const scorch = new THREE.CircleGeometry(4, 10).rotateX(-Math.PI / 2);
+    put(group, scorch, solid(0x2a221c, { polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }), spot(dist, side * 4, 0.03, true));
+    addSign(group, dist - SIGN_AHEAD, TANK_SIGN());
+  },
+  // Fardos de feno empilhados no campo, de onde um escapa rolando.
+  hayRoll(group, { dist, side }) {
+    const bale = new THREE.CylinderGeometry(1.2, 1.2, 1.8, 10).rotateX(Math.PI / 2);
+    for (let row = 0; row < 2; row++) for (let i = 0; i < 3 - row; i++) put(group, bale, solid(i % 2 ? 0xc8a448 : 0xd8b858), spot(dist - 1, side * (HALF + 5 + i * 2.5 + row * 1.25), 1.2 + row * 2.1));
+    addSign(group, dist - SIGN_AHEAD, roundSign());
+  },
+  // Fileira de ouriços de aço na beira, com arame, e placa.
+  hedgehogPatch(group, { dist, side }) {
+    const bar = new THREE.BoxGeometry(0.25, 2.6, 0.25);
+    for (let along = -8; along <= 8; along += 4) for (let i = 0; i < 3; i++) put(group, bar, solid(i % 2 ? 0x6a4a3a : 0x55483f), spot(dist + along, side * (HALF + 1.5), 0.9), { y: i * 2.1, z: 0.75 });
+    addSign(group, dist - SIGN_AHEAD, textSign('PARE', '#b02018', '#ffffff'));
+  },
+  // Prédio sem frente, de onde a fachada (que é o obstáculo) se solta.
+  facadeFall(group, { dist, side }) {
+    const brick = new THREE.DodecahedronGeometry(1, 0);
+    for (let i = 0; i < 9; i++) put(group, brick, solid([0x8a5a48, 0x9a8a80, 0xdfe6ee][i % 3]), spot(dist - 4 + i, side * (HALF + 0.4 + (i % 3) * 0.6), 0.2)).scale.setScalar(0.4 + (i % 4) * 0.15);
+    addSign(group, dist - SIGN_AHEAD, diamondSign(ctx => { ctx.fillRect(9, 8, 6, 16); ctx.fillRect(17, 20, 7, 4); ctx.fillRect(18, 10, 3, 3); ctx.fillRect(21, 15, 3, 3); }));
+  },
+  palmFall(group, { dist, side }) {
+    const husk = new THREE.IcosahedronGeometry(0.32, 0);
+    for (let i = 0; i < 6; i++) put(group, husk, solid(i % 2 ? 0x6a4a28 : 0x7c5a34), spot(dist - 2.5 + i, side * (HALF + 0.5 + (i % 2)), 0.25));
+    addSign(group, dist - SIGN_AHEAD, diamondSign(ctx => { ctx.fillRect(15, 12, 2, 12); ctx.fillRect(9, 9, 14, 3); ctx.fillRect(11, 7, 10, 2); }));
+  },
+  // Barricada de sacos de areia: mais sacos na beira e placa.
+  sandbagPatch(group, { dist, side }) {
+    const bag = new THREE.BoxGeometry(0.6, 0.35, 1.1);
+    for (let i = 0; i < 8; i++) put(group, bag, solid(i % 2 ? 0x9a8660 : 0x86744e), spot(dist - 4.5 + (i % 4) * 1.2, side * (HALF - 1), 0.18 + (i >> 2) * 0.35, true));
+    addSign(group, dist - SIGN_AHEAD, textSign('PARE', '#b02018', '#ffffff'));
+  },
 };
 
 // Cara de palhaço no losango amarelo: peruca dos lados, olhos e nariz.
@@ -568,6 +621,8 @@ const CLOWN_SIGN = () => diamondSign(ctx => {
   ctx.fillStyle = '#f0c020'; ctx.fillRect(13, 13, 2, 2); ctx.fillRect(17, 13, 2, 2); ctx.fillRect(13, 19, 6, 1);
   ctx.fillStyle = '#e02020'; ctx.fillRect(15, 16, 2, 2);
 });
+
+const TANK_SIGN = () => diamondSign(ctx => { ctx.fillRect(8, 16, 16, 5); ctx.fillRect(12, 11, 8, 5); ctx.fillRect(20, 12, 6, 2); });
 
 export function buildHazardSites(group, layout, onUpdate) {
   for (const site of layout.hazards) BUILDERS[site.kind]?.(group, site, onUpdate);

@@ -1,13 +1,15 @@
 import * as THREE from 'three';
+import { Raster } from '../../art/raster.js';
+import { pixelTexture } from '../textures.js';
 import { sidePixel } from './carAtlas.js';
 import { CAR_SHAPES } from './carShapes.js';
 
-// Itens de campeão: cada season tem uma coroa comemorativa e uma faixa lateral próprias, liberadas só para quem a venceu.
+// Itens de campeão: cada season tem uma coroa comemorativa, uma faixa lateral e uma bola de ouro de capô próprias, liberadas só para quem a venceu.
 // Cor, formato da coroa e desenho da faixa saem do número da season, então toda season nova já nasce com os dela.
-// Na descrição do carro (`champCrown`, `champStripe`) vai o número da season; 0 é sem o item.
+// Na descrição do carro (`champCrown`, `champStripe`, `champBall`) vai o número da season; 0 é sem o item.
 
 export const CHAMPION_SEASONS = 40;                  // quantas seasons a garagem sabe desenhar
-export const CHAMPION_KEYS = ['champCrown', 'champStripe'];
+export const CHAMPION_KEYS = ['champCrown', 'champStripe', 'champBall'];
 
 const PALETTES = [
   { metal: 0xf0c030, light: 0xffe890, gem: 0xe84a40 },     // ouro e rubi
@@ -190,4 +192,71 @@ export function plotChampionStripe(r, season) {
   r.rect(from, y - 2, to - from, STRIPE_HALF * 2 + 4, light);
   r.rect(from, y, to - from, STRIPE_HALF * 2, metal);
   for (let u = 0; u < to - from; u++) for (let v = 0; v < STRIPE_HALF * 2 - 1; v++) if (STRIPE_MOTIFS[stripe](u, v)) r.put(from + u, y + v, gem);
+}
+
+// Bola de ouro: troféu de capô, uma bola de gomos sobre um bloco de minério. A bola é sempre dourada;
+// o aro que a segura leva a cor da joia da season.
+const BALL_RADIUS = 0.22, ROCK_HEIGHT = 0.14;
+const PHI = (1 + Math.sqrt(5)) / 2;
+// Centros dos 32 gomos: os 12 vértices (pentágonos) e as 20 faces (hexágonos) do icosaedro.
+const PANELS = [
+  ...[-1, 1].flatMap(a => [-PHI, PHI].flatMap(b => [[0, a, b], [a, b, 0], [b, 0, a]])),
+  ...[-1, 1].flatMap(x => [-1, 1].flatMap(y => [-1, 1].map(z => [x, y, z]))),
+  ...[-1, 1].flatMap(a => [-1, 1].flatMap(b => [[0, a / PHI, b * PHI], [a / PHI, b * PHI, 0], [b * PHI, 0, a / PHI]])),
+].map(v => new THREE.Vector3(...v).normalize());
+// Sem luz real: o brilho do metal é pintado por faixa de altura, do reflexo claro no alto ao escuro embaixo.
+const GOLD_TONES = [[0.75, 0xfff0a8], [0.4, 0xf8cc48], [0.05, 0xd89c24], [-0.3, 0x9a6414], [-0.65, 0x5c3a10], [-2, 0xc88c28]];
+const SEAM = 0x4a2c08, GLINT = 0xfffce8;
+const ORES = [0x3c3c40, 0x66666a, 0x929296, 0x505056, 0xb8a868];
+const BALL_W = 128, BALL_H = 64;
+
+function paintBall() {
+  const r = new Raster(BALL_W, BALL_H), dir = new THREE.Vector3(), glint = new THREE.Vector3(-0.4, 0.6, -0.7).normalize();
+  for (let y = 0; y < BALL_H; y++) {
+    const polar = (y + 0.5) / BALL_H * Math.PI;
+    for (let x = 0; x < BALL_W; x++) {
+      const around = (x + 0.5) / BALL_W * Math.PI * 2;
+      dir.set(-Math.cos(around) * Math.sin(polar), Math.cos(polar), Math.sin(around) * Math.sin(polar));
+      let first = -2, second = -2, panel = 0;
+      PANELS.forEach((center, i) => {
+        const near = dir.dot(center);
+        if (near > first) { second = first; first = near; panel = i; }
+        else if (near > second) second = near;
+      });
+      // cada gomo pega o reflexo um pouco diferente, o que dá as facetas
+      const tone = GOLD_TONES.find(([from]) => dir.y * 0.55 + PANELS[panel].y * 0.45 > from)[1];
+      r.put(x, y, first - second < 0.014 ? SEAM : dir.dot(glint) > 0.975 ? GLINT : tone);
+    }
+  }
+  return r.commit();
+}
+
+export function createChampionBall(season, model) {
+  const { gem } = championStyle(season);
+  const group = new THREE.Group(), geometries = [], materials = [];
+  group.name = 'champBall';
+  const add = (geometry, options, x, y, z) => {
+    const material = new THREE.MeshBasicMaterial(options), mesh = new THREE.Mesh(geometry, material);
+    mesh.position.set(x, y, z);
+    mesh.raycast = () => {};                         // enfeite não conta como acerto no carro
+    geometries.push(geometry);
+    materials.push(material);
+    group.add(mesh);
+    return mesh;
+  };
+  add(new THREE.CylinderGeometry(0.19, 0.22, ROCK_HEIGHT, 7), { color: ORES[0] }, 0, ROCK_HEIGHT / 2, 0);
+  for (let i = 0; i < 16; i++) {                     // cubos de minério tortos em volta do bloco
+    const a = i * 2.4, out = i % 3 ? 0.18 : 0.12, size = 0.05 + (i % 4) * 0.012;
+    const cube = add(new THREE.BoxGeometry(size, size, size), { color: ORES[i % ORES.length] },
+      Math.cos(a) * out, 0.035 + (i % 3) * 0.04, Math.sin(a) * out);
+    cube.rotation.set(i * 0.7, i * 1.3, i * 0.4);
+  }
+  add(new THREE.CylinderGeometry(0.11, 0.13, 0.03, 10), { color: gem }, 0, ROCK_HEIGHT + 0.01, 0);
+  const skin = pixelTexture(paintBall());
+  add(new THREE.SphereGeometry(BALL_RADIUS, 20, 14), { map: skin }, 0, ROCK_HEIGHT + BALL_RADIUS, 0);
+
+  const { stations, greenhouse, beltAt } = CAR_SHAPES[model];
+  const z = (stations[1].z + greenhouse.front.z) / 2;
+  group.position.set(0, beltAt(z) - 0.03, z);        // fica em pé mesmo com o capô inclinado; a base afunda um pouco
+  return { group, dispose: () => { skin.dispose(); geometries.forEach(g => g.dispose()); materials.forEach(m => m.dispose()); } };
 }

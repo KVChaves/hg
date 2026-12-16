@@ -120,7 +120,7 @@ const fit = (text, max) => (text.length > max ? text.slice(0, Math.max(1, max)) 
 const centered = (ctx, text, cx, y, color, scale = 1) => ctxText(ctx, text, Math.round(cx - textWidth(text, scale) / 2), y, color, scale);
 
 // `thumbOf(id)`: miniatura da arma; `onPick(id)`: o jogador apontou para uma arma; `onPoint(x, y)`: a mão dele andou;
-// `onConfirm`: deu OK para começar. `getRoster` e `onKick` são os do painel de prontos da garagem: o admin pode expulsar
+// `onConfirm`: deu OK para começar, ou tirou o OK que tinha dado. `getRoster` e `onKick` são os do painel de prontos da garagem: o admin pode expulsar
 // quem não dá OK ou não escolhe.
 export function createWeaponDraftScreen({ stage, thumbOf, onPick, onPoint = () => {}, onConfirm, getRoster, onKick }) {
   const screen = { isOpen: false };
@@ -138,7 +138,7 @@ export function createWeaponDraftScreen({ stage, thumbOf, onPick, onPoint = () =
     const { x, y } = pointerOnStage(e, stage);
     if (state.gate) {
       if (readyPanel.click(x, y)) return;
-      if (inside(OK_BUTTON, x, y) && !confirmed()) onConfirm();
+      if (inside(OK_BUTTON, x, y) && !(confirmed() && e.detail > 1)) onConfirm();   // o segundo clique de um clique duplo não tira o OK
       return;
     }
     const kick = kicks.find(candidate => inside(candidate, x, y));
@@ -395,7 +395,7 @@ export function createWeaponDraftScreen({ stage, thumbOf, onPick, onPoint = () =
     centered(ctx, 'COM NUMERO IMPAR PASSA DIRETO O LIDER DA CORRIDA, DEPOIS O DE ABATES', VIEW.width / 2, 114, COLOR.muted);
     const done = confirmed();
     centered(ctx, done ? 'ESPERANDO OS OUTROS...' : 'A ESCOLHA COMECA QUANDO TODOS DEREM OK', VIEW.width / 2, 124, done ? COLOR.gold : COLOR.muted);
-    drawButton(ctx, OK_BUTTON, done ? 'PRONTO' : 'OK', !done && inside(OK_BUTTON, pointer.x, pointer.y), done ? 'auto' : 'primary');
+    drawButton(ctx, OK_BUTTON, done ? 'DESMARCAR' : 'OK', inside(OK_BUTTON, pointer.x, pointer.y), done ? 'auto' : 'primary');
     readyPanel.draw(ctx, pointer, ROSTER_TOP);
   }
 

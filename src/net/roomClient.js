@@ -13,7 +13,7 @@ export const LEFT_REASONS = { kicked: 'VOCE FOI EXPULSO DA SALA', closed: 'O ADM
 export const ROOM_NAME_LENGTH = 20;
 
 const CONFIG_KEY = 'halfgrip.roomConfig';            // a última configuração de sala do admin, para a próxima sala já nascer igual
-const RESUME_SECONDS = 20, RESUME_RETRY_MS = 1000, CHAT_KEEP = 30, PING_MS = 1000;
+const RESUME_ATTEMPTS = 20, RESUME_RETRY_MS = 1000, MAX_UNANSWERED_PINGS = 8, CHAT_KEEP = 30, PING_MS = 1000;
 const readSavedConfig = () => {
   try { return JSON.parse(localStorage.getItem(CONFIG_KEY)) ?? {}; } catch { return {}; }
 };
@@ -38,7 +38,7 @@ function readTabId() {
 
 export function createRoomClient() {
   const tabId = readTabId();
-  let socket = null, resumeDeadline = 0;
+  let socket = null, resumeLeft = 0, unanswered = 0;   // tentativas que restam para retomar a vaga; pings sem resposta
   const waiting = [];                                // pedidos à espera da conexão (rodam no `welcome`)
 
   const client = {
@@ -55,7 +55,7 @@ export function createRoomClient() {
 
   const HANDLERS = {
     welcome(message) {
-      if (resumeDeadline) return;                    // reconectando: o servidor devolve o id antigo em `resumed`
+      if (resumeLeft) return;                        // reconectando: o servidor devolve o id antigo em `resumed`
       client.id = message.id;
       client.token = message.token;
       client.status = 'online';
@@ -91,7 +91,7 @@ export function createRoomClient() {
     },
     chatlog(message) { client.chat = message.lines.slice(-CHAT_KEEP); },
     resumed(message) {
-      resumeDeadline = 0;
+      resumeLeft = 0;
       client.id = message.id;
       client.status = 'online';
       client.room = message.room;
@@ -141,21 +141,22 @@ export function createRoomClient() {
     if (client.status === 'online' && socket?.readyState === WebSocket.OPEN) { onWelcome?.(); return; }
     if (onWelcome) waiting.push(onWelcome);
     if (socket && socket.readyState <= WebSocket.OPEN) return;
-    client.status = resumeDeadline ? 'reconnecting' : 'connecting';
+    client.status = resumeLeft ? 'reconnecting' : 'connecting';
     socket = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${SERVER_ADDRESS}/ws`);
     socket.onopen = () => {
       send({ t: 'hello', tab: tabId });               // antes de qualquer pedido de sala
-      if (resumeDeadline) send({ t: 'resume', token: client.token });
+      if (resumeLeft) send({ t: 'resume', token: client.token });
     };
     socket.onmessage = event => {
+      unanswered = 0;
       const message = JSON.parse(event.data);
       HANDLERS[message.t]?.(message);
     };
     socket.onclose = () => {
-      if (resumeDeadline) { retryResume(); return; }
+      if (resumeLeft) { retryResume(); return; }
       const wasInRoom = client.room !== null, everConnected = client.status === 'online' || client.status === 'reconnecting';
       if (wasInRoom && client.token) {                // a conexão caiu dentro de uma sala: o servidor guarda a vaga por alguns segundos
-        resumeDeadline = Date.now() + RESUME_SECONDS * 1000;
+        resumeLeft = RESUME_ATTEMPTS + 1;
         client.status = 'reconnecting';
         retryResume();
         return;
@@ -170,17 +171,29 @@ export function createRoomClient() {
   }
 
   setInterval(() => {
-    if (client.status === 'online') send({ t: 'ping', s: performance.now() });
-    else client.ping = null;
+    if (client.status !== 'online') { client.ping = null; unanswered = 0; return; }
+    // Conexão morta sem aviso (o celular trocou de rede): o `close` pode demorar minutos, então não se espera por ele.
+    // Conta pings, e não tempo, porque a aba parada em segundo plano também para de mandá-los.
+    if (unanswered >= MAX_UNANSWERED_PINGS) {
+      const dead = socket, closed = dead.onclose;
+      unanswered = 0;
+      dead.onclose = dead.onmessage = null;
+      dead.close();
+      closed();
+      return;
+    }
+    unanswered++;
+    send({ t: 'ping', s: performance.now() });
   }, PING_MS);
 
+  // Conta tentativas, e não o relógio: a página congelada pelo celular não gasta o prazo; se a vaga já caiu, o servidor avisa.
   function retryResume() {
-    if (Date.now() > resumeDeadline) { giveUp(); return; }
-    setTimeout(() => { if (resumeDeadline) connect(); }, RESUME_RETRY_MS);
+    if (--resumeLeft <= 0) { giveUp(); return; }
+    setTimeout(() => { if (resumeLeft) connect(); }, RESUME_RETRY_MS);
   }
 
   function giveUp() {
-    resumeDeadline = 0;
+    resumeLeft = 0;
     const wasInRoom = client.room !== null;
     client.status = 'offline';
     client.online = null;

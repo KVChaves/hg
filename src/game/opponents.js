@@ -11,6 +11,7 @@ import { createFlip, flipSteer, lifeAfterDestruction, poseFlippingCar, RESPAWN_P
 import { createRig, poseRig, resetRig, rigLean } from './carRoll.js';
 import { createEffects, tickEffects } from './effects.js';
 import { absorbShield } from './shield.js';
+import { reportDamage } from './damageDealt.js';
 import { OPPONENT_PROFILES } from './opponentProfiles.js';
 import { dealtFactor, fitParts, kitOf, newKitLife, newKitRace, settleHealth, takenDamage } from './botParts.js';
 import { bulletArmorAt } from './carUpgrades.js';
@@ -186,9 +187,10 @@ export function damageOpponent(op, amount, attacker, shake = 0, ammo = null, fro
   const armor = kit && bullet && distance !== null ? bulletArmorAt(kit, distance) : 1;
   const hit = bulletHit(ammo, takenDamage(op, amount, bullet), armor, op.effects.shield > 0);
   op.shotDamage = hit.amount;                          // inclui o que o escudo segurou
-  const before = op.hp;
-  op.hp -= absorbShield(op, hit.amount, hit.pierce);
+  const before = op.hp, through = absorbShield(op, hit.amount, hit.pierce);
+  op.hp -= through;
   settleHealth(op, before);
+  reportDamage(op, attacker, { raw: hit.amount, through, before, after: op.hp, lost: through });
   if (attacker && attacker !== op) {
     op.grudge = GRUDGE_TIME;
     op.grudgeTarget = attacker;

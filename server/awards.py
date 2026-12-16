@@ -79,7 +79,7 @@ def season_titles(players, table):
 
 # Recordes de uma única corrida: (id, valor tirado das estatísticas dela; 0 não conta, 1 = maior é melhor, -1 = menor)
 SINGLE_RACE = (
-    ("kills", 1), ("killStreak", 1), ("longestKill", 1), ("shots", 1), ("trapsScored", 1), ("deaths", 1), ("caught", 1),
+    ("kills", 1), ("killStreak", 1), ("longestKill", 1), ("damage", 1), ("shots", 1), ("trapsScored", 1), ("deaths", 1), ("caught", 1),
     ("drift", 1), ("air", 1), ("topSpeed", 1), ("finishHealth", -1),
 )
 SEASON_KEPT = ("killStreak", "longestKill")     # o ranking de cada season já guardava esses dois antes do livro existir

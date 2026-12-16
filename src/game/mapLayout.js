@@ -419,6 +419,37 @@ function placeCoaster(plan, placer, layout) {
   }
 }
 
+// Barragem (`dam`: { zone, depth, lakeBelow }): a reta marcada no traçado (track.zones) corre por cima de um muro alto. De um
+// lado a represa quase na altura da estrada, do outro o vale lá embaixo. A mureta segura o carro: ninguém cai. O chão
+// some dos dois lados (track.bed) e quem desenha o muro, a água e o vale é epicVisuals.js. `side`: o lado do vale.
+function placeDam(plan, placer, layout) {
+  const zone = track.zones[plan.zone];
+  if (!zone) return;
+  const { start, length } = zone;
+  placer.reserve(start - EPIC_MARGIN, start + length + EPIC_MARGIN);
+  let lowest = Infinity;
+  forEachSample(start, length, i => {
+    track.epic[i] = 1;
+    track.bed[i] = plan.depth;
+    lowest = Math.min(lowest, track.py[i]);
+  });
+  narrowWalls(placer, start, length, JUMP_WALL);
+  layout.epics.push({ type: 'dam', start, length, side: placer.random() < 0.5 ? -1 : 1, lake: lowest - plan.lakeBelow, floor: lowest - plan.depth });
+}
+
+// Pista estreita do começo ao fim (`hedgerow`: meia largura até onde vai o centro do carro). Só a largada, os saltos, os
+// túneis e a pista dividida ficam com a largura deles; perto deles as paredes abrem aos poucos. Roda por último, com tudo já no lugar.
+const HEDGEROW_OPEN = 30;
+function narrowHedgerow(half) {
+  const { count, step, wall, epic, enclosed, split, length } = track, reach = Math.ceil(HEDGEROW_OPEN / step);
+  const wide = i => epic[i] || enclosed[i] || split[i] > 0 || i * step < HEDGEROW_OPEN || i * step > length - GRID_CLEAR;
+  for (let i = 0; i < count; i++) {
+    let near = reach;
+    for (let k = 0; k < near; k++) if (wide((i + k) % count) || wide((i - k + count) % count)) near = k;
+    wall[i] = Math.min(wall[i], half + (track.openWall - half) * (1 - near / reach));
+  }
+}
+
 // Casa dos espelhos (`mirror`: { length: [min, max] }): túnel fechado numa reta quase perfeita, com espelhos de verdade
 // nas duas paredes e no teto (world/mirrorSurface.js). Pede reta porque cada espelho é um plano só: tenta as mais
 // retas primeiro e aceita uma curva bem aberta se a pista não tiver nada melhor.
@@ -452,14 +483,42 @@ function placeDarkTunnel(plan, placer, layout) {
 // areia, temporal, nevasca. Tenta o comprimento pedido e, se a pista não tiver reta livre, encurta. `fog`: neblina
 // [perto, longe] lá dentro; `color`: cor dela; `wind`: o quanto empurra as partículas de lado; `grip`: aderência no
 // meio do trecho (1 = normal); `label`: texto da placa de aviso; `flooded`: a pista fica alagada.
+// `mist: true`: só fecha a vista, então divide o lugar com saltos e perigos; fica fora dos trechos escuros, da barragem,
+// dos outros climas e dos trechos do traçado em `avoid`. Com `zone` ele cobre um trecho do traçado (track.zones), sem sorteio.
+// `storm` pode ser uma lista.
+function placeMist(plan, placer, layout) {
+  if (plan.zone) {
+    const zone = track.zones[plan.zone];
+    if (zone) addStorm(plan, zone.start, zone.length, layout);
+    return;
+  }
+  const { count, step, length: total } = track, blocked = new Uint8Array(count);
+  const block = (start, length) => forEachSample(start + total - MIST_MARGIN, length + MIST_MARGIN * 2, i => { blocked[i] = 1; });
+  block(-GRID_CLEAR, GRID_CLEAR + START_CLEAR);
+  const closed = [...track.darkZones, ...track.stormZones, ...(plan.avoid ?? []).map(name => track.zones[name]).filter(Boolean)];
+  for (const zone of [...closed, ...layout.epics.filter(epic => epic.type === 'dam')]) block(zone.start, zone.length);
+  let best = 0, start = 0;                           // o maior trecho livre da volta
+  for (let i = 0, run = 0; i < count; i++) {
+    run = blocked[i] ? 0 : run + 1;
+    if (run > best) { best = run; start = i - run + 1; }
+  }
+  const length = Math.min(plan.length, best * step);
+  if (length < MIST_MIN) return;
+  addStorm(plan, (start + placer.random() * (best - length / step)) * step, length, layout);
+}
+const MIST_MARGIN = 45, MIST_MIN = 120;
+function addStorm(plan, start, length, layout) {
+  const zone = { start, length, fog: plan.fog, color: plan.color, wind: plan.wind ?? 0, grip: plan.grip ?? 1, label: plan.label ?? 'CLIMA', flooded: Boolean(plan.flooded), waterColor: plan.waterColor ?? '#4a7a8a' };
+  track.stormZones.push(zone);
+  layout.storms.push(zone);
+}
+
 function placeStorm(plan, placer, layout) {
   for (const length of [plan.length, plan.length * 0.8, plan.length * 0.6]) {
     const start = placer.seek(STORM_MARGIN, length + STORM_MARGIN, 1);
     if (start === null) continue;
     placer.reserve(start - STORM_MARGIN, start + length + STORM_MARGIN);
-    const zone = { start, length, fog: plan.fog, color: plan.color, wind: plan.wind ?? 0, grip: plan.grip ?? 1, label: plan.label ?? 'CLIMA', flooded: Boolean(plan.flooded), waterColor: plan.waterColor ?? '#4a7a8a' };
-    track.stormZones.push(zone);
-    layout.storms.push(zone);
+    addStorm(plan, start, length, layout);
     return;
   }
 }
@@ -666,14 +725,16 @@ export function createMapLayout(plan, seed) {
     if (range) narrowWalls(placer, range.start, range.length, half);
   }
   if (plan.coaster) placeCoaster(plan.coaster, placer, layout);   // tem lugar marcado no traçado: vem antes dos outros trechos
+  if (plan.dam) placeDam(plan.dam, placer, layout);   // idem: ocupa a reta marcada
   if (plan.twist) placeTwist(placer, layout);        // os trechos épicos pedem retas longas: escolhem primeiro
   if (!plan.castle) placeRiverJump(plan.jump ?? {}, placer, layout);   // no castelo, a ponte levadiça é o salto
   if (plan.ledges) placeLedges(plan.ledges, placer, layout);   // antes das pontes: a beira do penhasco pede um lado livre de outros braços
   for (const bridge of [plan.bridge ?? []].flat()) placeBridge(bridge, placer, layout);   // uma ponte ou uma lista delas
   if (plan.split) placeSplits(plan.split, placer, layout);
-  if (plan.dark) placeDarkTunnel(plan.dark, placer, layout);
+  for (const dark of [plan.dark ?? []].flat()) placeDarkTunnel(dark, placer, layout);   // um trecho escuro ou uma lista deles
   if (plan.mirror) placeMirrorHouse(plan.mirror, placer, layout);
-  if (plan.storm) placeStorm(plan.storm, placer, layout);
+  const storms = [plan.storm ?? []].flat();
+  for (const storm of storms) if (!storm.mist) placeStorm(storm, placer, layout);
   if (plan.belts) placeBelts(plan.belts, placer, layout);
   if (plan.gusts) placeGusts(plan.gusts, placer, layout);
   if (plan.boosts) placeBoosts(plan.boosts, placer, layout);
@@ -681,7 +742,9 @@ export function createMapLayout(plan, seed) {
   placeTunnels(plan.tunnels, placer, random, layout);
   placeHazards(plan.hazards ?? [], placer, layout);
   if (plan.cave) placeCave(plan.cave, layout);      // por último: cobre tudo o que ficou livre, depois de salto, tubo e perigos
+  for (const storm of storms) if (storm.mist) placeMist(storm, placer, layout);
   if (plan.bumps) addBumps(plan.bumps);
+  if (plan.hedgerow) narrowHedgerow(plan.hedgerow);
   recomputeSlope();
   for (const jump of track.jumps) fixRiverSlopes(jump);
   // A água fica abaixo do ponto mais baixo do chão no trecho (sem contar o que a rampa ergueu); o leito, abaixo dela.

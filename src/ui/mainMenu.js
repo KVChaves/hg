@@ -4,6 +4,7 @@ import { ctxText, textWidth } from '../art/font.js';
 import { PATCH_NOTES } from './patchNotes.js';
 import { biomeLabel } from '../world/biomes/index.js';
 import { TITLES } from './titles.js';
+import { isEvent, seasonName } from '../game/seasonNames.js';
 import { createRecordsView } from './recordsView.js';
 import { ACTIONS, codeLabel, defaultBindings, saveSettings, SETTINGS_RANGE } from '../game/settings.js';
 import { QUALITY, QUALITY_LEVELS } from '../game/quality.js';
@@ -329,7 +330,7 @@ export function createMainMenu({ stage, settings, net, getName = () => '', carPo
     return true;
   }
 
-  const seasonLabel = season => (season === 'all' ? 'GERAL' : `SEASON ${season ?? net.season?.number ?? 1}`);
+  const seasonLabel = season => (season === 'all' ? 'GERAL' : seasonName(season ?? net.season?.number ?? 1));
 
   const championPages = () => Math.max(1, Math.ceil((net.champions?.length ?? 0) / CHAMPION_CARDS));
 
@@ -635,7 +636,7 @@ export function createMainMenu({ stage, settings, net, getName = () => '', carPo
   // Na aba RANKING, onde ficava o seletor, a explicação do período.
   function drawRankingHint(ctx) {
     const progress = net.season ? `${seasonLabel(null)}   ${net.season.day}/${net.season.days} DIAS` : '';
-    const hint = rankingWeek ? 'SEMANA DE SEGUNDA A DOMINGO' : rankingSeason === 'all' ? 'TODAS AS SEASONS SOMADAS' : rankingSeason ? 'SEASON ENCERRADA' : progress;
+    const hint = rankingWeek ? 'SEMANA DE SEGUNDA A DOMINGO' : rankingSeason === 'all' ? 'TODAS AS SEASONS SOMADAS' : rankingSeason ? (isEvent(rankingSeason) ? 'TORNEIO ENCERRADO' : 'SEASON ENCERRADA') : progress;
     ctxText(ctx, hint, FILTER_PREV.x, FILTER_NAME.y + 3, COLOR.muted);
   }
 
@@ -792,6 +793,7 @@ export function createMainMenu({ stage, settings, net, getName = () => '', carPo
       { header: 'TIRO E ABATES' },
       ['ABATES', combat.kills, perRace(combat.kills, races), 'kills'],
       ['ABATES QUALIFICADOS', combat.qualityKills ? combat.qualityKills.toFixed(1) : '-', combat.qualityKills ? perRace(combat.qualityKills, races) : '-', 'qualityKills'],
+      ['DANO CAUSADO', combat.damage ?? '-', combat.damageAverage == null ? '-' : combat.damageAverage.toFixed(1), 'damage'],
       ['ABATES PARA TRAS', combat.kills ? `${combat.backKills ?? 0} (${percent(combat.backKills ?? 0, combat.kills)})` : '-', perRace(combat.backKills ?? 0, races), 'backKills'],
       ['MORTES', combat.deaths, perRace(combat.deaths, races), 'deaths'],
       ['ABATES POR MORTE', combat.deaths ? (combat.kills / combat.deaths).toFixed(2) : combat.kills ? 'INVICTO' : '-', '', 'killDeath'],
@@ -804,7 +806,7 @@ export function createMainMenu({ stage, settings, net, getName = () => '', carPo
       ['TEMPO NA FRENTE', leadRaces && combat.leadTime != null ? `${combat.leadTime} S` : '-', combat.leadAverage == null ? '-' : `${combat.leadAverage.toFixed(1)} S`, 'leadAverage'],
       ['PARTE DA CORRIDA', '', combat.leadShare == null ? '-' : `${combat.leadShare}%`, 'leadShare'],
       ['PERDEU A PONTA', leadRaces ? combat.leadLost : '-', perRace(combat.leadLost, leadRaces ? races : 0), 'leadLost'],
-    ], rankColor, 12);                                 // uma linha a mais que antes: 12 px entre elas para não bater no rodapé
+    ], rankColor, 11);                                 // 11 px entre as linhas para não bater no rodapé
 
     const people = list => [0, 1, 2].map(i => (list[i]
       ? [fit(list[i].name, STATS_RIGHT_VALUE - STATS_RIGHT + 40), `${list[i].count}X`]
@@ -853,7 +855,7 @@ export function createMainMenu({ stage, settings, net, getName = () => '', carPo
       if (champion.titles) markClickable(card);
       chamferRect(ctx, card, 3, hovered ? COLOR.selected : COLOR.edge);
       chamferRect(ctx, { x: x + 1, y: y + 1, width: width - 2, height: height - 2 }, 2, COLOR.tileDark);
-      centered(ctx, `SEASON ${champion.season}`, center, y + 8, hovered ? COLOR.selected : COLOR.muted);
+      centered(ctx, seasonName(champion.season), center, y + 8, hovered ? COLOR.selected : COLOR.muted);
       centered(ctx, champion.name, center, y + 22, MEDALS[0], 2);
       drawCarPortrait(ctx, champion.car, center, y + 38);
       centered(ctx, `DESEMPENHO ${champion.rating.toFixed(1)}`, center, y + 144, COLOR.text);
@@ -862,7 +864,7 @@ export function createMainMenu({ stage, settings, net, getName = () => '', carPo
     }
     const season = net.season;
     if (champions.length) centered(ctx, 'CLIQUE NUMA SEASON PARA VER OS TITULOS', middle, CHAMPION_CARD.y + CHAMPION_CARD.height + 7, COLOR.muted);
-    if (season) centered(ctx, `SEASON ${season.number} EM ANDAMENTO   ${season.day} DE ${season.days} DIAS JOGADOS`, middle, CHAMPION_PREV.y + 5, COLOR.selected);
+    if (season) centered(ctx, `${seasonName(season.number)} EM ANDAMENTO   ${season.day} DE ${season.days} DIAS JOGADOS`, middle, CHAMPION_PREV.y + 5, COLOR.selected);
     if (championPages() > 1) {
       drawButton(ctx, CHAMPION_PREV, '<', inside(CHAMPION_PREV, pointer.x, pointer.y), { style: 'arrow' });
       drawButton(ctx, CHAMPION_NEXT, '>', inside(CHAMPION_NEXT, pointer.x, pointer.y), { style: 'arrow' });
@@ -871,7 +873,7 @@ export function createMainMenu({ stage, settings, net, getName = () => '', carPo
 
   // Os títulos de uma season encerrada e quem ficou com cada um. Título que ninguém alcançou não aparece.
   function drawSeasonTitles(ctx, champion) {
-    centered(ctx, `SEASON ${champion.season}   ${shortDay(champion.start)} A ${shortDay(champion.end)}`, VIEW.width / 2, RANKING_PANEL.y + 40, COLOR.selected);
+    centered(ctx, `${seasonName(champion.season)}   ${shortDay(champion.start)} A ${shortDay(champion.end)}`, VIEW.width / 2, RANKING_PANEL.y + 40, COLOR.selected);
     const titles = champion.titles.filter(title => TITLES[title.id]);
     if (!titles.length) centered(ctx, 'NENHUM TITULO NESTA SEASON', VIEW.width / 2, RANKING_PANEL.y + 104, COLOR.text);
     const { x, y, width, height, gap } = SEASON_TITLE_ROW;

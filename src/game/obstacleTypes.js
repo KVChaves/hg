@@ -62,6 +62,15 @@ export const OBSTACLE_TYPES = {
   bonePillar: { id: 'bonePillar', keep: 0.2, spin: 1.6, hitText: 'NA COLUNA DE OSSOS', halfLength: 1.2, length: 9, damage: 0.3, hp: 140, debris: [0xe8dcc0, 0xc8b898, 0x5a1010] },
   cage: { id: 'cage', keep: 0.25, spin: 1.8, hitText: 'NA JAULA', halfLength: 1.4, halfWidth: 1.4, damage: 0.28, hp: 170, debris: [0x3a3436, 0x6a6062, 0xe8dcc0] },
   stakes: { id: 'stakes', keep: 0.5, spin: 0.9, hitText: 'NAS ESTACAS EM BRASA', halfLength: 1.1, halfWidth: 1.5, damage: 0.18, hp: 80, debris: [0x1a1014, 0xff5a10, 0xffb040] },
+  // Segunda Guerra
+  landMines: { id: 'landMines', keep: 0.5, spin: 1.2, hitText: 'NO CAMPO MINADO', halfLength: 1.3, halfWidth: 1.6, damage: 0.24, hp: 45, debris: [0x4a4a3a, 0xff8a20, 0xffd070] },
+  tank: { id: 'tank', keep: 0.2, spin: 1.8, hitText: 'NO TANQUE', halfLength: 1.6, halfWidth: 2.8, damage: 0.32, hp: 260, debris: [0x8a7a4a, 0x5a5030, 0x2a2a2a] },
+  tankWreck: { id: 'tankWreck', solid: true, keep: 0.3, spin: 1.4, hitText: 'NO TANQUE DESTRUIDO', halfLength: 2.8, halfWidth: 1.6, damage: 0.25, hp: 260, debris: [0x3a342c, 0x5a4a3a, 0xff8a20] },
+  hayBale: { id: 'hayBale', keep: 0.65, spin: 0.7, hitText: 'NO FENO', halfLength: 1.1, halfWidth: 1.2, damage: 0.12, hp: 50, radius: 1.2, debris: [0xd8b858, 0xb08c38] },
+  sandbags: { id: 'sandbags', keep: 0.4, spin: 0.9, hitText: 'NOS SACOS DE AREIA', halfLength: 0.9, halfWidth: 1.8, damage: 0.18, hp: 110, debris: [0x9a8660, 0xc8b080] },
+  hedgehog: { id: 'hedgehog', keep: 0.35, spin: 1.3, hitText: 'NO OURICO DE ACO', halfLength: 1.1, halfWidth: 1.3, damage: 0.22, hp: 130, debris: [0x5a4a40, 0x7a4a30, 0x3a3634] },
+  facade: { id: 'facade', keep: 0.2, spin: 1.5, hitText: 'NA FACHADA', halfLength: 1.2, length: 9, damage: 0.3, hp: 150, debris: [0x8a7a70, 0x9a5a44, 0xe6eef6] },
+  palm: { id: 'palm', keep: 0.25, spin: 1.3, hitText: 'NO COQUEIRO', halfLength: 1.0, length: 9, damage: 0.26, hp: 110, debris: [0x7a5a38, 0x2f8a3a, 0x3aa048] },
   // Barreira inflável (item do bagageiro, game/traps.js): não vem de ponto de perigo. Fecha metade da pista; só bloqueia depois de cheia. `life` são
   // os segundos até murchar sozinha e `inflate` o tempo que leva para encher depois de cair.
   barrier: { id: 'barrier', keep: 0.3, spin: 0.6, hitText: 'NA BARREIRA', halfLength: 1.2, halfWidth: 4.4, damage: 0.04, hp: 90, life: 25, inflate: 1, debris: [0xd02820, 0xf0ece4, 0x7a1810] },

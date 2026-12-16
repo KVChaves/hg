@@ -14,6 +14,8 @@ const MAX_TRIES = 40;
 export const EDGE = OPEN_WALL;
 // Árvores e enfeites ficam atrás do muro (ou, sem muro, do acostamento: `track.shoulder` o alarga).
 const behindWall = () => OPEN_WALL + track.shoulder + 2.6;
+// Com litoral (track.sea), nada de terra vai para dentro d'água.
+const isDry = (heightAt, x, z) => track.sea === null || heightAt(x, z) > track.sea + 0.3;
 const ROAD_KEEP = TRACK_WIDTH / 2 + 2;               // nada na altura dos carros chega mais perto do centro de qualquer trecho da pista
 const CAR_ZONE = 8, FOOTPRINT_STEP = 6;              // metros: altura que atrapalha a vista e espaçamento dos pontos testados
 
@@ -117,7 +119,7 @@ export function scatter(ctx, { count, clearance, parts, sizeOf = () => 1 }) {
       x = bounds.minX - 90 + random() * (bounds.maxX - bounds.minX + 180);
       z = bounds.minZ - 90 + random() * (bounds.maxZ - bounds.minZ + 180);
       yaw = random() * Math.PI * 2;
-      found = spotIsClear(x, z, distance) && footprintIsClear(ctx, area, x, z, yaw);
+      found = spotIsClear(x, z, distance) && isDry(heightAt, x, z) && footprintIsClear(ctx, area, x, z, yaw);
     }
     if (!found) continue;
     placeInstance(meshes, parts, placed++, x, heightAt(x, z), z, yaw, size, random);
@@ -156,7 +158,7 @@ export function nearRoad(ctx, { count, from, to, parts, sizeOf = () => 1, zone =
     const t = trackAt(d), lateral = (random() < 0.5 ? -1 : 1) * (start + random() * (to - from));
     const x = t.x - t.tz * lateral, z = t.z + t.tx * lateral;
     const yaw = random() * Math.PI * 2, size = sizeOf(random);
-    if (!spotIsClear(x, z, start * 0.9) || !footprintIsClear(ctx, footprintOf(parts, size), x, z, yaw)) continue;
+    if (!spotIsClear(x, z, start * 0.9) || !isDry(heightAt, x, z) || !footprintIsClear(ctx, footprintOf(parts, size), x, z, yaw)) continue;
     placeInstance(meshes, parts, placed++, x, heightAt(x, z), z, yaw, size, random);
   }
   finish(ctx, meshes, placed);

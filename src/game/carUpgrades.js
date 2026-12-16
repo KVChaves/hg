@@ -56,7 +56,7 @@ export const CAR_PARTS = {
       laminated: { name: 'Vidro laminado', price: 110, summary: '-12% DE DANO DE BALA EM QUALQUER DISTANCIA. -5% DE DANO CAUSADO', stats: { bulletShort: 0.88, bulletMid: 0.88, bulletLong: 0.88, dealt: 0.95 }, tags: ['DEF'] },
       impactGlass: { name: 'Vidro de impacto', price: 90, summary: 'A PRIMEIRA BALA QUE ACERTA A CADA 8 S CAUSA METADE DO DANO', stats: { impactGlass: 0.5 }, tags: ['DEF'] },
       podium: { name: 'Mira de podio', price: 80, summary: '+20% DE DANO NO PRIMEIRO COLOCADO (SEM EFEITO SE FOR VOCE)', stats: { leaderPower: 0.2 } },
-      scope: { name: 'Vidro de mira', price: 90, summary: '+18% DE DANO DE TIRO EM QUEM ESTA A MAIS DE 80 M, -10% EM QUEM ESTA A MENOS DE 50 M', stats: { farPower: 0.18, nearPower: -0.1 }, tags: ['LONGA'] },
+      scope: { name: 'Vidro de mira', price: 90, summary: '+18% DE DANO DE TIRO EM QUEM ESTA A MAIS DE 105 M, -10% EM QUEM ESTA A MENOS DE 50 M', stats: { farPower: 0.18, nearPower: -0.1 }, tags: ['LONGA'] },
       closeGlass: { name: 'Vidro de duelo', price: 90, summary: '+18% DE DANO DE TIRO EM QUEM ESTA A MENOS DE 50 M, -10% EM QUEM ESTA A MAIS DE 80 M', stats: { nearPower: 0.18, farPower: -0.1 }, tags: ['CURTA'] },
       markGlass: { name: 'Alvo marcado', price: 90, summary: 'CARRO QUE CAI NUMA ARMADILHA SUA FICA MARCADO POR 6 S: SEUS TIROS NELE CAUSAM +25%', stats: { trapMark: 0.25 }, tags: ['ARMADILHA'] },
     },

@@ -128,7 +128,7 @@ export function createCollisions({ car, field, onCrash, onDestroyed, onContact =
     let destroyed;
     if (racer.isPlayer) {
       const wasAlive = car.health > 0 && car.wrecked <= 0;
-      if (!other?.done) crashDamage(car, amount * dealtFactor(other, racer) / CAR_MAX_HP);
+      if (!other?.done) crashDamage(car, amount * dealtFactor(other, racer) / CAR_MAX_HP, other);
       destroyed = wasAlive && car.health <= 0;
     } else {
       destroyed = damageOpponent(racer, amount * (kitOf(racer)?.crash ?? 1), other);

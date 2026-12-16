@@ -42,7 +42,7 @@ export function createOnlineMatch({ arena, onRopeTripped = () => {}, onPlayerKil
   const draftOks = new Set();                        // quem já deu OK para começar o sorteio (todos guardam, para um admin novo continuar)
   let raceKills = new Map(), raceStartKills = 0;     // abates de cada humano na última corrida (só o admin junta) e o meu total na largada
 
-  const online = { podiumLeft: () => (phase === 'podium' ? Math.max(0, Math.ceil((podiumEnd - performance.now()) / 1000)) : null), active: false, watching: false, start, watch, update, markReady, castVote, castVeto, confirmDraft, pickWeapon, pointWeapon, readyRoster, returnToLobby, onRoomChange, sendKill, sendCaught, sendShot, sendTrap, sendTrapBoom, sendExtinguisher, sendPull, sendMine, sendNet, sendTrip, sendEmp, sendPullEnd, sendObstacle, sendObstacleBreak, sendNitroDrain };
+  const online = { podiumLeft: () => (phase === 'podium' ? Math.max(0, Math.ceil((podiumEnd - performance.now()) / 1000)) : null), active: false, watching: false, start, watch, update, markReady, unmarkReady, castVote, castVeto, confirmDraft, pickWeapon, pointWeapon, readyRoster, returnToLobby, onRoomChange, sendKill, sendCaught, sendShot, sendTrap, sendTrapBoom, sendExtinguisher, sendPull, sendMine, sendNet, sendTrip, sendEmp, sendPullEnd, sendObstacle, sendObstacleBreak, sendNitroDrain, sendDealt };
   const me = () => race.field[0];                    // assistindo, é um carro fantasma: não corre nem aparece
   const humanIds = () => race.field.filter(racer => !isBotId(racer.netId)).map(racer => racer.netId);
   const ownerOf = racer => (isBotId(racer.netId) ? net.room.hostId : racer.netId);
@@ -228,6 +228,12 @@ export function createOnlineMatch({ arena, onRopeTripped = () => {}, onPlayerKil
     net.relay({ k: 'ready' });
   }
 
+  // Desmarcou o pronto (garagem ou pódio): a espera volta a contar com ele.
+  function unmarkReady() {
+    if (!ready.delete(net.id)) return;
+    net.relay({ k: 'ready', off: 1 });
+  }
+
   function readyRoster() {
     if (!online.active || !['garage', 'podium', 'draftReady', 'draft'].includes(phase)) return null;
     const isReady = id => (phase === 'draftReady' ? draftOks.has(id) : phase === 'draft' ? !draft.players.includes(id) || id in draft.taken || draft.picks.has(id) : ready.has(id));
@@ -385,8 +391,9 @@ export function createOnlineMatch({ arena, onRopeTripped = () => {}, onPlayerKil
     draftScreen.openGate({ myId: net.id, number: match.racesDone + 1, total: match.raceCount });
   }
 
+  // O mesmo botão dá e tira o OK, enquanto a mesa não aparece.
   function confirmDraft() {
-    if (phase === 'draftReady' && !draftOks.has(net.id)) broadcast({ k: 'wo' });
+    if (phase === 'draftReady') broadcast({ k: 'wo', ...(draftOks.has(net.id) && { off: 1 }) });
   }
 
   // Sorteio de armas (game/weaponDraft.js), entre a votação do mapa e a garagem. O admin monta a mesa, junta quem
@@ -526,7 +533,10 @@ export function createOnlineMatch({ arena, onRopeTripped = () => {}, onPlayerKil
     wg: () => {                                      // quem entrou no meio: também dá OK antes de a mesa aparecer
       if (getMatch() && phase !== 'draftReady') openDraftGate();
     },
-    wo: (data, from) => { draftOks.add(data.by ?? from); },   // `by`: o admin repassa os OKs já dados a quem entrou no meio
+    wo: (data, from) => {                            // `by`: o admin repassa os OKs já dados a quem entrou no meio; `off`: tirou o OK
+      if (data.off) draftOks.delete(from);
+      else draftOks.add(data.by ?? from);
+    },
     wd: data => {                                    // mesa nova: o ciclo de armas anda junto, para quem assumir o admin depois
       const match = getMatch();                      // `r` e `tk`: quem entra no meio pega a rodada em andamento e quem já tem arma
       if (!match) return;
@@ -590,6 +600,7 @@ export function createOnlineMatch({ arena, onRopeTripped = () => {}, onPlayerKil
     },
     hit: receiveHit,
     dm: data => { const target = byId.get(data.t); if (target) onShotDamage(target, data.d); },
+    dd: data => combatStats.dealt(data.d),
     nd: data => {                                    // para-choque ladrão de nitro de outro jogador: o nosso carro perde nitro
       const target = byId.get(data.t);
       if (target === me()) car.nitro = Math.max(0, car.nitro - data.a);
@@ -660,7 +671,7 @@ export function createOnlineMatch({ arena, onRopeTripped = () => {}, onPlayerKil
       racer.tireKind = data.s.tireKind;
       racer.bumperKind = data.s.bumper;
     },
-    ready: (data, from) => { ready.add(from); },
+    ready: (data, from) => { if (data.off) ready.delete(from); else ready.add(from); },
     go: data => {
       if (online.watching) {                          // a sala pode ter mudado desde a corrida anterior
         const before = watchScore ?? getMatch().snapshot();
@@ -919,6 +930,11 @@ export function createOnlineMatch({ arena, onRopeTripped = () => {}, onPlayerKil
     if (online.active) net.relay({ k: 'pend', by: shooter.netId }, ownerOf(target));
   }
   // Para-choque ladrão de nitro: quem simula o carro batido tira o nitro dele.
+  // Dano que este navegador mediu e foi causado por outro jogador: volta para a estatística dele.
+  function sendDealt(attacker, amount) {
+    if (online.active && attacker.netId && !isBotId(attacker.netId)) net.relay({ k: 'dd', d: round(amount) }, ownerOf(attacker));
+  }
+
   function sendNitroDrain(target, amount) {
     if (online.active) net.relay({ k: 'nd', t: target.netId, a: round(amount) }, ownerOf(target));
   }

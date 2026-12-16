@@ -6,7 +6,7 @@ import { insertCastle, insertSerpentine, insertStraight, insertWaves, resample }
 // Pista gerada por semente: uma curva fechada em volta do centro, reamostrada em passos iguais, apoiada
 // num relevo. `track` é sempre o mesmo objeto; gerar outra pista troca o conteúdo dele.
 
-export const track = { length: 1, count: 0, step: 1, px: null, py: null, pz: null, tx: null, tz: null, slope: null, curvature: null, turn: null, wall: null, shoulder: 0, roll: null, gap: null, epic: null, drop: null, bed: null, enclosed: null, lift: null, flight: null, bridge: null, ownFloor: null, pier: null, bridgeHalf: null, split: null, ledge: null, cliff: null, cliffSide: null, cliffFloor: null, castle: null, mount: null, blendArms: false, zones: {}, jumps: [], bridges: [], ledges: [], splits: [], darkZones: [], stormZones: [], belts: [], gusts: [], boosts: [], hazards: [], wheels: [], arena: null, valley: null, openWall: 0, chasmRange: null, heightAt: () => 0, meshHeightAt: () => 0 };
+export const track = { length: 1, count: 0, step: 1, px: null, py: null, pz: null, tx: null, tz: null, slope: null, curvature: null, turn: null, wall: null, shoulder: 0, roll: null, gap: null, epic: null, drop: null, bed: null, enclosed: null, lift: null, flight: null, bridge: null, ownFloor: null, pier: null, bridgeHalf: null, split: null, ledge: null, cliff: null, cliffSide: null, cliffFloor: null, castle: null, mount: null, blendArms: false, zones: {}, jumps: [], bridges: [], ledges: [], splits: [], darkZones: [], stormZones: [], belts: [], gusts: [], boosts: [], hazards: [], wheels: [], arena: null, valley: null, openWall: 0, signLift: 0, chasmRange: null, heightAt: () => 0, meshHeightAt: () => 0 };
 
 const CONTROL_COUNT = 18, HARMONICS = [[2, 0.8], [3, 0.55], [4, 0.3]];
 export const OPEN_WALL = TRACK_WIDTH / 2 + 3;         // até onde o centro do carro pode sair da pista, onde ficam os muros
@@ -172,8 +172,29 @@ function measureRoad({ count, step, px, pz }, heightAt) {
 // MOUNT_TO metros dela. Com `track.blendArms` o chão de um ponto mistura o que os dois braços mais próximos pedem
 // (peso pelo inverso da distância): entre braços de alturas diferentes (as pernas da serpentina, a montanha e o vale)
 // vira uma encosta contínua, sem degrau na linha do meio.
+// `coast` ({ from, to, depth, facing }): litoral. Do lado de fora da volta o chão desce, de `from` a `to` metros da pista, até
+// `depth` metros abaixo do mar (track.sea, um pouco abaixo do ponto mais baixo da estrada): a pista contorna uma ilha. Com
+// `facing` o mar fica só de um lado do mapa (+x) e o resto é terra.
+const SEA_BELOW = 2.6, COAST_FACING = [-0.15, 0.25];
+const seaLevel = py => py.reduce((low, y) => Math.min(low, y), Infinity) - SEA_BELOW;
+function coastProfile({ count, px, pz }, py, coast, shoulder) {
+  let area = 0, minX = Infinity, maxX = -Infinity;
+  for (let i = 0; i < count; i++) {
+    const next = (i + 1) % count;
+    area += px[i] * pz[next] - px[next] * pz[i];
+    minX = Math.min(minX, px[i]); maxX = Math.max(maxX, px[i]);
+  }
+  const floor = seaLevel(py) - coast.depth, outside = area > 0 ? -1 : 1, middle = (minX + maxX) / 2, half = (maxX - minX) / 2;
+  // `lateral`: de que lado da pista o ponto está (positivo à direita).
+  return (ground, x, distance, lateral) => {
+    if (Math.sign(lateral) !== outside || ground <= floor) return ground;
+    const side = coast.facing ? smoothstep(COAST_FACING[0], COAST_FACING[1], (x - middle) / half) : 1;
+    return ground + (floor - ground) * side * smoothstep(coast.from, coast.to, distance - shoulder);
+  };
+}
 const MOUNT_FROM = 24, MOUNT_TO = 230, ARM_GAP_SAMPLES = 25, BLEND_POWER = 4, BLEND_SKIP = 0.002, BLEND_MESH_SINK = 2.2;
-function conformToRoad(terrainAt, { count, px, pz, tx, tz }, py, { banks = 0, bankRange: [bankFrom, bankTo] = [BANK_FROM, BANK_TO], valley = null, pier = null, shoulder = 0, chasmRange: [riverFrom, riverTo] = [RIVER_FROM, RIVER_TO] } = {}) {
+function conformToRoad(terrainAt, { count, px, pz, tx, tz }, py, { coast = null, banks = 0, bankRange: [bankFrom, bankTo] = [BANK_FROM, BANK_TO], valley = null, pier = null, shoulder = 0, chasmRange: [riverFrom, riverTo] = [RIVER_FROM, RIVER_TO] } = {}) {
+  const toSea = coast && coastProfile({ count, px, pz }, py, coast, shoulder);
   const height = (x, z, mesh) => {
     let nearest = Infinity, index = 0;
     for (let i = 0; i < count; i++) {
@@ -221,6 +242,7 @@ function conformToRoad(terrainAt, { count, px, pz, tx, tz }, py, { banks = 0, ba
         ground += (Math.min(ground, target) - ground) * cliff;
       }
     }
+    if (toSea) ground = toSea(ground, x, distance, (x - px[index]) * -tz[index] + (z - pz[index]) * tx[index]);
     // O rio corta barrancos e encostas: o leito fica `bed` metros abaixo da estrada, por mais alto que o chão seja.
     const river = track.bed[index] > 0 ? 1 - smoothstep(riverFrom, riverTo, distance) : 0;
     return ground + (road - track.bed[index] - ground) * river - sink;
@@ -249,7 +271,7 @@ const SERPENTINE_SHAPE = { radius: 22, hairpins: 4, reach: 62, rejoin: 150, maxR
 const SERPENTINE_FROM = 0.5, SERPENTINE_FINISH_CLEAR = 260;
 // Reta longa (`shape.straight`: { length, height, climb }): fica na segunda metade da volta, e a estrada sobe antes
 // dela até `height` m para descê-la inteira numa ladeira reta (straightProfile).
-const STRAIGHT_SHAPE = { rejoin: 220, maxRejoinCurve: 1 / 110 }, STRAIGHT_FROM = 0.45, STRAIGHT_FINISH_CLEAR = 200;
+const STRAIGHT_SHAPE = { rejoin: 220, maxRejoinCurve: 1 / 110 }, STRAIGHT_FROM = 0.45, STRAIGHT_FINISH_CLEAR = 200, STRAIGHT_WAVE_GAP = 60;
 function shapeTrack(sampled, random, shape) {
   let points = sampled.points.slice(0, sampled.count), castle = null, zones = {};
   if (shape.straight) {
@@ -258,7 +280,9 @@ function shapeTrack(sampled, random, shape) {
     if (!result) return null;
     const { sampled: next, at } = resample(result.points, 3, result.marks);
     zones = { straight: { start: at.straightFrom, length: at.straightTo - at.straightFrom } };
-    return { sampled: next, castle, zones };
+    if (!shape.waves) return { sampled: next, castle, zones };
+    points = next.points;                            // reta e ondas na mesma pista (a pista de pouso e a selva da Ilha do Pacífico)
+    sampled = next;
   }
   if (shape.serpentine) {
     const spec = { ...SERPENTINE_SHAPE, ...shape.serpentine, keepClear: [sampled.length * SERPENTINE_FROM, SERPENTINE_FINISH_CLEAR] };
@@ -278,14 +302,17 @@ function shapeTrack(sampled, random, shape) {
     sampled = next;
   }
   if (shape.waves) {
-    const avoid = castle ? [[castle.gate - shape.castle.approach - 120, castle.rejoin]] : [];
+    const avoid = castle ? [[castle.gate - shape.castle.approach - 120, castle.rejoin]] : [], { straight } = zones;
+    if (straight) avoid.push([straight.start - STRAIGHT_WAVE_GAP, straight.start + straight.length + STRAIGHT_WAVE_GAP]);
     const result = insertWaves(points, sampled.step, random, { ...WAVE_SHAPE, ...shape.waves }, avoid);
     if (!result) return null;
     // As ondas alongam um pouco a pista: as distâncias marcadas (início e fim delas, pontos do castelo) são refeitas.
     const marks = { waveFrom: Math.round(result.from / sampled.step), waveTo: Math.round(result.to / sampled.step) };
     if (castle) for (const [name, d] of Object.entries(castle)) if (name !== 'side') marks[name] = Math.round(d / sampled.step) % points.length;
+    if (straight) Object.assign(marks, { straightFrom: Math.round(straight.start / sampled.step), straightTo: Math.round((straight.start + straight.length) / sampled.step) });
     const { sampled: next, at } = resample(result.points, 3, marks);
-    zones = { [shape.waves.zone ?? 'waves']: { start: at.waveFrom, length: at.waveTo - at.waveFrom } };
+    if (straight) zones = { straight: { start: at.straightFrom, length: at.straightTo - at.straightFrom } };
+    zones = { ...zones, [shape.waves.zone ?? 'waves']: { start: at.waveFrom, length: at.waveTo - at.waveFrom } };
     if (castle) for (const name of Object.keys(castle)) if (name !== 'side') castle[name] = at[name];
     sampled = next;
   }
@@ -411,7 +438,7 @@ export function generateTrack(seed, shape) {
   const openWall = shape.valley ? valleyReach(shape.valley) : OPEN_WALL + shoulder;
   const [groundAt, meshAt] = conformToRoad(heightAt, geometry, road.py, shape);
   Object.assign(track, geometry, {
-    py: road.py, slope: road.slope, wall: new Float32Array(geometry.count).fill(openWall), openWall, shoulder, valley: shape.valley ?? null, pier: shape.pier ?? null, chasmRange: shape.chasmRange ?? [RIVER_FROM, RIVER_TO],
+    py: road.py, slope: road.slope, wall: new Float32Array(geometry.count).fill(openWall), openWall, shoulder, sea: shape.coast ? seaLevel(road.py) : null, valley: shape.valley ?? null, pier: shape.pier ?? null, chasmRange: shape.chasmRange ?? [RIVER_FROM, RIVER_TO],
     roll: new Float32Array(geometry.count), gap: new Uint8Array(geometry.count), epic: new Uint8Array(geometry.count),
     drop: new Float32Array(geometry.count), bed: new Float32Array(geometry.count), enclosed: new Uint8Array(geometry.count),
     lift: new Float32Array(geometry.count), flight: new Uint8Array(geometry.count), bridge: new Uint8Array(geometry.count), ownFloor: new Uint8Array(geometry.count),
@@ -440,7 +467,7 @@ export function generateArena(radius) {
     wall: floats().fill(ARENA_FAR), openWall: ARENA_FAR, shoulder: 0, valley: null, pier: null, chasmRange: [RIVER_FROM, RIVER_TO],
     roll: floats(), gap: bytes(), epic: bytes(), drop: floats(), bed: floats(), enclosed: bytes(), lift: floats(), flight: bytes(), bridge: bytes(), ownFloor: bytes(),
     bridgeHalf: floats(), split: floats(), ledge: signed(), cliff: floats(), cliffSide: signed(), cliffFloor: floats(),
-    arena: { radius, ring }, castle: null, zones: {}, mount: null, blendArms: false, mud: false, jumps: [], bridges: [], ledges: [], splits: [], darkZones: [], stormZones: [], belts: [], gusts: [], boosts: [], hazards: [], wheels: [],
+    arena: { radius, ring }, sea: null, castle: null, zones: {}, mount: null, blendArms: false, mud: false, jumps: [], bridges: [], ledges: [], splits: [], darkZones: [], stormZones: [], belts: [], gusts: [], boosts: [], hazards: [], wheels: [],
     heightAt: () => 0, meshHeightAt: () => 0,
   });
 }

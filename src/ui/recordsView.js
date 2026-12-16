@@ -5,6 +5,7 @@ import { ctxText, textWidth } from '../art/font.js';
 import { biomeLabel } from '../world/biomes/index.js';
 import { COLOR, drawButton, drawRowStripe, drawRule, inside, markClickable, panelBox } from './panelKit.js';
 import { TITLES } from './titles.js';
+import { seasonName } from '../game/seasonNames.js';
 
 const PAGES = [
   { page: 'records', label: 'RECORDES', x: 46, y: 62, width: 70, height: 16 },
@@ -30,7 +31,7 @@ const RECORDS = [
     ['seasonKills', 'ABATES NA SEASON', plain], ['seasonKd', 'ABATES/MORTE NA SEASON', v => v.toFixed(2)], ['seasonAim', 'MIRA NA SEASON', percent],
   ],
   [
-    ['drift', 'DRIFT MAIS LONGO', seconds], ['air', 'MAIOR VOO', seconds], ['topSpeed', 'VELOCIDADE MAXIMA', v => `${v} KM/H`],
+    ['damage', 'DANO NUMA CORRIDA', plain], ['drift', 'DRIFT MAIS LONGO', seconds], ['air', 'MAIOR VOO', seconds], ['topSpeed', 'VELOCIDADE MAXIMA', v => `${v} KM/H`],
     ['finishHealth', 'VITORIA POR UM FIO', v => `${Math.ceil(v * 100)}%`], ['closest', 'CHEGADA MAIS APERTADA', seconds],
     ['widest', 'MAIOR VANTAGEM', seconds], ['winStreak', 'VITORIAS SEGUIDAS', plain], ['podiumStreak', 'PODIOS SEGUIDOS', plain],
     ['dayWins', 'VITORIAS NUM SO DIA', plain], ['matchWins', 'VITORIAS NUMA PARTIDA', plain],
@@ -109,9 +110,9 @@ export function createRecordsView({ net, panel, getName, onPlayer }) {
 
   // Com o mouse sobre um recorde, o rodapé conta quando e onde ele foi feito.
   function footer() {
-    if (page === 'titles') return `${net.records.season === 'all' ? 'GERAL: OS TITULOS SAO DE CADA SEASON' : `SEASON ${net.records.season}`}   MINIMO DE 10 CORRIDAS (LIDER: 5, MVP: 30)`;
+    if (page === 'titles') return `${net.records.season === 'all' ? 'GERAL: OS TITULOS SAO DE CADA SEASON' : seasonName(net.records.season)}   MINIMO DE 10 CORRIDAS (LIDER: 5, MVP: 30)`;
     const line = lines().find(row => row.name && inside(row.box, pointer.x, pointer.y));
-    const detail = line && [line.season && `SEASON ${line.season}`, day(line.at), line.biome && biomeLabel(line.biome), line.other && `${line.name} X ${line.other}`];
+    const detail = line && [line.season && seasonName(line.season), day(line.at), line.biome && biomeLabel(line.biome), line.other && `${line.name} X ${line.other}`];
     return detail?.filter(Boolean).join('   ') || 'RECORDES DE TODAS AS SEASONS, SO PARTIDAS RANKEADAS';
   }
 

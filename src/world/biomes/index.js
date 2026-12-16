@@ -1,23 +1,29 @@
 import { ALPS } from './alps.js';
 import { BEACH } from './beach.js';
+import { BOCAGE } from './bocage.js';
 import { CANDY_LAND } from './candyLand.js';
 import { COAL_MINE } from './coalMine.js';
+import { D_DAY } from './dDay.js';
 import { DESERT } from './desert.js';
 import { DINO_VALLEY } from './dinoValley.js';
+import { EL_ALAMEIN } from './elAlamein.js';
 import { FIRE_FACTORY } from './fireFactory.js';
 import { HAUNTED_VILLAGE } from './hauntedVillage.js';
 import { KINGS_ROAD } from './kingsRoad.js';
 import { NEON_TOKYO } from './neonTokyo.js';
+import { PACIFIC_ISLAND } from './pacificIsland.js';
 import { PIRATE_PORT } from './piratePort.js';
+import { RUHR_DAM } from './ruhrDam.js';
 import { SPACE } from './space.js';
 import { STADIUM } from './stadium.js';
+import { STALINGRAD } from './stalingrad.js';
 import { STORM_SWAMP } from './stormSwamp.js';
 import { WIND_CANYON } from './windCanyon.js';
 import { WINTER_MOUNTAIN } from './winterMountain.js';
 import { WORLDS_END } from './worldsEnd.js';
 
 // Para criar um bioma novo, basta um arquivo como estes e uma entrada aqui.
-export const BIOMES = [DINO_VALLEY, HAUNTED_VILLAGE, FIRE_FACTORY, NEON_TOKYO, STADIUM, WINTER_MOUNTAIN, DESERT, BEACH, SPACE, WIND_CANYON, CANDY_LAND, STORM_SWAMP, KINGS_ROAD, PIRATE_PORT, COAL_MINE, ALPS, WORLDS_END];
+export const BIOMES = [DINO_VALLEY, HAUNTED_VILLAGE, FIRE_FACTORY, NEON_TOKYO, STADIUM, WINTER_MOUNTAIN, DESERT, BEACH, SPACE, WIND_CANYON, CANDY_LAND, STORM_SWAMP, KINGS_ROAD, PIRATE_PORT, COAL_MINE, ALPS, WORLDS_END, EL_ALAMEIN, BOCAGE, RUHR_DAM, D_DAY, STALINGRAD, PACIFIC_ISLAND];
 
 // Mapas que saíram do jogo: o histórico e as estatísticas ainda citam esses ids.
 const RETIRED_NAMES = { jungle: 'SELVA', forest: 'FLORESTA', saltFlats: 'SALAR DO RECORDE', amusementPark: 'PARQUE DE DIVERSOES', inferno: 'INFERNO' };

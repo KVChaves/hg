@@ -1,3 +1,5 @@
+import { CHRISTMAS } from '../game/holidays.js';
+import { drawChristmasOverlay } from './christmasOverlay.js';
 import { SLIPSTREAM_KMH, VIEW } from '../config.js';
 import { ARENA_FIELDS } from '../game/arenaRules.js';
 import { drawStartLights } from './uiArt.js';
@@ -377,6 +379,7 @@ export function createHud(canvas, { arena, chat, matchTable, isTableHeld, isRank
   // A tabela da partida (TAB) e o ranking da season (') vão por cima de qualquer tela.
   return () => {
     drawScreen();
+    if (CHRISTMAS && (mainMenu.isOpen || multiplayer.isOpen || matchSetup.isOpen)) drawChristmasOverlay(ctx);
     touch?.draw(ctx);
     if (isRankingHeld()) mainMenu.drawSeasonRanking(ctx);
     else if (isTableHeld()) matchTable.draw(ctx);

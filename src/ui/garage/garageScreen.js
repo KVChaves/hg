@@ -75,7 +75,7 @@ const weaponOptions = () => Object.fromEntries(Object.values(WEAPON_TYPES).map(t
   name: `${type.label}: ${type.summary}`, detail: `R$ ${type.price}  DANO ${type.damage}  ALCANCE ${type.range}  BALAS ${type.magazine + type.reserve}`,
 }]));
 
-export function createGarageScreen({ stage, cabin, customs, equipment, getName, setName, getReadyRoster, getUpcomingBiome = () => null, onPurchase = () => {}, onKickPlayer, onGunChange = () => {}, onProceed, onBetweenRacesEnd, onBack, onOpenWorkshop }) {
+export function createGarageScreen({ stage, cabin, customs, equipment, getName, setName, getReadyRoster, getUpcomingBiome = () => null, onPurchase = () => {}, onKickPlayer, onGunChange = () => {}, onProceed, onBetweenRacesEnd, onUnready = () => {}, onBack, onOpenWorkshop }) {
   const carSelection = loadCarSelection();
   // As peças de desempenho (para-choque, pneus, vidro, suspensão) valem pelo que está no equipamento comprado.
   const syncPartsToCar = () => { for (const key of PART_KEYS) carSelection.options[key] = equipment.parts[key]; };
@@ -144,6 +144,7 @@ export function createGarageScreen({ stage, cabin, customs, equipment, getName, 
   let notice = null, noticeTime = 0;                 // aviso curto no lugar do saldo
   let waitLabel = 'AGUARDANDO...';
   let waitsForHost = false, waiting = false;         // online: o intervalo termina quando o admin largar
+  let readyTime = 0;                                 // já pronto: quanto resta do intervalo, para poder desmarcar; 0 não deixa
   const nameField = createNameField({ box: NAME_BOX, getName, setName });
   const readyPanel = createReadyPanel({ getRoster: getReadyRoster, onKick: onKickPlayer });
 
@@ -403,6 +404,7 @@ export function createGarageScreen({ stage, cabin, customs, equipment, getName, 
     if (statsPanel.isOpen) { statsPanel.click(x, y); return; }
     if (readyPanel.click(x, y)) return;
     if (inside(NEXT_BUTTON, x, y)) {
+      if (waiting) { if (e.detail < 2) cancelReady(); return; }       // o segundo clique de um clique duplo não desmarca
       if (betweenRaces > 0 && !waitsForHost) capturePointer(stage);   // o navegador só captura o mouse dentro de um clique
       screen.proceed();
       return;
@@ -502,8 +504,8 @@ export function createGarageScreen({ stage, cabin, customs, equipment, getName, 
   }
 
   const nextButtonLabel = () => {
-    const timeLeft = Number.isFinite(betweenRaces) ? ` (${Math.ceil(betweenRaces)})` : '';
-    return waiting ? waitLabel : betweenRaces > 0 ? `${waitsForHost ? 'PRONTO' : 'LARGAR'}${timeLeft}` : browsing ? '< VOLTAR' : 'CORRER >';
+    const seconds = waiting ? readyTime : betweenRaces, timeLeft = Number.isFinite(seconds) ? ` (${Math.ceil(seconds)})` : '';
+    return waiting ? (readyTime > 0 ? `DESMARCAR${timeLeft}` : waitLabel) : betweenRaces > 0 ? `${waitsForHost ? 'PRONTO' : 'LARGAR'}${timeLeft}` : browsing ? '< VOLTAR' : 'CORRER >';
   };
   const drawNextButton = ctx => drawButton(ctx, NEXT_BUTTON, nextButtonLabel(), inside(NEXT_BUTTON, pointer.x, pointer.y), { style: waiting || browsing ? 'normal' : 'primary', scale: 2 });
 
@@ -583,10 +585,20 @@ export function createGarageScreen({ stage, cabin, customs, equipment, getName, 
   }
   function endBetweenRaces() {
     settleIfInDebt();
+    readyTime = waitsForHost ? Math.max(0, betweenRaces) : 0;
     betweenRaces = 0;
     if (waitsForHost) waiting = true;
     else screen.isOpen = false;
     onBetweenRacesEnd();
+  }
+
+  // Desmarca o pronto: o intervalo continua de onde está, pois o relógio não parou.
+  function cancelReady() {
+    if (!waiting || readyTime <= 0) return;
+    betweenRaces = readyTime;
+    readyTime = 0;
+    waiting = false;
+    onUnready();
   }
 
   screen.proceed = () => {
@@ -603,13 +615,14 @@ export function createGarageScreen({ stage, cabin, customs, equipment, getName, 
     arenaWeapon = null;
     browsing = true;
     browseDone = onDone ?? null;
-    betweenRaces = 0;
+    betweenRaces = readyTime = 0;
     waiting = false;
     screen.open();
   };
   screen.openBetweenRaces = (seconds, options = {}) => {
     browsing = false;
     betweenRaces = seconds;
+    readyTime = 0;
     arenaWeapon = options.arena ? arenaChoice ?? equipment.weaponId : null;
     waitsForHost = Boolean(options.waitsForHost);
     waiting = Boolean(options.waiting);              // online: abriu antes de a corrida acabar; o botão só libera depois da votação
@@ -628,6 +641,7 @@ export function createGarageScreen({ stage, cabin, customs, equipment, getName, 
   };
   screen.isBetweenRaces = () => betweenRaces > 0 || waiting;
   screen.tickBetweenRaces = dt => {
+    readyTime = Math.max(0, readyTime - dt);
     if (betweenRaces <= 0 || (betweenRaces -= dt) > 0) return;
     endBetweenRaces();
   };
@@ -635,7 +649,7 @@ export function createGarageScreen({ stage, cabin, customs, equipment, getName, 
     settleIfInDebt();
     screen.isOpen = false;
     waiting = waitsForHost = false;
-    betweenRaces = 0;
+    betweenRaces = readyTime = 0;
     arenaWeapon = null;
   };
   // Sorteio de armas: `id` passa a ser a única arma equipável (o saldo se ajusta se preciso); nulo solta e devolve a do jogador.

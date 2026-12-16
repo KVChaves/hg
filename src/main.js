@@ -88,6 +88,7 @@ import { createSpectator } from './game/spectator.js';
 import { gapToLeader } from './game/deficit.js';
 import { giveKillReward } from './game/killReward.js';
 import { createCombatStats } from './game/combatStats.js';
+import { onDamageDealt } from './game/damageDealt.js';
 import { createObstacles } from './game/obstacles.js';
 import { createFerrisWheels } from './game/ferrisWheel.js';
 import { createLightning } from './game/lightning.js';
@@ -246,6 +247,12 @@ const burning = createBurning({
   playerBurnTime: () => weapon.type.powers?.heatGlove ?? 1,
 });
 // Dano do meu tiro sobre o carro atingido (online, o valor vem de quem simula o carro).
+// O carro do jogador mede em fração da vida padrão; os outros, na escala de CAR_MAX_HP.
+onDamageDealt((victim, attacker, amount) => {
+  const dealt = victim === car ? amount * CAR_MAX_HP : amount;
+  if (!attacker.isPlayer) online?.sendDealt(attacker, dealt);
+  else if (victim !== car) combatStats.dealt(dealt);
+});
 function showShotDamage(target, amount) { featFeed.addDamage(target, amount); }
 const weapon = createWeapon({ onRecoil: (pitch, yaw) => pushLook(pitch * scope.kickScale(), yaw * scope.kickScale()), scene: world, camera, targets: opponents, shooter: race.field[0], canReload: () => race.started, onFired: (id, from, end) => online.sendShot(id, from, end), onHit: () => feats.hit(), onDamage: showShotDamage, onKill: creditKill, extraTargets: () => obstacles.active, onObstacleHit: (ob, damage) => obstacles.shoot(ob, damage), onSplash: point => { combat.explodeAt(point.x, point.y, point.z); playAt('dynamite', point.x, point.z); },
   onIgnite: (target, seconds) => burning.ignite(target, race.field[0], seconds),
@@ -337,7 +344,7 @@ const ferrisWheels = createFerrisWheels({
 const lightning = createLightning({
   scene: world, race, car, onSound: playAt,
   isAuthority: () => !online.active || net.isAdmin,
-  onPlayerHit: () => featFeed.announce('ATINGIDO PELO RAIO', { color: '#70d8ff' }),
+  onPlayerHit: config => (config.strafe ? featFeed.announce('METRALHADO PELO CACA', { color: '#ff7a40' }) : config.shell ? featFeed.announce('ATINGIDO PELA ARTILHARIA', { color: '#ff7a40' }) : featFeed.announce('ATINGIDO PELO RAIO', { color: '#70d8ff' })),
 });
 const combat = createOpponentCombat({
   scene: world, car, race, opponents, traps, mines, nets, burning, look, onSound: playAt,
@@ -539,6 +546,7 @@ const podium = createPodiumScreen({
     if (online.active) online.markReady();
     else location.reload();                          // recarregar volta ao menu com tudo zerado
   },
+  onUnready: () => online.unmarkReady(),
 });
 let garageReopening = false;
 const workshop = createWeaponWorkshop({
@@ -588,6 +596,7 @@ const garage = createGarageScreen({
       startNextRace();
     }
   },
+  onUnready: () => online.unmarkReady(),
   onBack: () => { garage.lockWeapon(null); mainMenu.open(); },   // desistiu antes da largada: a arma sorteada solta
 });
 const spectator = createSpectator({ opponents, race, camera: new THREE.PerspectiveCamera(VIEW.fov, VIEW.width / VIEW.height, 0.1, 400) });

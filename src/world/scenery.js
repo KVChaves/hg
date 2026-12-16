@@ -17,6 +17,8 @@ import { flushProps } from './biomes/propKit.js';
 import { pngNow } from '../cabin/pngPixels.js';
 import { buildRoadside } from './roadside.js';
 import { useImage } from './textures.js';
+import { CHRISTMAS } from '../game/holidays.js';
+import { buildChristmas, createHolidaySnow } from './christmas.js';
 
 const pngReady = path => Boolean(pngNow(path));
 
@@ -276,6 +278,7 @@ function addStartLine(group, biome) {
   group.add(line);
 
   const gantry = new THREE.Group();
+  gantry.name = 'gantry';
   gantry.position.set(t.x, t.y, t.z);
   gantry.rotation.y = yaw;
   const postX = TRACK_WIDTH / 2 + 2.5, span = TRACK_WIDTH + 5.8;
@@ -335,6 +338,7 @@ export function createWorldScene() {
   const scene = new THREE.Scene();
   scene.fog = new THREE.Fog(0x000000, 15, 230);
   const atmosphere = createAtmosphere(scene);
+  const snow = CHRISTMAS ? createHolidaySnow(scene) : null;
   let content = null, time = 0, biomeAnimations = [], currentBiome = null;
   const shotBlock = createShotBlock();
   const stormColor = new THREE.Color(), daySky = new THREE.Color(), black = new THREE.Color(0x000000);
@@ -352,6 +356,7 @@ export function createWorldScene() {
     scene.add(content);
 
     currentBiome = biome;
+    track.signLift = biome.wall?.signLift ?? 0;      // muro alto: as placas de perigo ficam por cima dele
     track.mud = biome.mud ?? false;                  // carro fora da estrada levanta barro (carDamageEffects.js)
     scene.background = new THREE.Color(biome.sky);
     scene.fog.color.setHex(biome.sky);
@@ -359,6 +364,7 @@ export function createWorldScene() {
     limitFog();
 
     atmosphere.setBiome(biome);
+    snow?.setBiome(biome.id);
     if (biome.arena) {                               // arena não tem estrada nem beira de pista: é um cenário só
       biomeAnimations = [];
       const { ground, solids } = buildColosseum(content, createRandom(seed + 2), animation => biomeAnimations.push(animation));
@@ -414,6 +420,7 @@ export function createWorldScene() {
     buildRoadside(content, biome, props.isOpen);
     biome.addProps(props);
     flushProps(props);
+    if (CHRISTMAS) buildChristmas(content, { spotIsClear: props.spotIsClear, isOpen: props.isOpen, random: createRandom(seed + 9), onUpdate: props.onUpdate });
     return layout;
   };
 
@@ -457,6 +464,7 @@ export function createWorldScene() {
       scene.fog.far += (Math.min(weatherType.fog[1], scene.fog.far) - scene.fog.far) * weatherLevel;
     }
     atmosphere.setWeatherVisible(level < 0.3);
+    snow?.setVisible(level < 0.3);
     limitFog();
   };
 
@@ -468,7 +476,10 @@ export function createWorldScene() {
     scene.fog.far = viewLimit;
   }
   scene.setViewLimit = limit => { viewLimit = limit; };
-  scene.setParticleDensity = value => atmosphere.setDensity(value);
+  scene.setParticleDensity = value => {
+    atmosphere.setDensity(value);
+    snow?.setDensity(value);
+  };
 
   // Até onde vale desenhar: logo além do fim da neblina, porque depois dela tudo tem a cor do céu. No escuro e na
   // tempestade a neblina aperta, mas faróis e luzes (que ignoram a neblina) continuam visíveis até o alcance normal do bioma.
@@ -499,6 +510,7 @@ export function createWorldScene() {
   scene.updateMap = (dt, x, y, z, yaw) => {
     time += dt;
     atmosphere.update(dt, x, y, z, yaw);
+    snow?.update(dt, x, y, z);
     for (const animate of biomeAnimations) animate(time);
   };
   return scene;

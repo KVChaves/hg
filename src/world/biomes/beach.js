@@ -1,11 +1,9 @@
 import * as THREE from 'three';
-import { enableCulling } from '../instancing.js';
 import { paintGradient, paintSilhouette } from '../atmosphere.js';
 import { alongRoad, EDGE, nearRoad, pickFrom, scatter, solid } from './propKit.js';
 import { grassTuft, palmTree } from './plants.js';
 import { beachGate } from './finishGates.js';
-import { pixelTexture } from '../textures.js';
-import { track } from '../track.js';
+import { addSea, floatOnSea } from './sea.js';
 
 // Acostamento largo (metros a mais de cada lado): o limite da pista e o começo do capim ficam em SIDE.
 const SHOULDER = 6, SIDE = EDGE + SHOULDER;
@@ -75,23 +73,7 @@ export const BEACH = {
   },
 
   addProps(ctx) {
-    // O mar: um plano abaixo da estrada. Onde o terreno desce além dele, vira água.
-    let lowest = Infinity;
-    for (let i = 0; i < track.count; i += 4) lowest = Math.min(lowest, track.py[i]);
-    const canvas = document.createElement('canvas');
-    canvas.width = canvas.height = 32;
-    const art = canvas.getContext('2d');
-    art.fillStyle = '#1f9ec0'; art.fillRect(0, 0, 32, 32);
-    art.fillStyle = '#4ac0d8'; for (let i = 0; i < 20; i++) art.fillRect(Math.random() * 28, Math.random() * 32, 3 + Math.random() * 4, 1);
-    art.fillStyle = '#e8fafc'; for (let i = 0; i < 6; i++) art.fillRect(Math.random() * 30, Math.random() * 32, 2, 1);
-    const seaTexture = pixelTexture(canvas);
-    seaTexture.wrapS = seaTexture.wrapT = THREE.RepeatWrapping;
-    seaTexture.repeat.set(240, 240);
-    const seaLevel = lowest - 2.6;
-    const sea = new THREE.Mesh(new THREE.PlaneGeometry(6000, 6000).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: seaTexture }));
-    sea.position.set((ctx.bounds.minX + ctx.bounds.maxX) / 2, seaLevel, (ctx.bounds.minZ + ctx.bounds.maxZ) / 2);
-    ctx.group.add(sea);
-    ctx.onUpdate(time => { seaTexture.offset.set(time * 0.012, time * 0.007); });
+    const seaLevel = addSea(ctx, { base: '#1f9ec0', wave: '#4ac0d8', foam: '#e8fafc' });
 
     // Coqueiros: tronco fino e curvo em anéis, folhas compridas caindo em arco e cacho de cocos.
     const FRONDS = [0x2f8a3a, 0x3aa048, 0x28783a, 0x4a9a3a];
@@ -132,18 +114,7 @@ export const BEACH = {
     hull.translate(0, 0.6, 0);
     const sail = new THREE.ConeGeometry(2.2, 8, 3);
     sail.translate(0, 5.2, 0);
-    let boats = 0;
-    const boatMesh = [new THREE.InstancedMesh(hull, solid(0x8a5a34), 14), new THREE.InstancedMesh(sail, solid(0xffffff), 14)];
-    const matrix = new THREE.Matrix4(), euler = new THREE.Euler(), quaternion = new THREE.Quaternion();
-    for (let tries = 0; tries < 400 && boats < 14; tries++) {
-      const x = ctx.bounds.minX - 80 + ctx.random() * (ctx.bounds.maxX - ctx.bounds.minX + 160), z = ctx.bounds.minZ - 80 + ctx.random() * (ctx.bounds.maxZ - ctx.bounds.minZ + 160);
-      if (ctx.heightAt(x, z) > seaLevel - 2 || !ctx.spotIsClear(x, z, 30)) continue;
-      quaternion.setFromEuler(euler.set(0, ctx.random() * Math.PI * 2, 0));
-      matrix.compose(new THREE.Vector3(x, seaLevel, z), quaternion, new THREE.Vector3(1, 1, 1));
-      boatMesh.forEach(mesh => mesh.setMatrixAt(boats, matrix));
-      boats++;
-    }
-    boatMesh.forEach(mesh => { mesh.count = boats; enableCulling(mesh); ctx.group.add(mesh); });
+    floatOnSea(ctx, { count: 14, seaLevel, parts: [{ geometry: hull, material: solid(0x8a5a34) }, { geometry: sail, material: solid(0xffffff) }] });
 
     // Gaivotas rodando no céu.
     const wing = new THREE.BoxGeometry(1.8, 0.06, 0.4), gulls = [];

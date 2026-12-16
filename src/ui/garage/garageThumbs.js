@@ -620,6 +620,22 @@ function louverThumb(id) {
   return r.commit();
 }
 
+function champBallThumb(season) {
+  const r = new Raster(W, H);
+  r.rect(0, 0, W, H, 0x2a2420);
+  if (!season) return r.commit();
+  r.poly([[11, 27], [14, 21], [26, 21], [29, 27]], 0x505056);
+  for (const [x, y, color] of [[13, 23, 0x929296], [18, 24, 0x66666a], [23, 22, 0xb8a868], [26, 24, 0x929296]]) r.rect(x, y, 3, 3, color);
+  r.rect(15, 20, 10, 2, championStyle(season).gem);
+  r.disc(20, 11, 10, 0x5c3a10);
+  r.disc(20, 11, 9, 0xd89c24);
+  r.disc(18, 9, 6, 0xf8cc48);
+  r.poly([[18, 8], [22, 8], [24, 12], [20, 15], [16, 12]], 0xfff0a8);
+  for (const [x, y] of [[17, 6], [23, 6], [14, 12], [26, 12], [20, 17]]) r.rect(x, y, 2, 2, 0x5c3a10);
+  r.rect(15, 5, 2, 2, 0xfffce8);
+  return r.commit();
+}
+
 // Coroa e faixa de campeão: as cores e o desenho são os mesmos do carro (championItems.js).
 function champCrownThumb(season) {
   const r = new Raster(W, H);
@@ -678,6 +694,7 @@ function champStripeThumb(season) {
 const EXTERIOR = {
   champCrown: option => champCrownThumb(option.value),
   champStripe: option => champStripeThumb(option.value),
+  champBall: option => champBallThumb(option.value),
   front: option => frontThumb(option.value),
   side: option => sideThumb(option.value),
   louver: option => louverThumb(option.value),

@@ -16,6 +16,7 @@ const SECOND_WINDOW = 1;                             // tempo de espera de inje�
 const STATIC_SPEED = 90 / 3.6, STATIC_STEER = 0.25, STATIC_RATE = 8;   // carga estática: em reta acima disso, +8 de dano por segundo
 const DRIFT_ARM_TIME = 2, DRIFT_ARMED_TIME = 8;      // drift carregado: 2 s de drift arma a próxima batida por até 8 s
 const DRIFT_BOOST_SHARE = 1, DRIFT_BOOST_MIN = 0.4;   // impulso de drift: o mesmo tempo derrapando (drift de menos de 0,4 s não conta)
+const SCOPE_GLASS_DIST = 105;                        // Vidro de mira: o bônus de longe só vale além disto
 const STUDS_REACH = 15, BACKFIRE_REACH = 15, BACKFIRE_LANE = 4, BACKFIRE_SHAKE = 1.4, BACKFIRE_MIN_NITRO = 0.3;
 const FIRE_TRAIL_STEP = 10, DRIFT_FIRE_STEP = 3.4, FIRE_BEHIND = 5, DRIFT_FIRE_BEHIND = 1.5, DRIFT_FIRE_MIN_SPEED = 12;
 const WHEEL_TRACK = 0.86;                            // o rastro do nitro e o do pneu de drift saem na linha das duas rodas
@@ -167,7 +168,8 @@ export function createPartPowers({ car, race, traps, getWeapon, onDestroyed, onS
     if (p.driftPower && car.drifting) bonus += p.driftPower;
     if (p.farPower || p.nearPower) {
       const distance = Math.hypot(target.x - car.x, target.z - car.z);
-      if (distance > RANGE_BANDS.long) bonus += p.farPower;
+      // Só o Vidro de mira tem farPower positivo; o desconto do Vidro de duelo continua no limite da faixa longa.
+      if (distance > (p.farPower > 0 ? SCOPE_GLASS_DIST : RANGE_BANDS.long)) bonus += p.farPower;
       else if (distance < RANGE_BANDS.short) bonus += p.nearPower;
     }
     if (p.trapMark && (trapMarks.get(target) ?? 0) > clock) bonus += p.trapMark;

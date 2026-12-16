@@ -80,7 +80,8 @@ export function createMatchSetupScreen({ stage, onContinue, onBack }) {
     rows().forEach((field, row) => {
       const y = ROW_Y[row], value = field.show ? field.show(config[field.key]) : String(config[field.key]);
       ctxText(ctx, field.label, PANEL.x + 24, y, COLOR.text, 2);
-      ctxText(ctx, value, ROW_X + ARROW + Math.round((VALUE_WIDTH - textWidth(value, 2)) / 2), y, COLOR.selected, 2);
+      const size = textWidth(value, 2) > VALUE_WIDTH ? 1 : 2;   // nome comprido (VALE DOS DINOSSAUROS) cabe na letra pequena
+      ctxText(ctx, value, ROW_X + ARROW + Math.round((VALUE_WIDTH - textWidth(value, size)) / 2), y + (size === 1 ? 4 : 0), COLOR.selected, size);
       if (field === FIELD.biome) drawMapIcon(ctx, config.biome, PANEL.x + 98, y - 5, 2);
     });
     for (const arrow of arrows()) drawButton(ctx, arrow, arrow.label, inside(arrow, pointer.x, pointer.y));

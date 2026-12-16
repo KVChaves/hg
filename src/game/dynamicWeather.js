@@ -26,6 +26,9 @@ const BY_BIOME = {
   alps: ['snow', 'fog', 'rain'],
   neonTokyo: ['fog'], stormSwamp: ['fog'],     // já chove o tempo todo
   worldsEnd: ['fog'],                          // só a fumaça engrossa: a chuva de lá é de cinza
+  elAlamein: [],                               // mapa de longa distância: a vista só fecha na tempestade de areia
+  dDay: ['rain'], pacificIsland: ['rain'],     // a chuva não fecha a vista abaixo da distância do mapa
+  stalingrad: ['snow'],
   inferno: [],                                 // no inferno não chove
   colosseum: [],                               // a arena é sempre igual
 };

@@ -34,6 +34,8 @@ ROOT = Path(__file__).resolve().parent.parent
 RANKING_FILE = Path(__file__).resolve().parent / "ranking_v2.json"        # ranking da season 1: desempenho por corrida
 SEASONS_FILE = Path(__file__).resolve().parent / "seasons.json"   # season atual, dias jogados, carros usados nela e os campeões
 SEASON_DAYS = 7                                     # dias jogados (com corrida rankeada) que uma season dura
+# Torneios: ocupam um número de season, mas têm datas fechadas em vez de dias jogados. Os nomes estão em src/game/seasonNames.js.
+EVENTS = {3: {"start": "2026-12-16", "end": "2026-12-18"}}
 MAX_CAR_BYTES = 2000
 MAX_LOADOUT_BYTES = 8000
 LEGACY_RANKING_FILE = Path(__file__).resolve().parent / "ranking.json"    # ranking antigo (medalhas): congelado, só leitura
@@ -51,7 +53,7 @@ RANKING_LIMIT = 50
 COMBAT_COUNTS = ("kills", "backKills", "deaths", "shots", "hits", "trapsPlaced", "trapsScored", "caught")   # contadores da mensagem `combat`
 # Campos da página COMBATE no ranking; "kills" do combate vira "combatKills" e soma também no "kills" da aba GERAL.
 COMBAT_FIELDS = {"combatRaces": 0, "combatKills": 0, "backKills": 0, "deaths": 0, "shots": 0, "hits": 0, "trapsPlaced": 0, "trapsScored": 0, "caught": 0,
-                 "killStreak": 0, "longestKill": 0, "qualityKills": 0.0, "victims": dict, "killers": dict, "causes": dict, "weapons": dict, "leadRaces": 0, "leadTime": 0.0, "leadLost": 0, "leadRaceTime": 0.0}
+                 "killStreak": 0, "longestKill": 0, "damage": 0, "damageRaces": 0, "qualityKills": 0.0, "victims": dict, "killers": dict, "causes": dict, "weapons": dict, "leadRaces": 0, "leadTime": 0.0, "leadLost": 0, "leadRaceTime": 0.0}
 KILL_CAUSES = ("shot", "ram", "fire", "splash", "other")
 COMBAT_RECORDS = ("killStreak", "longestKill")     # recordes de uma corrida: guardam o maior valor, não somam
 QUALITY_MIN_MATCHES = 10                           # partidas na season para a nota de um jogador pesar o abate dele; antes disso o abate vale 1
@@ -65,6 +67,7 @@ RECORD_PRECISION = {"mvpScore": 1, "rating": 1, "seasonKd": 2, "drift": 2, "air"
 MAX_KILL_DISTANCE = 500                            # metros; folga sobre o maior alcance de arma
 RACE_MARKS = {"drift": 600, "air": 60, "topSpeed": 600, "finishHealth": 1}   # marcas só do livro dos recordes e o teto de cada
 MAX_COMBAT_COUNT = 5000                            # teto de qualquer contador numa corrida
+MAX_DAMAGE = 100_000                               # teto do dano causado numa corrida
 MIN_MAP_RACES = 2                                  # corridas num mapa para ele valer como melhor/pior; se nenhum tiver, vale qualquer um
 RIVALS_SHOWN = 6
 COMBAT_TOP = 3                                     # vítimas e carrascos mostrados
@@ -364,6 +367,9 @@ class Ranking:
         entry["kills"] += stats["kills"]
         for field in COMBAT_COUNTS:
             entry["combatKills" if field == "kills" else field] += stats[field]
+        if stats["damage"] is not None:               # páginas abertas antes da estatística não mandam
+            entry["damage"] += stats["damage"]
+            entry["damageRaces"] += 1
         for field in COMBAT_RECORDS:
             entry[field] = max(entry[field], stats[field])
         for field in ("victims", "killers", "causes"):
@@ -460,7 +466,14 @@ class Seasons:
         self.cars[name.casefold()] = car
         self.save()
 
+    def length(self):
+        """Dias que a season atual tem: nos torneios, os do calendário."""
+        event = EVENTS.get(self.number)
+        return (datetime.date.fromisoformat(event["end"]) - datetime.date.fromisoformat(event["start"])).days + 1 if event else SEASON_DAYS
+
     def is_over(self, today):
+        if self.number in EVENTS:
+            return today > EVENTS[self.number]["end"]
         return len(self.days) >= SEASON_DAYS and today > self.days[-1]
 
     def close(self, ranking):
@@ -541,6 +554,7 @@ class Client:
         self.queue = asyncio.Queue(SEND_QUEUE_SIZE)
         self.positions = {}                     # remetente -> retrato dos carros dele que ainda espera na fila
         self.room = None
+        self.grace = None                       # prazo para retomar a vaga depois que a conexão cai
         self.watching = None                    # sala que está assistindo (quem assiste não é membro dela)
         self.window_start = 0.0
         self.window_count = 0
@@ -1088,6 +1102,7 @@ class Lobby:
                 humans.append((name, position, result, racers[-1]["time"]))
         if not humans:
             return
+        self.roll_season()                  # corrida de depois do fim do torneio ou da season já conta na próxima
         room.quality_ratings = self.ranking.quality_ratings()
         for name, position, result, seconds in humans:
             self.ranking.record_race(name, position, len(field))
@@ -1160,7 +1175,7 @@ class Lobby:
     # Quantidades que se acumulam (abates, mortes, armadilhas...) são comparadas pela média por corrida, não pelo total.
     BEST_DIRECTION = {"rating": 1, "wins": 1, "podiumRate": 1, "average": -1, "winStreak": 1, "podiumStreak": 1, "gap": -1}
     BEST_COMBAT_DIRECTION = {"kills": 1, "killStreak": 1, "backKills": 1, "deaths": -1, "killDeath": 1, "accuracy": 1, "trapsPlaced": 1,
-                             "trapsScored": 1, "caught": -1, "qualityKills": 1, "leadShare": 1, "leadAverage": 1, "leadLost": -1, "longestKill": 1}
+                             "trapsScored": 1, "caught": -1, "qualityKills": 1, "leadShare": 1, "leadAverage": 1, "leadLost": -1, "longestKill": 1, "damage": 1}
 
     @staticmethod
     def comparable(stats):
@@ -1175,6 +1190,7 @@ class Lobby:
             mine[key] = combat[key] / combat["races"]
         mine["qualityKills"] = combat["qualityKills"] / combat["races"] if combat["qualityKills"] else None   # corridas de antes da estatística não têm
         mine["leadLost"] = combat["leadLost"] / combat["races"] if combat["leadRaces"] else None
+        mine["damage"] = combat["damageAverage"]
         mine["killDeath"] = combat["kills"] / combat["deaths"] if combat["deaths"] else None
         mine["accuracy"] = combat["hits"] / combat["shots"] if combat["shots"] else None
         return {"general": general, "combat": mine}
@@ -1267,6 +1283,7 @@ class Lobby:
         return {
             "races": get("races") if get("combatRaces") else 0, "killStreak": get("killStreak"), "longestKill": get("longestKill") or None, "kills": get("combatKills"), "qualityKills": round(get("qualityKills"), 1), "backKills": get("backKills"), "deaths": get("deaths"),
             "shots": get("shots"), "hits": get("hits"), "trapsPlaced": get("trapsPlaced"), "trapsScored": get("trapsScored"), "caught": get("caught"),
+            "damage": get("damage") if get("damageRaces") else None, "damageAverage": round(get("damage") / get("damageRaces"), 1) if get("damageRaces") else None,
             "victims": top(entry.get("victims", {})), "killers": top(entry.get("killers", {})),
             "causes": {cause: entry.get("causes", {}).get(cause, 0) for cause in KILL_CAUSES},
             "favoriteWeapon": {"id": favorite[0], "races": favorite[1]} if favorite else None,
@@ -1307,7 +1324,10 @@ class Lobby:
             return None
         marks = {field: stats.get(field) for field in RACE_MARKS}   # marca ausente ou absurda só não conta
         marks = {field: round(value, 3) if is_number(value) and 0 <= value <= RACE_MARKS[field] else 0 for field, value in marks.items()}
-        return {**counts, **tables, **marks, "killStreak": streak, "longestKill": round(distance), "weapon": weapon}
+        damage = stats.get("damage")          # versões antigas não mandam
+        if not is_number(damage) or not 0 <= damage <= MAX_DAMAGE:
+            damage = None
+        return {**counts, **tables, **marks, "damage": None if damage is None else round(damage), "killStreak": streak, "longestKill": round(distance), "weapon": weapon}
 
     def on_combat(self, client, message):
         """Cada humano manda as próprias estatísticas de combate no fim de uma corrida rankeada; vale uma vez por corrida."""
@@ -1429,7 +1449,7 @@ class Lobby:
         week = message.get("week") if message.get("week") in weeks else None
         table = week_table(history, week) if week else self.ranking_for(self.season_scope(message.get("season"))).table()
         client.send({"t": "ranking", "players": table, "weeks": weeks, "week": week,
-                     "season": {"number": self.seasons.number, "day": len(self.seasons.days), "days": SEASON_DAYS}, "champions": self.seasons.champions,
+                     "season": {"number": self.seasons.number, "day": len(self.seasons.days), "days": self.seasons.length()}, "champions": self.seasons.champions,
                      "live": message.get("live") is True})
 
     def on_end_match(self, client, message):
@@ -1491,11 +1511,18 @@ class Lobby:
                 member.send(outgoing)
 
     def on_resume(self, client, message):
-        old = self.pending.pop(message.get("token"), None) if client.room is None else None
+        token = message.get("token")
+        old = self.pending.pop(token, None) if client.room is None else None
+        if old is None and client.room is None:
+            # Celular que troca de rede volta antes de o servidor perceber que a conexão antiga morreu.
+            old = next((other for other in self.clients if other is not client and other.token == token), None)
+            if old is not None:
+                old.writer.close()
         room = old.room if old is not None else None
         if room is None or old not in room.members:
             return client.send({"t": "resume_failed"})
-        old.grace.cancel()
+        if old.grace:
+            old.grace.cancel()
         client.id, client.token, client.name, client.yaw = old.id, old.token, old.name, old.yaw
         room.members[room.members.index(old)] = client
         if room.host is old:

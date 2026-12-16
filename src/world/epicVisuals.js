@@ -167,8 +167,9 @@ function riverTexture(color) {
   return texture;
 }
 
-function addRiver(group, { start, length }, y, color, glow, onUpdate) {
-  const { count, step } = track, width = track.chasmRange[0] + RIVER_MARGIN;
+// `span`: de quantos a quantos metros do centro da pista ele vai (padrão: os dois lados).
+function addRiver(group, { start, length }, y, color, glow, onUpdate, span = null) {
+  const { count, step } = track, width = track.chasmRange[0] + RIVER_MARGIN, [left, right] = span ?? [-width, width];
   const bed = [];
   for (let k = Math.floor(start / step); k * step <= start + length; k++) if (track.bed[k % count] > 0) bed.push(k);
   if (!bed.length) return;
@@ -176,12 +177,12 @@ function addRiver(group, { start, length }, y, color, glow, onUpdate) {
     const offset = ((index - first) % count + count) % count;
     return offset <= last - first;
   };
-  const columns = Math.ceil(width * 2 / RIVER_CELL), rows = Math.ceil((last - first) * step / RIVER_CELL);
+  const columns = Math.ceil((right - left) / RIVER_CELL), rows = Math.ceil((last - first) * step / RIVER_CELL);
   const pos = new Float32Array((rows + 1) * (columns + 1) * 3), uv = new Float32Array((rows + 1) * (columns + 1) * 2), index = [];
   for (let r = 0; r <= rows; r++) {
     const along = first * step + (last - first) * step * r / rows, t = trackAt(along);
     for (let c = 0; c <= columns; c++) {
-      const lateral = -width + c * RIVER_CELL, v = r * (columns + 1) + c;
+      const lateral = left + c * RIVER_CELL, v = r * (columns + 1) + c;
       pos.set([t.x - t.tz * lateral, y, t.z + t.tx * lateral], v * 3);
       uv.set([lateral / 8, along / 8], v * 2);
       if (r < rows && c < columns) {
@@ -786,9 +787,49 @@ function addCoasterStation(group, at, half) {
   group.add(station);
 }
 
+// Barragem (mapLayout.placeDam): muro de concreto com mureta dos dois lados, a represa de um lado e, do outro, a face
+// inclinada descendo até o rio do vale, com contrafortes e jatos d'água. Torres e lâmpadas de blackout na crista.
+const DAM_END = 14, DAM_SPREAD = 13, DAM_TOWER_EVERY = 105, DAM_JET_EVERY = 52, DAM_LAMP_EVERY = 26;
+function addDam(group, section, biome, onUpdate) {
+  const { start, length, side, lake, floor } = section, from = start - DAM_END, to = start + length + DAM_END;
+  const far = track.chasmRange[1], spanOf = s => (s > 0 ? [PARAPET_INNER, far] : [-far, -PARAPET_INNER]);
+  addRiver(group, section, lake, biome.epic.lake, false, onUpdate, spanOf(-side));
+  addRiver(group, section, floor + 2, biome.epic.abyss, false, onUpdate, spanOf(side));
+  addBlocks(group, [[from, to]], floor, biome.epic.ramp);
+  const concrete = new THREE.MeshBasicMaterial({ map: masonryTexture(biome.epic.ramp), side: THREE.DoubleSide });
+  group.add(new THREE.Mesh(ledgeStrip(from, to, side * BLOCK_HALF_WIDTH, side * (BLOCK_HALF_WIDTH + DAM_SPREAD), t => t.y - 0.6, () => floor - 1), concrete));
+  const flat = (color, extra = {}) => new THREE.MeshBasicMaterial({ color, ...extra });
+  const put = (geometry, material, distance, lateral, y) => {
+    const t = trackAt(distance), mesh = new THREE.Mesh(geometry, material);
+    mesh.position.set(t.x - t.tz * lateral, y ?? t.y, t.z + t.tx * lateral);
+    mesh.rotation.y = Math.atan2(-t.tx, -t.tz);
+    group.add(mesh);
+    return mesh;
+  };
+  const stone = flat(0x6a7078), dark = flat(0x3c424a), roof = flat(0x2a3038), glow = flat(0xffc060, { fog: false });
+  // Casas de comando na crista, por fora da mureta, com telhado em ponta.
+  const house = new THREE.BoxGeometry(5, 13, 6).translate(0, 3.5, 0), cap = new THREE.ConeGeometry(4.6, 3.6, 4).rotateY(Math.PI / 4).translate(0, 11.8, 0), window = new THREE.BoxGeometry(5.1, 1.2, 1).translate(0, 6, 0);
+  for (let d = DAM_TOWER_EVERY / 2; d < length; d += DAM_TOWER_EVERY) for (const s of [-1, 1]) {
+    const lateral = s * (BLOCK_HALF_WIDTH + 2.5);
+    put(house, stone, start + d, lateral); put(cap, roof, start + d, lateral); put(window, glow, start + d, lateral);
+  }
+  const pole = new THREE.BoxGeometry(0.2, 3.4, 0.2).translate(0, 1.7, 0), hood = new THREE.BoxGeometry(0.8, 0.25, 0.8).translate(0, 3.5, 0), lamp = new THREE.BoxGeometry(0.4, 0.2, 0.4).translate(0, 3.3, 0);
+  for (let d = DAM_LAMP_EVERY / 2; d < length; d += DAM_LAMP_EVERY) for (const s of [-1, 1]) for (const [geometry, material] of [[pole, dark], [hood, dark], [lamp, glow]]) put(geometry, material, start + d, s * BLOCK_HALF_WIDTH);
+  // Contrafortes e comportas abertas na face do vale.
+  const height = trackAt(start + length / 2).y - floor, water = flat(0xb8d4e0, { transparent: true, opacity: 0.8 }), jets = [];
+  const rib = new THREE.BoxGeometry(5, height * 0.8, 2.4), jet = new THREE.BoxGeometry(2, height * 0.62, 4).translate(0, -height * 0.31, 0);
+  for (let d = DAM_JET_EVERY / 2; d < length; d += DAM_JET_EVERY) {
+    put(rib, stone, start + d + DAM_JET_EVERY / 2, side * (BLOCK_HALF_WIDTH + 6), floor + height * 0.35);
+    jets.push(put(jet, water, start + d, side * (BLOCK_HALF_WIDTH + DAM_SPREAD), floor + height * 0.62));
+  }
+  onUpdate?.(time => jets.forEach((mesh, i) => { mesh.scale.x = mesh.scale.z = 1 + Math.sin(time * 9 + i) * 0.12; }));
+}
+
 export function buildEpicSections(group, layout, biome, onUpdate) {
   for (const section of layout.epics) {
-    if (section.type === 'twist') {
+    if (section.type === 'dam') {
+      addDam(group, section, biome, onUpdate);
+    } else if (section.type === 'twist') {
       addTube(group, section, biome.epic.tube);
     } else if (section.type === 'castle') {
       addRiver(group, section, section.water, biome.epic.abyss, false, onUpdate);   // o fosso; o resto é de castle.js

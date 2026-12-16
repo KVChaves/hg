@@ -49,6 +49,8 @@ const OBSTACLE_SOUND = {
   bumperCar: 'obstacleMetal', teacup: 'obstacleCrystal', clownHead: 'obstacleWood',
   clown: 'obstacleFlesh', clownJuggler: 'obstacleFlesh', coasterCart: 'obstacleMetal',
   slab: 'obstacleRock', wreck: 'obstacleMetal',
+  landMines: 'dynamite', tank: 'obstacleMetal', tankWreck: 'obstacleMetal', hayBale: 'obstacleWood', sandbags: 'obstacleRock',
+  hedgehog: 'obstacleMetal', facade: 'obstacleRock', palm: 'obstacleWood',
   bonePillar: 'obstacleRock', cage: 'obstacleMetal', stakes: 'obstacleWood',
 };
 const HIT_SLOWDOWN = 0.55, LEADER_HIT_SLOWDOWN = 0.2, LEADER_SPIN = 2.5;   // fração da velocidade que sobra

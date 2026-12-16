@@ -4,10 +4,10 @@ import * as THREE from 'three';
 // `{ postX, span }`: onde ficam os pilares e a largura total entre eles.
 
 const material = (color, fog = true) => new THREE.MeshBasicMaterial({ color, fog });
-function part(group, geometry, color, x, y, z = 0, { fog = true, rotZ = 0, rotX = 0 } = {}) {
+function part(group, geometry, color, x, y, z = 0, { fog = true, rotZ = 0, rotX = 0, rotY = 0 } = {}) {
   const mesh = new THREE.Mesh(geometry, material(color, fog));
   mesh.position.set(x, y, z);
-  mesh.rotation.set(rotX, 0, rotZ);
+  mesh.rotation.set(rotX, rotY, rotZ);
   group.add(mesh);
   return mesh;
 }
@@ -162,4 +162,78 @@ export function pirateGate(g, { postX, span }) {
   part(g, cylinder(0.08, 0.08, 3, 5), 0x3a2a1a, 0, 11.2);
   part(g, box(2.4, 1.5, 0.08), 0x141414, 1.2, 12);
   part(g, box(0.8, 0.6, 0.1), 0xf0ece0, 1.2, 12.15);                                                       // caveira
+}
+
+// El Alamein: torres de vigia de madeira com rede de camuflagem e tambores de combustível.
+export function elAlameinGate(g, { postX, span }) {
+  sides(s => {
+    for (const x of [-0.8, 0.8]) for (const z of [-0.8, 0.8]) part(g, box(0.25, 9, 0.25), 0x6a5030, s * postX + x, 4.5, z);
+    part(g, box(2.6, 0.3, 2.6), 0x8a6a3c, s * postX, 7.6);
+    part(g, box(2.8, 0.25, 2.8), 0xa08a54, s * postX, 10);
+    for (const z of [-1.4, 1.4]) part(g, cylinder(0.5, 0.5, 1.3), 0x7a6c3a, s * postX, 0.65, z * 1.3);
+  });
+  part(g, box(span, 0.5, 0.5), 0x6a5030, 0, 8.8);
+  for (let x = -span * 0.45, k = 0; x <= span * 0.45; x += span * 0.1, k++) part(g, box(span * 0.1, 1.3 + (k % 3) * 0.3, 0.1), [0xa08a54, 0x7a6a3c, 0xc0a870][k % 3], x, 7.9);
+}
+
+// Bocage: pilares de pedra de uma porteira de fazenda, com trepadeira, bandeiras e placa branca de vila.
+export function bocageGate(g, { postX, span }) {
+  sides(s => {
+    part(g, box(1.8, 8.6, 1.8), 0x9a927c, s * postX, 4.3);
+    part(g, box(2.3, 0.6, 2.3), 0x7a7462, s * postX, 8.9);
+    for (let y = 1; y < 8; y += 1.5) part(g, box(1.95, 0.7, 1.95), y % 2 ? 0x46702a : 0x5c8836, s * postX, y);
+    [0x2a4aa0, 0xf0ece0, 0xc82a2a].forEach((color, i) => part(g, box(0.8, 1.6, 0.08), color, s * postX - 0.8 + i * 0.8, 10.6));
+    part(g, box(0.14, 3, 0.14), 0x5a4630, s * postX - 1.25, 10.4);
+  });
+  part(g, box(span, 0.6, 0.6), 0x5a4630, 0, 8.2);
+  part(g, box(span * 0.5, 1.5, 0.2), 0xf0ece0, 0, 7);
+  part(g, box(span * 0.46, 0.2, 0.24), 0xc82a2a, 0, 6.5);
+}
+
+// Represa: guaritas de concreto, viga zebrada e holofotes cobertos.
+export function ruhrDamGate(g, { postX, span }) {
+  sides(s => {
+    part(g, box(2, 9, 2), 0x5c666e, s * postX, 4.5);
+    part(g, box(2.6, 0.5, 2.6), 0x343c44, s * postX, 9.2);
+    part(g, box(1, 1, 2.1), 0xffc060, s * postX, 6.6, 0, { fog: false });
+  });
+  part(g, box(span, 1, 1), 0x3a444e, 0, 8.6);
+  for (let x = -span / 2 + 1, k = 0; x < span / 2; x += 1.4, k++) part(g, box(0.7, 1.05, 1.05), k % 2 ? 0xe8b030 : 0x1c2228, x, 8.6);
+  for (const x of [-span * 0.28, 0, span * 0.28]) part(g, box(1, 0.4, 0.8), 0xfff0c0, x, 7.8, 0, { fog: false });
+}
+
+// Dia D: rampas de lancha de desembarque em pé, viga de aço e faixas brancas da invasão.
+export function dDayGate(g, { postX, span }) {
+  sides(s => {
+    part(g, box(1.6, 9, 1.6), 0x6a7278, s * postX, 4.5);
+    for (let y = 1; y < 8.5; y += 1.5) part(g, box(1.7, 0.3, 1.7), 0x4a5258, s * postX, y);
+    for (const r of [0.75, -0.75]) part(g, box(0.3, 3, 0.3), 0x6a4a3a, s * postX, 1.1, 1.8, { rotZ: r });
+  });
+  part(g, box(span, 0.9, 0.9), 0x4a5258, 0, 8.8);
+  for (let x = -span * 0.4, k = 0; x <= span * 0.4 + 0.01; x += span * 0.1, k++) part(g, box(span * 0.1, 1.4, 0.2), k % 2 ? 0x1c1e20 : 0xece8da, x, 7.6);
+}
+
+// Stalingrado: dois pilares de tijolo partidos, viga de ferro e faixa vermelha, com neve.
+export function stalingradGate(g, { postX, span }) {
+  sides(s => {
+    part(g, box(2, s > 0 ? 9.6 : 8.6, 2), 0x7a4c3e, s * postX, s > 0 ? 4.8 : 4.3);
+    part(g, box(2.3, 0.4, 2.3), 0xdfe8f0, s * postX, s > 0 ? 9.8 : 8.8);
+    part(g, box(2.1, 1.6, 1), 0x16161a, s * postX, 4);
+  });
+  part(g, box(span, 0.6, 0.6), 0x3e3a3a, 0, 8.4);
+  part(g, box(span * 0.96, 0.18, 0.7), 0xdfe8f0, 0, 8.8);
+  part(g, box(span * 0.6, 1.5, 0.15), 0xa82420, 0, 7.3);
+  part(g, box(span * 0.5, 0.25, 0.2), 0xf0d080, 0, 7.3);
+}
+
+// Ilha do Pacífico: troncos de coqueiro, hélice no meio e faixa amarela e preta de pista de pouso.
+export function pacificGate(g, { postX, span }) {
+  sides(s => {
+    for (let i = 0; i < 6; i++) part(g, cylinder(0.5, 0.62, 1.6), i % 2 ? 0x7a5a38 : 0x8a6a44, s * postX, 0.8 + i * 1.6);
+    for (let i = 0; i < 6; i++) part(g, box(0.9, 0.12, 4), i % 2 ? 0x2f8a3a : 0x3aa048, s * postX, 9.9, 0, { rotY: i * 0.55 });
+  });
+  part(g, box(span, 0.6, 0.6), 0x6a4e30, 0, 8.6);
+  for (let x = -span * 0.4, k = 0; x <= span * 0.4 + 0.01; x += span * 0.8 / 11, k++) part(g, box(span * 0.8 / 11, 1.2, 0.2), k % 2 ? 0x1c1c1a : 0xe8b830, x, 7.5);
+  part(g, box(6, 0.5, 0.2), 0x2c2c2a, 0, 10, 0, { rotZ: 0.4 });
+  part(g, cylinder(0.5, 0.5, 0.6), 0xc82a20, 0, 10, 0.1, { rotX: Math.PI / 2 });
 }

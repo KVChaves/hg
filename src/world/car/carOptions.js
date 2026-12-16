@@ -1,3 +1,4 @@
+import { seasonName } from '../../game/seasonNames.js';
 import { CAR_PARTS, DEFAULT_PARTS, PART_KEYS } from '../../game/carUpgrades.js';
 import { FACTORY_LOOKS } from './carFactory.js';
 import { CHAMPION_KEYS, CHAMPION_SEASONS } from './championItems.js';
@@ -64,10 +65,11 @@ export const CAR_SLOTS = {
 // Itens de campeão (championItems.js): o valor é o número da season. A garagem só oferece os conquistados.
 const championOptions = item => ({
   none: { name: 'Nenhum', value: 0 },
-  ...Object.fromEntries(Array.from({ length: CHAMPION_SEASONS }, (_, i) => [`s${i + 1}`, { name: `${item} da season ${i + 1}`, value: i + 1 }])),
+  ...Object.fromEntries(Array.from({ length: CHAMPION_SEASONS }, (_, i) => [`s${i + 1}`, { name: `${item}: ${seasonName(i + 1).toLowerCase()}`, value: i + 1 }])),
 });
 CAR_SLOTS.champCrown = { label: 'Coroa de campeao', short: 'COROA', default: 'none', options: championOptions('Coroa') };
 CAR_SLOTS.champStripe = { label: 'Faixa de campeao', short: 'FAIXA', default: 'none', options: championOptions('Faixa') };
+CAR_SLOTS.champBall = { label: 'Bola de ouro (capo)', short: 'BOLA', default: 'none', options: championOptions('Bola de ouro') };
 
 // Peças de desempenho (para-choque, pneus, vidro, suspensão, escapamento e núcleo): nome, preço e efeito vêm de
 // game/carUpgrades.js. O `value` é o que o modelo usa para desenhar: largura e raio do pneu, altura da suspensão e o
@@ -247,5 +249,6 @@ export function resolveCarSpec({ options, colors }) {
     glass: { color: colors.glass, level: value('glass') },
     champCrown: value('champCrown'),
     champStripe: value('champStripe'),
+    champBall: value('champBall'),
   };
 }

@@ -1,5 +1,6 @@
 import { BLUE_NITRO, MAX_SPEED, NITRO_ACCEL, NITRO_DRAIN, NITRO_MAX_SPEED, SLIPSTREAM_KMH, TRACK_WIDTH, WHEELBASE } from '../config.js';
 import { createRig } from './carRoll.js';
+import { reportDamage } from './damageDealt.js';
 import { NEUTRAL_STATS } from './carUpgrades.js';
 import { createEffects, STEERING_EFFECTS, tickEffects } from './effects.js';
 import { engineAccel, shiftGear } from './gearbox.js';
@@ -60,8 +61,8 @@ export function trackCapsizes(car, dt) {
 }
 
 // Batidas (parede, obstáculo, outro carro) passam pelo para-choque; tiro e fogo não.
-export function crashDamage(car, amount) {
-  damagePlayer(car, amount * car.parts.crash);
+export function crashDamage(car, amount, attacker = null) {
+  damagePlayer(car, amount * car.parts.crash, 0, attacker);
 }
 
 // `amount` de 0 a 1, em relação à vida padrão; `armor` é a melhoria comprada. Logo depois de voltar à pista o carro não sofre dano.
@@ -73,8 +74,10 @@ export function damagePlayer(car, amount, pierce = 0, attacker = null) {
   if (car.invulnerable > 0 || amount <= 0) return 0;   // raspão sem dano não gasta a carapaça nem zera a regeneração
   if (car.guard) amount = car.guard.incoming(amount);
   if (amount <= 0) return 0;
-  const after = car.health - (car.parts.pact ? amount : absorbShield(car, amount, pierce)) / car.armor;
-  car.health = Math.max(0, car.guard ? car.guard.settle(car.health, after) : after);
+  const before = car.health, through = car.parts.pact ? amount : absorbShield(car, amount, pierce);
+  const after = before - through / car.armor;
+  car.health = Math.max(0, car.guard ? car.guard.settle(before, after) : after);
+  reportDamage(car, attacker, { raw: amount, through, before, after: car.health, lost: through / car.armor });
   return amount;
 }
 

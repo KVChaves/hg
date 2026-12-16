@@ -35,7 +35,7 @@ function wheelLine(canvas) {
 }
 
 // `portraits` são três desenhadores de retrato, um para cada tamanho de PODIUM_PORTRAITS.
-export function createPodiumScreen({ stage, localName, getRoster, getTimeLeft = () => null, onReady, onKick, getCarSpec = () => null, portraits = [], getMatchKills = () => 0, getTitles = () => [], getArenaStats = () => null }) {
+export function createPodiumScreen({ stage, localName, getRoster, getTimeLeft = () => null, onReady, onUnready = () => {}, onKick, getCarSpec = () => null, portraits = [], getMatchKills = () => 0, getTitles = () => [], getArenaStats = () => null }) {
   const screen = { isOpen: false };
   const readyPanel = createReadyPanel({ getRoster, onKick });
   let match = null, confirmed = false, pointer = { x: -1, y: -1 }, openedAt = 0, cars = [];
@@ -44,7 +44,13 @@ export function createPodiumScreen({ stage, localName, getRoster, getTimeLeft = 
   stage.addEventListener('click', e => {
     if (!screen.isOpen) return;
     const { x, y } = pointerOnStage(e, stage);
-    if (readyPanel.click(x, y) || confirmed || !inside(BUTTON, x, y)) return;
+    if (readyPanel.click(x, y) || !inside(BUTTON, x, y)) return;
+    if (confirmed) {                                 // online dá para desmarcar; o segundo clique de um clique duplo não conta
+      if (!getRoster() || e.detail > 1) return;
+      confirmed = false;
+      onUnready();
+      return;
+    }
     confirmed = true;
     onReady();
   });
@@ -168,7 +174,7 @@ export function createPodiumScreen({ stage, localName, getRoster, getTimeLeft = 
 
     readyPanel.draw(ctx, pointer, READY_PANEL.top, READY_PANEL.x);
     const left = roster ? getTimeLeft() : null;
-    const label = confirmed ? 'AGUARDANDO...' : roster ? 'PRONTO' : 'VOLTAR AO MENU';
+    const label = confirmed ? (roster ? 'DESMARCAR' : 'AGUARDANDO...') : roster ? 'PRONTO' : 'VOLTAR AO MENU';
     if (left !== null) centeredAt(ctx, `A SALA FECHA EM ${left}S`, BUTTON.x + BUTTON.width / 2, BUTTON.y - 10, COLOR.muted);
     drawButton(ctx, BUTTON, label, inside(BUTTON, pointer.x, pointer.y), { style: confirmed ? 'normal' : 'primary', scale: 2 });
   };

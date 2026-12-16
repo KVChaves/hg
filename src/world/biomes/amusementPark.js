@@ -1,3 +1,4 @@
+import { addSplitWalls } from './splitWalls.js';
 import * as THREE from 'three';
 import { paintGradient, paintStars } from '../atmosphere.js';
 import { pixelTexture } from '../textures.js';
@@ -253,7 +254,7 @@ function parkGate(g, { postX, span }) {
 // Trecho dividido (mapLayout.placeSplits, `hedge`): uma sebe no meio separa a pista em duas faixas e outra de cada lado
 // fecha a beira. As paredes que seguram o carro são as mesmas da bifurcação da mina (track.forkAt), então a sebe é
 // desenhada rente a elas. Só uma das faixas tem turbo. A sebe também segura tiro.
-const HEDGE_HEIGHT = 2.8, HEDGE_SINK = 1.2, HEDGE_BULB_EVERY = 10;
+const HEDGE_HEIGHT = 2.8, HEDGE_BULB_EVERY = 10;
 function hedgeTexture() {
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = 16;
@@ -270,44 +271,14 @@ function hedgeTexture() {
 }
 
 function addHedgeMaze(ctx) {
-  const sections = ctx.layout.splits.filter(split => split.hedge);
-  if (!sections.length) return;
-  const { count, step, px, py, pz, tx, tz, split, wall } = track;
-  const positions = [], uvs = [], index = [];
-  // Prisma ao longo da pista entre as bordas laterais `from(k)` e `to(k)`: lado, topo, lado e as duas tampas.
-  const prism = (k0, k1, from, to) => {
-    const base = positions.length / 3;
-    for (let k = k0; k <= k1; k++) {
-      const i = k % count, a = from(i), b = to(i), u = i * step / 4;
-      const at = (lat, y) => [px[i] - tz[i] * lat, py[i] + y, pz[i] + tx[i] * lat];
-      positions.push(...at(a, -HEDGE_SINK), ...at(a, HEDGE_HEIGHT), ...at(b, HEDGE_HEIGHT), ...at(b, -HEDGE_SINK));
-      uvs.push(u, 0, u, 0.7, u, 0.7 + Math.abs(b - a) / 4, u, 1.4 + Math.abs(b - a) / 4);
-    }
-    const stations = k1 - k0 + 1;
-    for (let s = 0; s < stations - 1; s++) for (let v = 0; v < 3; v++) {
-      const p = base + s * 4 + v, q = p + 4;
-      index.push(p, q, p + 1, p + 1, q, q + 1);
-    }
-    for (const s of [0, stations - 1]) { const p = base + s * 4; index.push(p, p + 1, p + 2, p, p + 2, p + 3); }
-  };
   const bulb = new THREE.BoxGeometry(0.4, 0.4, 0.4), bulbs = solid(BULB, { fog: false });
-  for (const section of sections) {
-    const k0 = Math.ceil(section.start / step), k1 = Math.floor((section.start + section.length) / step);
-    prism(k0, k1, k => -Math.max(0.25, split[k]), k => Math.max(0.25, split[k]));
-    for (const side of [-1, 1]) prism(k0, k1, k => (side < 0 ? -wall[k] - 1.6 : wall[k] + 0.05), k => (side < 0 ? -wall[k] - 0.05 : wall[k] + 1.6));
+  for (const section of addSplitWalls(ctx, { height: HEDGE_HEIGHT, texture: hedgeTexture() })) {
     for (let d = HEDGE_BULB_EVERY; d < section.length; d += HEDGE_BULB_EVERY) {   // lâmpadas amarelas no alto da sebe do meio
       const t = trackAt(section.start + d), mesh = new THREE.Mesh(bulb, bulbs);
       mesh.position.set(t.x, t.y + HEDGE_HEIGHT + 0.3, t.z);
       ctx.group.add(mesh);
     }
   }
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
-  geometry.setIndex(index);
-  const hedge = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ map: hedgeTexture(), side: THREE.DoubleSide }));
-  hedge.userData.stopsShots = true;
-  ctx.group.add(hedge);
 }
 
 // ---- Parque em volta da pista ----

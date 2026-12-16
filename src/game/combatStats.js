@@ -7,7 +7,7 @@ export function createCombatStats({ weapon, car }) {
   let stats, streak, baseShots, baseLanded, lastDestroyed, placed, scored, airTime;
 
   function reset() {
-    stats = { killStreak: 0, longestKill: 0, kills: 0, backKills: 0, deaths: 0, victims: {}, killers: {}, causes: {}, trapsPlaced: 0, trapsScored: 0, caught: 0, drift: 0, air: 0, topSpeed: 0, finishHealth: null };
+    stats = { killStreak: 0, longestKill: 0, damage: 0, kills: 0, backKills: 0, deaths: 0, victims: {}, killers: {}, causes: {}, trapsPlaced: 0, trapsScored: 0, caught: 0, drift: 0, air: 0, topSpeed: 0, finishHealth: null };
     airTime = 0;
     streak = 0;                                      // abates seguidos sem morrer
     baseShots = weapon.shots;
@@ -34,6 +34,7 @@ export function createCombatStats({ weapon, car }) {
       if (driving) stats.air = Math.max(stats.air, Math.round(airTime * 100) / 100);   // só voo que termina em pouso
       airTime = 0;
     },
+    dealt(amount) { stats.damage += amount; },
     drifted(seconds) { stats.drift = Math.max(stats.drift, Math.round(seconds * 100) / 100); },
     // `behind`: a vítima estava atrás do jogador (na pista) quando foi abatida. `distance`: de quantos metros saiu a
     // bala do abate (0 quando não foi um tiro direto).
@@ -59,6 +60,6 @@ export function createCombatStats({ weapon, car }) {
       stats.trapsScored++;
     },
     caughtInTrap() { stats.caught++; },
-    snapshot: () => ({ ...stats, weapon: weapon.type.id, shots: Math.max(0, weapon.shots - baseShots), hits: Math.max(0, weapon.landed - baseLanded) }),
+    snapshot: () => ({ ...stats, damage: Math.round(stats.damage), weapon: weapon.type.id, shots: Math.max(0, weapon.shots - baseShots), hits: Math.max(0, weapon.landed - baseLanded) }),
   };
 }

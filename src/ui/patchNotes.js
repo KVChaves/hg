@@ -4,11 +4,28 @@
 
 export const PATCH_NOTES = [
   {
+    title: 'SEIS MAPAS DA SEGUNDA GUERRA',
+    items: [
+      'EL ALAMEIN (longa distância): retas enormes em campo aberto. Os tanques destruídos seguram tiro, a tempestade de areia obriga a brigar de perto e a artilharia cai onde aparece o círculo vermelho.',
+      'BOCAGE DA NORMANDIA (curta distância e armadilhas): estrada estreita do começo ao fim, entre cercas vivas altas que seguram tiro e escondem as curvas.',
+      'REPRESA DO RUHR (equilibrado): a crista da barragem é uma reta exposta, com bombas caindo; as galerias são estreitas e escuras; e a encosta tem curvas abertas, para a média distância.',
+      'PRAIA DO DIA D (média distância): a fumaça do desembarque cobre quase a volta toda e só deixa ver até uns 80 m. A areia larga dá espaço para desviar de armadilha, e a artilharia cai no círculo vermelho.',
+      'STALINGRADO (curta distância e armadilhas): ruas estreitas na neve, com nevasca, fachadas que tombam e a fábrica escura. Em um trecho a rua se divide em duas, e só um lado tem turbo.',
+      'ILHA DO PACIFICO (equilibrado): pista de pouso reta, em que caças metralham a faixa marcada no chão; selva fechada para brigar de perto; e encosta com chuva para a média distância.',
+    ],
+  },
+  {
     title: 'SEU CARRO EM QUALQUER LUGAR',
     items: [
       'O servidor guarda o carro, a arma, as peças, as melhorias, o bagageiro, a oficina e os carros salvos de cada nome.',
       'Entre em outro computador com o mesmo nome e tudo volta sozinho. Se o servidor já tem dados do seu nome, eles valem no lugar dos do navegador.',
       'Com o nome padrão (Piloto) nada é guardado: escolha um nome seu.',
+    ],
+  },
+  {
+    title: 'DESMARCAR O PRONTO',
+    items: [
+      'No multiplayer, quem já deu PRONTO na garagem ou no pódio, ou OK na escolha de armas, pode voltar atrás: clique em DESMARCAR, no mesmo botão. O tempo da garagem continua correndo.',
     ],
   },
   {
@@ -45,7 +62,7 @@ export const PATCH_NOTES = [
       'FUZIS: StG 44, M1 Garand e M1 Carbine. Custam mais de propósito. PRECISÃO: Kar98k, Mosin-Nagant e Gewehr 43 (a Kar98k e a Gewehr têm luneta).',
       'Escopetas: dano cheio até 50 m; depois cai para 75%, 50% e 25% a cada 10 m, e some a partir de 80 m.',
       'Quem tinha uma arma antiga equipada ou salva recebe a mais parecida. As peças e as cores das armas antigas não passam para as novas.',
-      'Todo carro tem 470 de vida. A melhoria de VIDA saiu da garagem e o orçamento caiu de R$ 1495 para R$ 1015.',
+      'Todo carro tem 470 de vida. A melhoria de VIDA saiu da garagem e o orçamento caiu de R$ 1495 para R$ 1115.',
       'O tiro no capô não causa mais dano extra.',
       'Peças de arma novas: LUVA TERMICA (escopetas: o fogo em você dura metade), INCENDIARIA (pesadas: o alvo queima por 1,5 s), TIRO CALMO (precisão: +15% depois de 2 s sem atirar) e PLACA DE RECARGA (precisão: -25% de dano recebido enquanto recarrega).',
       'Saíram ALCA DE COMBATE, MARCADORA, BIPE e BIPE BLINDADO. A CAIXA BLINDADA não serve na MG42.',

@@ -60,6 +60,23 @@ function clownFigure(body, { suit, dots, wig, hat, armsUp }) {
   };
 }
 
+// Blindado de frente para +x. `broken`: torre arrancada e canhão caído.
+function tankHull(body, color, dark, broken = false) {
+  for (const z of [-1.15, 1.15]) {
+    add(body, box(4.6, 0.85, 0.6), 0x26241e, 0, 0.5, z);
+    for (let x = -1.8; x <= 1.8; x += 0.9) add(body, cylinder(0.34, 0.34, 0.66, 8).rotateX(Math.PI / 2), dark, x, 0.42, z);
+  }
+  add(body, box(4.2, 0.7, 2.2), color, 0, 1.1, 0);
+  add(body, box(1, 0.5, 2.1), dark, 1.9, 1, 0).rotation.z = -0.5;
+  const turret = new THREE.Group();
+  turret.position.set(-0.1, 1.45, 0);
+  if (broken) { turret.position.set(-0.8, 1.35, 0.5); turret.rotation.set(0.25, 0.7, 0.2); }
+  body.add(turret);
+  add(turret, box(2, 0.8, 1.7), color, 0, 0.4, 0);
+  add(turret, cylinder(0.4, 0.45, 0.3, 8), dark, -0.4, 0.95, 0);
+  add(turret, cylinder(0.12, 0.15, 2.8, 6).rotateZ(Math.PI / 2), dark, 2.2, 0.4, 0).rotation.z = broken ? -0.2 : 0;
+}
+
 const BUILDERS = {
   stalactite(body) {
     const down = (r, h) => { const g = cone(r, h); g.rotateX(Math.PI); return g; };   // ponta para baixo, cravada no chão
@@ -617,6 +634,57 @@ const BUILDERS = {
     }
     add(body, cylinder(1.4, 1.6, 0.15, 10), 0x2a0a08, 0, 0.07, 0);
     add(body, cylinder(0.9, 0.9, 0.17, 10), 0xc02a10, 0, 0.08, 0, { fog: false });   // poça de brasa
+  },
+  // ---- Segunda Guerra ----
+  landMines(body) {                                  // minas de disco meio enterradas, com o pino vermelho à mostra
+    for (const [x, z] of [[0, 0], [1.1, 0.6], [-1.1, 0.5], [0.5, -0.9], [-0.7, -0.8]]) {
+      add(body, cylinder(0.42, 0.5, 0.26, 10), 0x4a4a3a, x, 0.13, z);
+      add(body, cylinder(0.2, 0.2, 0.12, 8), 0x2a2a22, x, 0.3, z);
+      add(body, box(0.1, 0.14, 0.1), 0xff3020, x, 0.42, z, { fog: false });
+    }
+  },
+  tank(body) {                                       // de frente para +x: esteiras, casco, torre e canhão
+    tankHull(body, 0x8a7a4a, 0x6a5c36);
+    add(body, box(0.5, 0.5, 0.06), 0xf0ece0, 0.1, 1.95, 0.92);
+    add(body, box(0.5, 0.5, 0.06), 0xf0ece0, 0.1, 1.95, -0.92);
+  },
+  tankWreck(body) {                                  // atravessado ao longo da pista, queimado e com a torre tombada
+    const hull = new THREE.Group();
+    hull.rotation.y = Math.PI / 2;
+    body.add(hull);
+    tankHull(hull, 0x4a4034, 0x2e2822, true);
+    add(body, cone(0.6, 2, 5), 0xff7a20, 0.2, 2.5, 0.9, { fog: false });
+    add(body, cone(0.35, 1.2, 5), 0xffe070, 0.1, 2.3, 0.7, { fog: false });
+    for (const [x, y, r] of [[0.1, 4, 0.7], [0.6, 5.4, 1], [1.3, 7.2, 1.4]]) add(body, ball(r, 0), 0x2a2622, x, y, 0.8);   // fumaça
+  },
+  hayBale(body) {                                    // rola ao atravessar: o corpo fica no centro
+    body.position.y = 1.2;
+    add(body, cylinder(1.2, 1.2, 2, 12).rotateX(Math.PI / 2), 0xd8b858);
+    for (const z of [-1.02, 1.02]) { add(body, cylinder(0.85, 0.85, 0.06, 10).rotateX(Math.PI / 2), 0xb08c38, 0, 0, z); add(body, box(1.5, 0.2, 0.1), 0x8a6a28, 0, 0, z); }
+  },
+  hedgehog(body) {                                   // três vigas de aço cruzadas, enferrujadas
+    for (const [y, z] of [[0, 0.75], [2.1, 0.75], [4.2, 0.75]]) {
+      const beam = add(body, box(0.28, 3, 0.28), y > 3 ? 0x6a4a3a : 0x55483f, 0, 1.05, 0);
+      beam.rotation.order = 'YXZ';
+      beam.rotation.set(0, y, z);
+    }
+    add(body, box(0.6, 0.6, 0.6), 0x7a4a30, 0, 1.05, 0);
+  },
+  facade(body) {                                     // base na origem: parede de tijolo com janelas vazias, para cima (tomba girando em z)
+    add(body, box(0.7, 8.8, 1.9), 0x8a5a48, 0, 4.4, 0);
+    add(body, box(0.74, 0.3, 2.1), 0xa89a8c, 0, 5.8, 0);
+    add(body, box(0.74, 0.3, 2.1), 0xa89a8c, 0, 3, 0);
+    for (const y of [1.6, 4.4, 7.2]) for (const z of [-0.48, 0.48]) add(body, box(0.78, 1.3, 0.55), 0x1c1a1c, 0, y, z);
+    add(body, box(0.8, 0.8, 0.8), 0x8a5a48, 0, 9, -0.4);
+    add(body, box(0.9, 0.2, 1), 0xe6eef6, 0, 9.45, -0.4);   // neve no alto
+  },
+  palm(body) {                                       // base na origem, tronco para cima (tomba girando em z)
+    for (let i = 0; i < 6; i++) add(body, cylinder(0.3 - i * 0.02, 0.4 - i * 0.02, 1.45, 6), i % 2 ? 0x7a5a38 : 0x8a6a44, 0, 0.7 + i * 1.42, 0);
+    for (let i = 0; i < 7; i++) { const leaf = add(body, box(3, 0.12, 0.8), i % 2 ? 0x2f8a3a : 0x3aa048, Math.cos(i * 0.9) * 1.3, 8.5, -Math.sin(i * 0.9) * 1.3); leaf.rotation.order = 'YXZ'; leaf.rotation.set(0, i * 0.9, -0.35); }
+    for (const z of [-0.35, 0.35]) add(body, ball(0.32, 0), 0x6a4a28, 0.2, 8.1, z);
+  },
+  sandbags(body) {
+    for (let row = 0; row < 3; row++) for (let i = 0; i < 4 - row; i++) add(body, box(0.92, 0.4, 0.95), (i + row) % 2 ? 0x9a8660 : 0xb09a70, -1.4 + row * 0.47 + i * 0.94, 0.2 + row * 0.38, 0);
   },
 };
 

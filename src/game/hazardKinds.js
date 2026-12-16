@@ -84,4 +84,15 @@ export const HAZARD_KINDS = {
   boneColumn: { obstacle: 'bonePillar', motion: 'topple', warning: 1.2, range: 60, idle: true },
   cageDrop: { obstacle: 'cage', motion: 'drop', height: 16, lanes: [-5, 5], warning: 1.5, range: 66 },
   emberStakes: { obstacle: 'stakes', motion: 'static', lanes: [2.5, 5.5], idle: true },
+  // Segunda Guerra: campo minado, blindado cruzando a pista, blindado destruído (não quebra e segura tiro: é cobertura),
+  // fardo de feno rolando e barricada de sacos de areia.
+  mineField: { obstacle: 'landMines', motion: 'static', lanes: [2.5, 5], idle: true },
+  tankCrossing: { obstacle: 'tank', motion: 'cross', speed: 4, warning: 1.3, range: 85, opening: true },
+  tankWreck: { obstacle: 'tankWreck', motion: 'static', lanes: [3.5, 5.5], idle: true },
+  hayRoll: { obstacle: 'hayBale', motion: 'cross', speed: 8, warning: 0.9, range: 68, opening: true },
+  sandbagPatch: { obstacle: 'sandbags', motion: 'static', lanes: [2.5, 4.5], idle: true },
+  // Ouriços de aço da praia, fachada de prédio que tomba na rua e coqueiro que cai na trilha.
+  hedgehogPatch: { obstacle: 'hedgehog', motion: 'static', lanes: [3, 5.5], idle: true },
+  facadeFall: { obstacle: 'facade', motion: 'topple', warning: 1.2, range: 60, idle: true },
+  palmFall: { obstacle: 'palm', motion: 'topple', warning: 1.1, range: 58, idle: true },
 };
