@@ -1,7 +1,7 @@
 import { DEFAULT_PARTS, isPartId, PART_KEYS, partPrice } from './carUpgrades.js';
 import { fitsBudget, isOverBudget, maxUpgradeLevel, NO_UPGRADES, UPGRADES, upgradePrice } from './shop.js';
 import { TRAP_TYPES } from './trapTypes.js';
-import { currentWeaponId, DEFAULT_WEAPON, WEAPON_TYPES } from './weaponTypes.js';
+import { currentWeaponId, DEFAULT_WEAPON, selectableWeaponIds } from './weaponTypes.js';
 import { DEFAULT_WEAPON_PARTS, savedWeaponParts } from './weaponParts.js';
 
 // Arma, itens do bagageiro e melhorias comprados na garagem, salvos no navegador.
@@ -60,7 +60,7 @@ export function loadEquipment() {
   try { saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}'); } catch { /* sem armazenamento: usa o padrão */ }
 
   // `ownWeaponId` só existe enquanto uma arma sorteada está imposta: recarregar a página é sair da partida, então volta a dele.
-  const equipment = savedLoadout({ ...saved, weaponId: WEAPON_TYPES[saved.ownWeaponId] ? saved.ownWeaponId : saved.weaponId });
+  const equipment = savedLoadout({ ...saved, weaponId: selectableWeaponIds().includes(saved.ownWeaponId) ? saved.ownWeaponId : saved.weaponId });
   // Se os preços mudaram e a compra salva não cabe mais, desfaz o que for preciso.
   if (!fitsBudget(equipment)) equipment.weaponParts[equipment.weaponId] = { ...DEFAULT_WEAPON_PARTS };
   if (!fitsBudget(equipment)) equipment.parts = { ...DEFAULT_PARTS };
@@ -124,7 +124,7 @@ export function releaseForcedWeapon(equipment) {
   const own = equipment.ownWeaponId;
   if (own === undefined) return;
   delete equipment.ownWeaponId;
-  if (WEAPON_TYPES[own] && fitsBudget({ ...equipment, weaponId: own })) equipment.weaponId = own;
+  if (selectableWeaponIds().includes(own) && fitsBudget({ ...equipment, weaponId: own })) equipment.weaponId = own;
   saveEquipment(equipment);
 }
 

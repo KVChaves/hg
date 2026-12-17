@@ -6,7 +6,7 @@ import { equipForcedWeapon, releaseForcedWeapon, saveEquipment, settleDebt, save
 import { loadSavedCars, SAVED_CAR_SLOTS, storeSavedCars } from '../../game/savedCars.js';
 import { BUDGET, isOverBudget, loadoutCost, maxUpgradeLevel, NO_UPGRADES, pactBlocked, trunkUnits } from '../../game/shop.js';
 import { TRAP_TYPES } from '../../game/trapTypes.js';
-import { DEFAULT_WEAPON, WEAPON_TYPES } from '../../game/weaponTypes.js';
+import { DEFAULT_WEAPON, selectableWeaponIds, WEAPON_TYPES } from '../../game/weaponTypes.js';
 import { partSummary, savedWeaponParts, variantsFor, WEAPON_PART_KEYS, WEAPON_PARTS, weaponPartsCost } from '../../game/weaponParts.js';
 import { partIcon } from '../guns/partIcons.js';
 import { Raster } from '../../art/raster.js';
@@ -71,7 +71,7 @@ function diceThumb() {
 }
 
 // Opções de arma e do bagageiro: `name` e `detail` aparecem ao passar o mouse.
-const weaponOptions = () => Object.fromEntries(Object.values(WEAPON_TYPES).map(type => [type.id, {
+const weaponOptions = () => Object.fromEntries(selectableWeaponIds().map(id => WEAPON_TYPES[id]).map(type => [type.id, {
   name: `${type.label}: ${type.summary}`, detail: `R$ ${type.price}  DANO ${type.damage}  ALCANCE ${type.range}  BALAS ${type.magazine + type.reserve}`,
 }]));
 

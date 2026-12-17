@@ -105,7 +105,14 @@ export const WEAPON_TYPES = {
   },
 };
 
-export const DEFAULT_WEAPON = 'webley';
+// Famílias ocultas (menos as armas com luneta): seguem em WEAPON_TYPES (desenho, sons, estatísticas e os adversários que usam), mas o jogador não as escolhe nem as sorteia.
+// Para voltar uma família, tire-a desta lista.
+const HIDDEN_FAMILIES = ['rifle', 'revolver', 'smg'];
+// As armas com luneta (`scope`) continuam à mostra, mesmo nas famílias ocultas.
+export const isWeaponHidden = id => HIDDEN_FAMILIES.includes(WEAPON_TYPES[id]?.family) && !WEAPON_TYPES[id]?.scope;
+export const selectableWeaponIds = () => Object.keys(WEAPON_TYPES).filter(id => !isWeaponHidden(id));
+
+export const DEFAULT_WEAPON = 'm1897';
 // Armas que saíram do jogo e a que ficou no lugar delas, para não perder o que estava salvo nem as estatísticas antigas.
 const RETIRED = {
   cz75: 'luger', deagle: 'm1911', r8: 'webley', nova: 'm1897', mag7: 'lupara', m249: 'mg42', p90: 'ppsh41', ak47: 'stg44', m4a4: 'm1carbine', aug: 'g43', awp: 'kar98k',
@@ -113,7 +120,7 @@ const RETIRED = {
   grenade: 'm1897', rifle: 'stg44', sniper: 'kar98k', crossbow: 'mosin',
 };
 export const knownWeaponId = id => (WEAPON_TYPES[id] ? id : RETIRED[id] ?? null);
-export const currentWeaponId = id => knownWeaponId(id) ?? DEFAULT_WEAPON;
+export const currentWeaponId = id => { const known = knownWeaponId(id); return known && !isWeaponHidden(known) ? known : DEFAULT_WEAPON; };
 
 // Desenho que a arma usa (o próprio id quando ela tem desenho próprio).
 export const artOf = id => WEAPON_TYPES[id]?.art ?? id;

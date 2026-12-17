@@ -1,4 +1,4 @@
-import { WEAPON_TYPES } from './weaponTypes.js';
+import { selectableWeaponIds } from './weaponTypes.js';
 
 // Sorteio de armas do multiplayer, antes da garagem de cada corrida. A mesa tem uma arma por jogador humano; cada um
 // aponta para a que quer. Quem aponta sozinho leva; quando dois ou mais querem a mesma, decidem num mata-mata de
@@ -29,7 +29,7 @@ function shuffle(list, random) {
 // `seen`: armas já mostradas no ciclo atual; `last`: a mesa da corrida anterior. Devolve a mesa nova e o ciclo depois dela.
 // Se faltar arma nova para completar a mesa, o ciclo fecha e recomeça; o que completa a mesa evita a mesa anterior.
 export function drawOffer(seen, count, last = [], random = Math.random) {
-  const all = Object.keys(WEAPON_TYPES);
+  const all = selectableWeaponIds();
   const size = Math.max(1, Math.min(count, all.length));
   const avoidingLast = ids => [...shuffle(ids.filter(id => !last.includes(id)), random), ...shuffle(ids.filter(id => last.includes(id)), random)];
   let offer = avoidingLast(all.filter(id => !seen.includes(id))).slice(0, size);

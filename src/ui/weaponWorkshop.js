@@ -2,7 +2,7 @@ import { VIEW } from '../config.js';
 import { panelMark } from './uiArt.js';
 import { ctxText, textWidth } from '../art/font.js';
 import { accessoriesOf, saveWeaponCustoms, WEAPON_PATTERNS } from '../game/weaponCustomization.js';
-import { familyOf, fireInterval, stepSpin, WEAPON_TYPES } from '../game/weaponTypes.js';
+import { familyOf, fireInterval, selectableWeaponIds, stepSpin, WEAPON_TYPES } from '../game/weaponTypes.js';
 import { saveEquipment } from '../game/equipment.js';
 import { saveSettings } from '../game/settings.js';
 import { BUDGET, loadoutCost, pactBlocked } from '../game/shop.js';
@@ -24,7 +24,7 @@ import { COLOR, drawButton, drawSlotTile, drawTooltip, inside, panelBox, pointer
 const TILE = { width: 46, height: 42, gapX: 48, gapY: 44 };
 // As armas usam botões mais baixos, para a lista inteira e a ficha caberem na coluna da esquerda.
 const WEAPON_TILE = { ...TILE, height: 25, gapY: 27 };
-const LEFT = { x: 6, y: 40, width: 106, height: 16 + Math.ceil(Object.keys(WEAPON_TYPES).length / 2) * WEAPON_TILE.gapY + 4, columns: 2 };
+const LEFT = { x: 6, y: 40, width: 106, height: 16 + Math.ceil(selectableWeaponIds().length / 2) * WEAPON_TILE.gapY + 4, columns: 2 };
 const RIGHT = { x: 528, y: 40, width: 106, height: 156, columns: 2 };
 const COMBAT = { x: 528, y: 200, width: 106, height: 16 + 2 * 44 + 4, columns: 2 };
 const STATS = { x: 6, y: LEFT.y + LEFT.height + 4, width: 106, height: 72 };
@@ -66,7 +66,7 @@ const CROSS_SLOT_DEFS = [
 // `equipment` é o mesmo objeto da garagem: as peças de combate saem do saldo dela. `onPurchase` toca o som da compra.
 // `settings` são as configurações do jogador: a mira fica em settings.crosshair.
 export function createWeaponWorkshop({ stage, customs, equipment, settings, onChange, onPurchase = () => {}, onClose }) {
-  const weaponIds = Object.keys(WEAPON_TYPES);
+  const weaponIds = selectableWeaponIds();
   let weaponId = weaponIds[0], rig = null, animator = null, effects = null, demo = null;
   let pointer = { x: -1, y: -1 };
 
